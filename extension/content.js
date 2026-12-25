@@ -211,22 +211,128 @@
     return { unchecked, savedEstimate };
   }
 
+  function getOverlayLogoUrl(theme) {
+    const file = theme === "dark" ? "icons/icon48-dark.png" : "icons/icon48-light.png";
+    return chrome.runtime.getURL(file);
+  }
+
+  let currentTheme = "light";
+  let holidaySnowEnabled = true;
+  let overlaySnowRaf = null;
+  let overlayFlakes = [];
+  const HOLIDAY_START = new Date("2026-12-15T00:00:00").getTime();
+  const HOLIDAY_END = new Date("2027-01-03T00:00:00").getTime();
+  const inHolidayWindow = Date.now() >= HOLIDAY_START && Date.now() < HOLIDAY_END;
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+
+  function syncOverlaySnow() {
+    if (!currentOverlay) return;
+    const active = inHolidayWindow && holidaySnowEnabled;
+    currentOverlay.classList.toggle("rp-holiday", active);
+    const canvas = currentOverlay.querySelector(".rp-snow-canvas");
+    if (overlaySnowRaf) {
+      cancelAnimationFrame(overlaySnowRaf);
+      overlaySnowRaf = null;
+    }
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    if (!active) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+    const draw = (ts = 0) => {
+      if (!currentOverlay || !inHolidayWindow || !holidaySnowEnabled) return;
+      const w = currentOverlay.clientWidth || 348;
+      const h = currentOverlay.clientHeight || 360;
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      if (overlayFlakes.length === 0) {
+        overlayFlakes = Array.from({ length: 16 }, () => ({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: 1.2 + Math.random() * 2.1,
+          vy: 0.3 + Math.random() * 0.55,
+          phase: Math.random() * Math.PI * 2,
+          alpha: 0.4 + Math.random() * 0.35
+        }));
+      }
+      ctx.clearRect(0, 0, w, h);
+      const rgb = currentTheme === "dark" ? "255, 255, 255" : "126, 162, 200";
+      const t = ts * 0.001;
+      for (const f of overlayFlakes) {
+        if (!reducedMotion) {
+          f.y += f.vy;
+          f.x += Math.sin(t * 0.9 + f.phase) * 0.3;
+          if (f.y > h + 6) {
+            f.y = -6;
+            f.x = Math.random() * w;
+          }
+        }
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${rgb}, ${f.alpha})`;
+        ctx.fill();
+      }
+      if (!reducedMotion) overlaySnowRaf = requestAnimationFrame(draw);
+    };
+    draw(0);
+  }
+
+  function applyOverlayTheme(theme) {
+    currentTheme = theme === "dark" ? "dark" : "light";
+    if (!currentOverlay) return;
+    currentOverlay.classList.toggle("rp-dark", currentTheme === "dark");
+    const logo = currentOverlay.querySelector(".rp-logo");
+    if (logo) logo.src = getOverlayLogoUrl(currentTheme);
+  }
+
+  if (chrome.storage?.local) {
+    chrome.storage.local.get(["theme", "holidaySnow"], (res) => {
+      holidaySnowEnabled = res?.holidaySnow !== false;
+      applyOverlayTheme(res?.theme === "dark" ? "dark" : "light");
+      syncOverlaySnow();
+    });
+    chrome.storage.onChanged.addListener((changes) => {
+      if (changes.theme) {
+        applyOverlayTheme(changes.theme.newValue === "dark" ? "dark" : "light");
+      }
+      if (changes.holidaySnow) {
+        holidaySnowEnabled = changes.holidaySnow.newValue !== false;
+        syncOverlaySnow();
+      }
+    });
+  }
+
   function ensureOverlay() {
     if (currentOverlay && document.body.contains(currentOverlay)) return currentOverlay;
-    const logoUrl = chrome.runtime.getURL("icons/icon48.png");
+    const logoUrl = getOverlayLogoUrl(currentTheme);
     const el = document.createElement("aside");
     el.id = "rukpay-overlay";
+    if (currentTheme === "dark") el.classList.add("rp-dark");
     el.innerHTML = `
+      <canvas class="rp-snow-canvas" aria-hidden="true"></canvas>
       <div class="rp-head">
         <div class="rp-brand">
           <img class="rp-logo" src="${logoUrl}" alt="RukPay" />
           <span>RukPay</span>
-          <span class="rp-pill">LIVE X-RAY</span>
+          <span class="rp-pill">Checkout guard</span>
         </div>
-        <button class="rp-close" id="rp-close-btn" title="Dismiss">×</button>
+        <button class="rp-close" id="rp-close-btn" title="Dismiss" aria-label="Dismiss">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
       </div>
       <div id="rp-body" class="rp-body">
-        <div class="rp-loading">Scanning live checkout with Sarvam 105B…</div>
+        <div class="rp-loading">
+          <svg class="rp-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+          </svg>
+          <span>Scanning checkout with Sarvam 105B…</span>
+        </div>
       </div>
     `;
     document.body.appendChild(el);
@@ -234,6 +340,7 @@
       el.classList.add("rp-hidden");
     });
     currentOverlay = el;
+    syncOverlaySnow();
     return el;
   }
 
@@ -280,17 +387,28 @@
       )
       .join("");
 
+    const denom = Math.max(1, total, subtotal + junk);
+    const basePct = Math.round((subtotal / denom) * 100);
+    const extraPct = Math.max(junk > 0 ? 6 : 0, 100 - basePct);
+
     body.innerHTML = `
       <div class="rp-score-row">
         <div>
-          <div class="rp-total-label">${escapeHtml(data.merchant)} TRUE COST</div>
-          <div class="rp-total-val">₹${total} <span class="rp-junk">+₹${junk} extra</span></div>
+          <div class="rp-total-label">${escapeHtml(data.merchant)} true cost</div>
+          <div class="rp-total-val-row">
+            <span class="rp-total-val">₹${total}</span>
+            ${junk > 0 ? `<span class="rp-junk">+₹${junk} extra</span>` : ""}
+          </div>
           <div class="rp-sub">Items subtotal: ₹${subtotal}</div>
         </div>
         <div class="rp-risk-badge ${badgeClass}">
           <span class="rp-risk-num">${risk}</span>
           <span class="rp-risk-lvl">${level}</span>
         </div>
+      </div>
+      <div class="rp-cost-bar" aria-hidden="true">
+        <span class="rp-cost-base" style="width:${basePct}%"></span>
+        ${junk > 0 ? `<span class="rp-cost-extra" style="width:${extraPct}%"></span>` : ""}
       </div>
 
       <div class="rp-headline">${escapeHtml(a.headline || "Checkout audit complete")}</div>
@@ -300,13 +418,25 @@
       ${tacticsHtml ? `<div class="rp-tags">${tacticsHtml}</div>` : ""}
 
       <div class="rp-actions">
-        <button id="rp-strip-btn" class="rp-btn rp-btn-ghost">Strip Junk</button>
-        <button id="rp-freeze-btn" class="rp-btn rp-btn-warn">Freeze 2h</button>
-        <button id="rp-voice-btn" class="rp-btn rp-btn-primary">Speak Back</button>
+        <button id="rp-strip-btn" class="rp-btn rp-btn-ghost">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
+          <span>Strip</span>
+        </button>
+        <button id="rp-freeze-btn" class="rp-btn rp-btn-warn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span>Freeze 2h</span>
+        </button>
+        <button id="rp-voice-btn" class="rp-btn rp-btn-primary">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+          <span>Speak Back</span>
+        </button>
       </div>
       ${
         data.audio?.audio_base64
-          ? `<button id="rp-play-btn" class="rp-play">Play Bulbul Voice Alert (${escapeHtml(data.audio.model || "bulbul")})</button>`
+          ? `<button id="rp-play-btn" class="rp-play">
+               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+               <span>Play voice alert (${escapeHtml(data.audio.model || "bulbul")})</span>
+             </button>`
           : data.audio_error
           ? `<div class="rp-muted">Voice note unavailable: ${escapeHtml(data.audio_error.slice(0, 70))}</div>`
           : ""

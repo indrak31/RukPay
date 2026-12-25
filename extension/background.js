@@ -1,6 +1,8 @@
 const DEFAULT_STATE = {
   apiBase: "http://localhost:8000",
   languageCode: "hi-IN",
+  theme: "light",
+  holidaySnow: true,
   passiveHistory: [],
   savingsVault: {
     junkSavedInr: 0,
@@ -11,11 +13,26 @@ const DEFAULT_STATE = {
   lastIntercept: null
 };
 
+function applyToolbarIcon(theme) {
+  const suffix = theme === "dark" ? "-dark" : "-light";
+  chrome.action
+    .setIcon({
+      path: {
+        16: `icons/icon16${suffix}.png`,
+        48: `icons/icon48${suffix}.png`,
+        128: `icons/icon128${suffix}.png`
+      }
+    })
+    .catch(() => {});
+}
+
 async function getState() {
   const data = await chrome.storage.local.get(Object.keys(DEFAULT_STATE));
   return {
     apiBase: data.apiBase || DEFAULT_STATE.apiBase,
     languageCode: data.languageCode || DEFAULT_STATE.languageCode,
+    theme: data.theme === "dark" ? "dark" : "light",
+    holidaySnow: data.holidaySnow !== false,
     passiveHistory: Array.isArray(data.passiveHistory) ? data.passiveHistory : [],
     savingsVault: data.savingsVault || DEFAULT_STATE.savingsVault,
     lastIntercept: data.lastIntercept || null
@@ -42,13 +59,19 @@ function summarizePassiveHistory(history) {
 }
 
 chrome.runtime.onInstalled.addListener(async () => {
-  const existing = await chrome.storage.local.get("savingsVault");
+  const existing = await chrome.storage.local.get(["savingsVault", "theme"]);
   if (!existing.savingsVault) {
     await chrome.storage.local.set(DEFAULT_STATE);
   }
+  applyToolbarIcon(existing.theme === "dark" ? "dark" : "light");
   if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
     chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
   }
+});
+
+chrome.runtime.onStartup.addListener(async () => {
+  const { theme } = await chrome.storage.local.get("theme");
+  applyToolbarIcon(theme === "dark" ? "dark" : "light");
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -65,6 +88,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const next = {};
         if (message.languageCode) next.languageCode = message.languageCode;
         if (message.apiBase) next.apiBase = message.apiBase.replace(/\/+$/, "");
+        if (message.theme === "light" || message.theme === "dark") {
+          next.theme = message.theme;
+          applyToolbarIcon(message.theme);
+        }
+        if (typeof message.holidaySnow === "boolean") {
+          next.holidaySnow = message.holidaySnow;
+        }
         await chrome.storage.local.set(next);
         sendResponse({ ok: true, ...(await getState()) });
         return;

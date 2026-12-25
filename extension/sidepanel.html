@@ -1,85 +1,210 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>RukPay Voice Shield</title>
+    <title>RukPay</title>
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
-    <header class="sp-header">
-      <div class="sp-brand">
-        <img class="sp-logo" src="icons/icon48.png" alt="RukPay logo" />
-        <div>
-          <h1>RukPay</h1>
-          <p>Live Checkout Voice Shield</p>
+    <div class="app">
+      <canvas id="snow-canvas" class="snow-canvas" aria-hidden="true"></canvas>
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="brand">
+          <img id="brand-logo" class="brand-logo" src="icons/icon48-light.png" alt="RukPay" />
+          <span class="brand-name">RukPay</span>
         </div>
-      </div>
-      <span id="conn-badge" class="badge badge-idle">Checking…</span>
-    </header>
+        <div class="topbar-right">
+          <span id="conn-badge" class="status-inline status-idle" role="status">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="conn-label">Checking</span>
+          </span>
+          <button id="settings-toggle" class="tool-btn" type="button" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="view-settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
+        </div>
+      </header>
 
-    <section class="card vault-grid">
-      <div class="stat">
-        <span class="stat-label">Junk Saved</span>
-        <strong id="junk-saved">₹0</strong>
-      </div>
-      <div class="stat">
-        <span class="stat-label">Carts Frozen</span>
-        <strong id="frozen-saved">₹0</strong>
-      </div>
-      <div class="stat">
-        <span class="stat-label">Intercepts</span>
-        <strong id="intercept-count">0</strong>
-      </div>
-    </section>
+      <!-- Minimal Underline View Tabs -->
+      <nav class="tabs" aria-label="Views">
+        <button id="tab-shield" class="tab is-active" type="button" aria-selected="true">Shield</button>
+        <button id="tab-activity" class="tab" type="button" aria-selected="false">
+          <span>Activity</span>
+          <span id="activity-count" class="tab-count hidden">0</span>
+        </button>
+      </nav>
 
-    <section class="card">
-      <div class="row-between">
-        <label for="lang-select" class="section-title">Voice Language</label>
-        <select id="lang-select">
-          <option value="hi-IN">Hindi / Hinglish</option>
-          <option value="en-IN">English (India)</option>
-          <option value="ta-IN">Tamil</option>
-          <option value="mr-IN">Marathi</option>
-          <option value="bn-IN">Bengali</option>
-          <option value="te-IN">Telugu</option>
-        </select>
-      </div>
-      <div class="row-between" style="margin-top:8px;">
-        <label for="api-base" class="muted">Backend URL</label>
-        <input id="api-base" type="text" value="http://localhost:8000" />
-      </div>
-    </section>
+      <!-- VIEW 1: SHIELD -->
+      <main id="view-shield" class="view">
+        <!-- Typographic Savings Ledger (no box) -->
+        <section class="ledger-hero" aria-label="Savings total">
+          <div class="hero-line">
+            <strong id="junk-saved" class="hero-num">₹0</strong>
+            <span class="hero-unit">saved from extra fees</span>
+          </div>
+          <div class="hero-meta">
+            <span><strong id="frozen-saved">₹0</strong> frozen</span>
+            <span class="sep" aria-hidden="true">·</span>
+            <span><strong id="intercept-count">0</strong> intercepts</span>
+          </div>
+        </section>
 
-    <section class="card">
-      <div class="section-title">Active Intercept</div>
-      <div id="active-cart" class="active-cart muted">
-        Open any Swiggy, Zomato, Amazon, Flipkart checkout — or the included Simulator — to intercept live.
-      </div>
-      <button id="replay-alert-btn" class="btn btn-ghost hidden" style="margin-top:10px;width:100%;">
-        Replay Bulbul Voice Alert
-      </button>
-    </section>
+        <!-- Active Checkout Stage (edge-to-edge receipt ledger) -->
+        <section id="active-cart" class="stage" aria-label="Active checkout">
+          <div class="idle">
+            <div class="idle-mascot-wrap">
+              <img id="idle-mascot" class="idle-mascot" src="icons/mascot-light.png" alt="" aria-hidden="true" />
+              <svg class="holiday-cap" viewBox="0 0 64 44" aria-hidden="true">
+                <path d="M16 30 C19 9, 41 6, 52 24 Z" fill="#c23817" />
+                <path d="M21 15 C14 14, 9 18, 8 24" fill="none" stroke="#c23817" stroke-width="9" stroke-linecap="round" />
+                <circle cx="8" cy="25" r="5" fill="#f8fafc" stroke="#d4d9e1" stroke-width="1.4" />
+                <ellipse cx="34" cy="29" rx="19" ry="5.2" transform="rotate(-9 34 29)" fill="#f8fafc" stroke="#d4d9e1" stroke-width="1.4" />
+              </svg>
+            </div>
+            <h2 class="idle-title">Ready on checkout</h2>
+            <p class="idle-desc">
+              Open a cart and I’ll catch hidden fees, pre-ticked add-ons, and late-night traps before you pay.
+            </p>
+            <p class="idle-stores">
+              Swiggy · Zomato · Amazon · Flipkart · Blinkit · Zepto · Myntra
+            </p>
+          </div>
+        </section>
 
-    <section class="card voice-card">
-      <div class="section-title">Defend Your Cart (Saaras v4 + 105B + Bulbul)</div>
-      <p class="muted">
-        Hold the button below (or tap start/stop) and explain in Hinglish, Hindi, Tamil, or English why you need this order right now.
-      </p>
-      <button id="mic-btn" class="mic-btn">
-        <span id="mic-icon">●</span>
-        <span id="mic-label">Hold or Click to Speak</span>
-      </button>
-      <div id="rebuttal-result" class="rebuttal hidden"></div>
-    </section>
+        <!-- Replay row (only visible when intercept audio exists) -->
+        <div id="replay-row" class="replay-row hidden">
+          <button id="replay-alert-btn" class="text-action" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+            <span>Replay voice alert</span>
+          </button>
+        </div>
 
-    <section class="card">
-      <div class="row-between">
-        <div class="section-title">Auto-Learned Danger Radar</div>
-        <button id="reset-btn" class="link-btn">Reset</button>
-      </div>
-      <div id="radar-stats" class="muted">Zero uploads. Builds automatically from your checkouts.</div>
-    </section>
+        <!-- Verdict output sits cleanly above the voice dock -->
+        <div id="rebuttal-result" class="verdict hidden" role="status" aria-live="polite"></div>
+      </main>
+
+      <!-- VIEW 2: ACTIVITY -->
+      <section id="view-activity" class="view view-scroll hidden" aria-label="Activity and radar">
+        <div class="section-block">
+          <div class="block-head">
+            <h2 class="block-title">This week</h2>
+          </div>
+          <div id="radar-stats" class="radar-empty">
+            No checkouts logged yet. Data stays local on this device — zero uploads.
+          </div>
+        </div>
+
+        <div class="section-block">
+          <div class="block-head">
+            <h2 class="block-title">Frozen carts</h2>
+          </div>
+          <div id="frozen-list" class="frozen-list">
+            <p class="muted-line">No frozen carts right now.</p>
+          </div>
+        </div>
+
+        <div class="section-block block-footer">
+          <p class="muted-line">All history and totals are stored only in Chrome local storage.</p>
+          <button id="reset-btn" class="danger-link" type="button">Reset all local data</button>
+        </div>
+      </section>
+
+      <!-- VIEW 3: SETTINGS -->
+      <section id="view-settings" class="view view-scroll hidden" aria-label="Settings">
+        <div class="section-block settings-head-row">
+          <h2 class="settings-title">Settings</h2>
+          <button id="settings-close" class="text-action" type="button">Done</button>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-label">Appearance</span>
+            <span class="setting-desc">Syncs side panel, overlay, and logo</span>
+          </div>
+          <div class="segmented" role="group" aria-label="Theme">
+            <button id="theme-light-btn" class="seg-btn is-active" type="button" data-theme-choice="light">Light</button>
+            <button id="theme-dark-btn" class="seg-btn" type="button" data-theme-choice="dark">Dark</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-label">Holiday snowfall</span>
+            <span class="setting-desc">Limited edition · auto-off after Jan 2</span>
+          </div>
+          <div class="segmented" role="group" aria-label="Holiday snowfall">
+            <button id="snow-on-btn" class="seg-btn is-active" type="button">On</button>
+            <button id="snow-off-btn" class="seg-btn" type="button">Off</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <label for="lang-select-settings" class="setting-label">Voice language</label>
+            <span class="setting-desc">Spoken alerts &amp; defense replies</span>
+          </div>
+          <select id="lang-select-settings" class="field-select">
+            <option value="hi-IN">Hindi / Hinglish</option>
+            <option value="en-IN">English (India)</option>
+            <option value="ta-IN">Tamil</option>
+            <option value="mr-IN">Marathi</option>
+            <option value="bn-IN">Bengali</option>
+            <option value="te-IN">Telugu</option>
+          </select>
+        </div>
+
+        <div class="setting-stack">
+          <div class="setting-info">
+            <label for="api-base" class="setting-label">Backend API URL</label>
+            <span id="backend-detail" class="setting-desc">Checking connection…</span>
+          </div>
+          <div class="url-row">
+            <input id="api-base" class="field-input" type="text" value="http://localhost:8000" spellcheck="false" autocomplete="off" />
+            <button id="api-test-btn" class="flat-btn" type="button">Test</button>
+          </div>
+        </div>
+
+        <div class="setting-colophon">
+          <span>RukPay v0.1.0</span>
+          <span>Sarvam 105B · Bulbul · Saaras</span>
+        </div>
+      </section>
+
+      <!-- Pinned Voice Dock (only on Shield view) -->
+      <footer id="voice-dock" class="voice-dock">
+        <div class="dock-meta">
+          <label for="lang-select" class="sr-only">Voice language</label>
+          <select id="lang-select" class="lang-inline">
+            <option value="hi-IN">Hindi / Hinglish</option>
+            <option value="en-IN">English (India)</option>
+            <option value="ta-IN">Tamil</option>
+            <option value="mr-IN">Marathi</option>
+            <option value="bn-IN">Bengali</option>
+            <option value="te-IN">Telugu</option>
+          </select>
+          <span class="dock-hint">Defend cart by voice</span>
+        </div>
+        <button id="mic-btn" class="mic-btn" type="button">
+          <span id="mic-visual" class="mic-visual" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" x2="12" y1="19" y2="22" />
+            </svg>
+          </span>
+          <span id="mic-label">Hold or tap to speak</span>
+          <span id="mic-timer" class="mic-timer hidden">0:00</span>
+        </button>
+      </footer>
+    </div>
 
     <script src="sidepanel.js"></script>
   </body>
