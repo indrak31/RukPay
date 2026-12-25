@@ -1,0 +1,559 @@
+"""
+RukPay deterministic billing engine (integer paise internally).
+
+Single source of truth for:
+  - Converting rupee inputs cleanly to integer paise
+  - Classifying line items: required_charge, optional_addon, tax, discount, unclassified_difference
+  - Tracking source, selection_state, and removability without guessing
+  - Computing before/after totals and Budget Pause deltas
+  - Formatting trusted money-bearing copy and validating LLM claims
+"""
+
+from __future__ import annotations
+
+import re
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from typing import Any, Dict, List, Literal, Optional, Sequence, Tuple
+
+ChargeCategory = Literal[
+    "required_charge",
+    "optional_addon",
+    "tax",
+    "discount",
+    "unclassified_difference",
+]
+
+SelectionState = Literal[
+    "required",
+    "default_selected",
+    "user_selected",
+    "unselected",
+    "unknown",
+]
+
+ItemSource = Literal["simulator", "merchant_dom", "api_client", "computed_diff"]
+
+VALID_CATEGORIES = {
+    "required_charge",
+    "optional_addon",
+    "tax",
+    "discount",
+    "unclassified_difference",
+}
+VALID_SELECTION_STATES = {
+    "required",
+    "default_selected",
+    "user_selected",
+    "unselected",
+    "unknown",
+}
+VALID_SOURCES = {"simulator", "merchant_dom", "api_client", "computed_diff"}
+
+_TAX_RE = re.compile(r"\b(gst|tax|cgst|sgst|igst|vat|cess)\b", re.IGNORECASE)
+_DISCOUNT_RE = re.compile(r"\b(discount|coupon|promo|offer|cashback|savings?)\b", re.IGNORECASE)
+_OPTIONAL_LABEL_RE = re.compile(
+    r"\b(tip|donat(?:e|ion)|feeding\s+india|warranty|protection\s+plan|damage\s+(?:plan|protection)|"
+    r"insurance|priority\s+.*shipping|gift\s+wrap|cover|add-?on)\b",
+    re.IGNORECASE,
+)
+
+
+def to_paise(amount_rupees: Any) -> int:
+    """Convert a rupee number/string to rounded integer paise. Raises ValueError on bad input."""
+    if amount_rupees is None or amount_rupees == "":
+        return 0
+    try:
+        dec = Decimal(str(amount_rupees))
+    except (InvalidOperation, ValueError, TypeError) as exc:
+        raise ValueError(f"Invalid currency amount: {amount_rupees!r}") from exc
+    if not dec.is_finite():
+        raise ValueError(f"Non-finite currency amount: {amount_rupees!r}")
+    return int((dec * Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
+def paise_to_rupees(paise: int) -> float:
+    """Convert integer paise to rupee float rounded to 2 decimal places."""
+    return float((Decimal(int(paise)) / Decimal("100")).quantize(Decimal("0.01")))
+
+
+def format_inr(paise: int, *, include_symbol: bool = True) -> str:
+    """Format integer paise as Indian-style rupee text (omits .00 for whole rupees)."""
+    sign = "-" if paise < 0 else ""
+    abs_p = abs(int(paise))
+    rupees, rem = divmod(abs_p, 100)
+    # Indian grouping: last 3 digits, then pairs of 2
+    s = str(rupees)
+    if len(s) > 3:
+        head, tail = s[:-3], s[-3:]
+        parts = []
+        while len(head) > 2:
+            parts.insert(0, head[-2:])
+            head = head[:-2]
+        if head:
+            parts.insert(0, head)
+        grouped = ",".join(parts) + "," + tail
+    else:
+        grouped = s
+    prefix = f"{sign}₹" if include_symbol else f"{sign}Rs "
+    if rem == 0:
+        return f"{prefix}{grouped}"
+    return f"{prefix}{grouped}.{rem:02d}"
+
+
+def _infer_category(label: str, raw_category: Optional[str], amount_paise: int, removable_hint: Optional[bool]) -> ChargeCategory:
+    if raw_category and raw_category in VALID_CATEGORIES:
+        return raw_category  # type: ignore[return-value]
+    if amount_paise < 0 or _DISCOUNT_RE.search(label):
+        return "discount"
+    if _TAX_RE.search(label):
+        return "tax"
+    if removable_hint is True:
+        return "optional_addon"
+    return "required_charge"
+
+
+def _infer_selection_state(
+    category: ChargeCategory,
+    raw_state: Optional[str],
+    selected_flag: Optional[bool],
+    removable: bool,
+) -> SelectionState:
+    if raw_state and raw_state in VALID_SELECTION_STATES:
+        return raw_state  # type: ignore[return-value]
+    if category == "optional_addon":
+        if selected_flag is False:
+            return "unselected"
+        if selected_flag is True:
+            # Never assume default unless explicitly flagged
+            return "unknown"
+        return "unknown"
+    if removable:
+        return "unselected" if selected_flag is False else "unknown"
+    return "required"
+
+
+def _is_active_charge(selection_state: SelectionState, selected_flag: Optional[bool]) -> bool:
+    if selection_state == "unselected":
+        return False
+    if selected_flag is False:
+        return False
+    return True
+
+
+def compute_checkout_breakdown(
+    *,
+    merchant: str,
+    items: Sequence[Dict[str, Any]],
+    fees: Sequence[Dict[str, Any]],
+    stated_subtotal_rupees: Optional[float] = None,
+    stated_total_rupees: Optional[float] = None,
+    stated_subtotal_paise: Optional[int] = None,
+    stated_total_paise: Optional[int] = None,
+    discounts_rupees: Optional[float] = None,
+    discounts_paise: Optional[int] = None,
+    default_source: ItemSource = "api_client",
+    budget_limit_rupees: Optional[float] = None,
+    budget_limit_paise: Optional[int] = None,
+) -> Dict[str, Any]:
+    """
+    Build a complete, deterministic paise breakdown.
+    Never guesses that a charge is removable: removability requires explicit
+    `removable=True` or `category='optional_addon'` from a verified source.
+    """
+    src: ItemSource = default_source if default_source in VALID_SOURCES else "api_client"
+
+    normalized_items: List[Dict[str, Any]] = []
+    computed_items_paise = 0
+    for idx, it in enumerate(items):
+        name = str(it.get("name") or f"Item {idx + 1}").strip()[:120]
+        qty = max(0, int(it.get("qty", 1) or 0))
+        if it.get("price_paise") is not None:
+            unit_paise = int(it["price_paise"])
+        else:
+            unit_paise = to_paise(it.get("price", 0))
+        line_paise = max(0, unit_paise) * qty
+        computed_items_paise += line_paise
+
+        mrp_paise: Optional[int] = None
+        if it.get("mrp_paise") is not None:
+            mrp_paise = int(it["mrp_paise"])
+        elif it.get("mrp") is not None and float(it.get("mrp") or 0) > 0:
+            mrp_paise = to_paise(it["mrp"])
+
+        normalized_items.append(
+            {
+                "id": str(it.get("id") or f"item-{idx + 1}"),
+                "name": name,
+                "qty": qty,
+                "unit_price_paise": max(0, unit_paise),
+                "line_total_paise": line_paise,
+                "mrp_paise": mrp_paise,
+                "source": str(it.get("source") if it.get("source") in VALID_SOURCES else src),
+            }
+        )
+
+    items_subtotal_paise = computed_items_paise
+    if items_subtotal_paise == 0:
+        if stated_subtotal_paise is not None:
+            items_subtotal_paise = max(0, int(stated_subtotal_paise))
+        elif stated_subtotal_rupees is not None and stated_subtotal_rupees > 0:
+            items_subtotal_paise = max(0, to_paise(stated_subtotal_rupees))
+
+    rows: List[Dict[str, Any]] = []
+    required_charges_paise = 0
+    optional_default_selected_paise = 0
+    optional_user_selected_paise = 0
+    optional_unknown_selected_paise = 0
+    optional_unselected_paise = 0
+    taxes_paise = 0
+    row_discounts_paise = 0
+    ambiguous_rows: List[str] = []
+
+    for idx, f in enumerate(fees):
+        label = str(f.get("label") or f"Charge {idx + 1}").strip()[:120]
+        if f.get("amount_paise") is not None:
+            amount_paise = int(f["amount_paise"])
+        else:
+            amount_paise = to_paise(f.get("amount", 0))
+
+        row_source = f.get("source") if f.get("source") in VALID_SOURCES else src
+        raw_removable = f.get("removable")
+        raw_selected = f.get("selected")
+        category = _infer_category(label, f.get("category"), amount_paise, raw_removable)
+
+        # Normalize discount amounts as negative internally for net math, track magnitude separately
+        if category == "discount" and amount_paise > 0:
+            signed_amount_paise = -amount_paise
+        else:
+            signed_amount_paise = amount_paise
+
+        # Only mark removable when explicitly known as optional_addon (never guess!)
+        explicit_removable = bool(raw_removable is True or category == "optional_addon")
+        if raw_removable is False:
+            explicit_removable = False
+
+        # Flag ambiguous rows where label hints at optional but caller didn't confirm removability
+        is_ambiguous = bool(
+            category == "required_charge"
+            and raw_removable is None
+            and f.get("category") is None
+            and _OPTIONAL_LABEL_RE.search(label)
+        )
+        if is_ambiguous:
+            ambiguous_rows.append(label)
+
+        selection_state = _infer_selection_state(
+            category,
+            f.get("selection_state"),
+            raw_selected if isinstance(raw_selected, bool) else None,
+            explicit_removable,
+        )
+        active = _is_active_charge(selection_state, raw_selected if isinstance(raw_selected, bool) else None)
+
+        # Safe default-strip rule: only auto-suggest removing `default_selected` optional add-ons
+        auto_removable = bool(
+            explicit_removable
+            and active
+            and selection_state == "default_selected"
+            and not is_ambiguous
+            and signed_amount_paise > 0
+        )
+
+        # Accumulate classified buckets
+        if category == "discount":
+            if active:
+                row_discounts_paise += abs(signed_amount_paise)
+        elif category == "tax":
+            if active and signed_amount_paise > 0:
+                taxes_paise += signed_amount_paise
+        elif category == "optional_addon":
+            if not active:
+                optional_unselected_paise += max(0, signed_amount_paise)
+            elif selection_state == "default_selected":
+                optional_default_selected_paise += max(0, signed_amount_paise)
+            elif selection_state == "user_selected":
+                optional_user_selected_paise += max(0, signed_amount_paise)
+            else:
+                optional_unknown_selected_paise += max(0, signed_amount_paise)
+        elif category == "unclassified_difference":
+            # Handled below if passed explicitly; keep in rows
+            if active and signed_amount_paise > 0:
+                pass
+        else:  # required_charge
+            if active and signed_amount_paise > 0:
+                required_charges_paise += signed_amount_paise
+
+        rows.append(
+            {
+                "id": str(f.get("id") or f"fee-{idx + 1}"),
+                "label": label,
+                "amount_paise": signed_amount_paise,
+                "amount_rupees": paise_to_rupees(signed_amount_paise),
+                "category": category,
+                "source": str(row_source),
+                "selection_state": selection_state,
+                "active": active,
+                "removable": explicit_removable and active and not is_ambiguous and signed_amount_paise > 0,
+                "auto_suggest_remove": auto_removable,
+                "ambiguous": is_ambiguous,
+            }
+        )
+
+    # Extra cart-level discount (if supplied outside fee rows)
+    extra_discount_paise = 0
+    if discounts_paise is not None:
+        extra_discount_paise = max(0, int(discounts_paise))
+    elif discounts_rupees is not None and discounts_rupees > 0:
+        extra_discount_paise = max(0, to_paise(discounts_rupees))
+    total_discounts_paise = row_discounts_paise + extra_discount_paise
+
+    # Sum explicit unclassified rows if caller supplied them
+    explicit_unclassified_paise = sum(
+        r["amount_paise"]
+        for r in rows
+        if r["category"] == "unclassified_difference" and r["active"]
+    )
+
+    optional_selected_paise = (
+        optional_default_selected_paise
+        + optional_user_selected_paise
+        + optional_unknown_selected_paise
+    )
+    computed_total_paise = (
+        items_subtotal_paise
+        + required_charges_paise
+        + optional_selected_paise
+        + taxes_paise
+        + explicit_unclassified_paise
+        - total_discounts_paise
+    )
+
+    stated_total_p: Optional[int] = None
+    if stated_total_paise is not None:
+        stated_total_p = int(stated_total_paise)
+    elif stated_total_rupees is not None and stated_total_rupees > 0:
+        stated_total_p = to_paise(stated_total_rupees)
+
+    unclassified_diff_paise = explicit_unclassified_paise
+    total_before_paise = computed_total_paise
+    total_missing = stated_total_p is None
+
+    if stated_total_p is not None and stated_total_p >= 0:
+        diff = stated_total_p - computed_total_paise
+        if diff != 0:
+            unclassified_diff_paise += diff
+            total_before_paise = stated_total_p
+            rows.append(
+                {
+                    "id": "computed-diff",
+                    "label": (
+                        "Unclassified charge difference"
+                        if diff > 0
+                        else "Unclassified discount/rounding difference"
+                    ),
+                    "amount_paise": diff,
+                    "amount_rupees": paise_to_rupees(diff),
+                    "category": "unclassified_difference",
+                    "source": "computed_diff",
+                    "selection_state": "unknown",
+                    "active": True,
+                    "removable": False,
+                    "auto_suggest_remove": False,
+                    "ambiguous": True,
+                }
+            )
+    else:
+        total_before_paise = max(0, computed_total_paise)
+
+    # Default-selected optional add-ons are safe to suggest removing.
+    # Deliberately user-selected add-ons are NOT auto-removed!
+    removable_default_paise = optional_default_selected_paise
+    total_after_paise = max(0, total_before_paise - removable_default_paise)
+
+    # Remaining non-item charges after removing default-selected optional add-ons
+    remaining_charges_paise = (
+        required_charges_paise
+        + taxes_paise
+        + optional_user_selected_paise
+        + optional_unknown_selected_paise
+        + max(0, unclassified_diff_paise)
+    )
+
+    # Verified extra charges (non-item positive charges before removal)
+    total_extra_before_paise = (
+        required_charges_paise
+        + optional_selected_paise
+        + taxes_paise
+        + max(0, unclassified_diff_paise)
+    )
+
+    budget_result: Optional[Dict[str, Any]] = None
+    limit_p: Optional[int] = None
+    if budget_limit_paise is not None and budget_limit_paise >= 0:
+        limit_p = int(budget_limit_paise)
+    elif budget_limit_rupees is not None and budget_limit_rupees >= 0:
+        limit_p = to_paise(budget_limit_rupees)
+
+    if limit_p is not None:
+        delta_before = limit_p - total_before_paise  # + means under, - means over
+        delta_after = limit_p - total_after_paise
+        budget_result = {
+            "limit_paise": limit_p,
+            "limit_rupees": paise_to_rupees(limit_p),
+            "before_delta_paise": delta_before,
+            "after_delta_paise": delta_after,
+            "under_before": delta_before >= 0,
+            "under_after": delta_after >= 0,
+            "removal_brings_under": (delta_before < 0 and delta_after >= 0),
+        }
+
+    # Build factual, evidence-only pattern tags (never accuse normal charges or unverified MRPs!)
+    factual_signals: List[str] = []
+    for r in rows:
+        if r["category"] == "optional_addon" and r["active"]:
+            if r["selection_state"] == "default_selected":
+                factual_signals.append(f"Pre-selected optional add-on: {r['label']} (+{format_inr(r['amount_paise'])})")
+            elif r["selection_state"] == "user_selected":
+                factual_signals.append(f"User-selected optional add-on: {r['label']} (+{format_inr(r['amount_paise'])})")
+            else:
+                factual_signals.append(f"Optional add-on (origin unknown): {r['label']} (+{format_inr(r['amount_paise'])})")
+        elif r["category"] == "unclassified_difference" and r["amount_paise"] > 0:
+            factual_signals.append(f"Unclassified difference: +{format_inr(r['amount_paise'])}")
+
+    return {
+        "currency": "INR",
+        "units": "paise",
+        "merchant": str(merchant or "Checkout").strip()[:60],
+        "items": normalized_items,
+        "rows": rows,
+        "items_subtotal_paise": items_subtotal_paise,
+        "required_charges_paise": required_charges_paise,
+        "taxes_paise": taxes_paise,
+        "discounts_paise": total_discounts_paise,
+        "optional_selected_paise": optional_selected_paise,
+        "optional_default_selected_paise": optional_default_selected_paise,
+        "optional_user_selected_paise": optional_user_selected_paise,
+        "optional_unknown_selected_paise": optional_unknown_selected_paise,
+        "optional_unselected_paise": optional_unselected_paise,
+        "unclassified_diff_paise": unclassified_diff_paise,
+        "total_extra_before_paise": total_extra_before_paise,
+        "removable_paise": removable_default_paise,
+        "remaining_charges_paise": remaining_charges_paise,
+        "total_before_paise": total_before_paise,
+        "total_after_paise": total_after_paise,
+        "total_missing": total_missing,
+        "ambiguous_rows": ambiguous_rows,
+        "factual_signals": factual_signals,
+        "budget": budget_result,
+        # Rupee convenience mirrors (explicitly named)
+        "items_subtotal_rupees": paise_to_rupees(items_subtotal_paise),
+        "total_before_rupees": paise_to_rupees(total_before_paise),
+        "removable_rupees": paise_to_rupees(removable_default_paise),
+        "remaining_charges_rupees": paise_to_rupees(remaining_charges_paise),
+        "total_after_rupees": paise_to_rupees(total_after_paise),
+        "unclassified_diff_rupees": paise_to_rupees(unclassified_diff_paise),
+    }
+
+
+def build_trusted_summary_text(breakdown: Dict[str, Any]) -> str:
+    """
+    Generate trusted, exact rupee summary copy strictly from code-computed paise.
+    Used for translation input and voice fallback copy.
+    """
+    merchant = breakdown["merchant"]
+    before = format_inr(breakdown["total_before_paise"], include_symbol=False)
+    items_sub = format_inr(breakdown["items_subtotal_paise"], include_symbol=False)
+    removable = breakdown["removable_paise"]
+    remaining = breakdown["remaining_charges_paise"]
+    after = format_inr(breakdown["total_after_paise"], include_symbol=False)
+    parts = [
+        f"{merchant} checkout total is {before} (items {items_sub}).",
+    ]
+    if removable > 0:
+        parts.append(
+            f"Pre-selected optional add-ons: {format_inr(removable, include_symbol=False)}. "
+            f"Remaining charges: {format_inr(remaining, include_symbol=False)}. "
+            f"Total after removing pre-selected add-ons: {after}."
+        )
+    elif remaining > 0:
+        parts.append(
+            f"No pre-selected optional add-ons detected. Other charges total {format_inr(remaining, include_symbol=False)}."
+        )
+    else:
+        parts.append("No extra charges detected beyond items.")
+
+    if breakdown.get("discounts_paise", 0) > 0:
+        parts.append(f"Discounts applied: -{format_inr(breakdown['discounts_paise'], include_symbol=False)}.")
+
+    # Itemize active rows accurately preserving optional vs mandatory phrasing
+    for r in breakdown["rows"]:
+        if not r["active"] or r["amount_paise"] == 0:
+            continue
+        amt = format_inr(r["amount_paise"], include_symbol=False)
+        if r["category"] == "optional_addon":
+            origin = "pre-selected optional" if r["selection_state"] == "default_selected" else "optional"
+            parts.append(f"{r['label']} ({origin}): {amt}.")
+        elif r["category"] == "tax":
+            parts.append(f"{r['label']} (tax): {amt}.")
+        elif r["category"] == "discount":
+            parts.append(f"{r['label']} (discount): {amt}.")
+        elif r["category"] == "unclassified_difference":
+            parts.append(f"{r['label']}: {amt}.")
+        else:
+            parts.append(f"{r['label']} (mandatory charge): {amt}.")
+
+    return " ".join(parts)
+
+
+_NUM_TOKEN_RE = re.compile(r"(?:₹|Rs\.?|INR)?\s*(\d[\d,]*(?:\.\d{1,2})?)", re.IGNORECASE)
+
+
+def extract_number_tokens(text: str) -> List[str]:
+    """Extract normalized numeric strings (without commas or trailing .00) from text."""
+    out: List[str] = []
+    for m in _NUM_TOKEN_RE.finditer(text or ""):
+        raw = m.group(1).replace(",", "")
+        try:
+            d = Decimal(raw)
+        except InvalidOperation:
+            continue
+        if d == int(d):
+            out.append(str(int(d)))
+        else:
+            out.append(format(d.normalize(), "f"))
+    return out
+
+
+def verify_amounts_preserved(source_text: str, translated_text: str) -> Tuple[bool, List[str]]:
+    """
+    Check whether every money/number token in the English source appears in the
+    translated output (ignoring currency symbol wording). Returns (ok, missing_tokens).
+    """
+    src_nums = {n for n in extract_number_tokens(source_text) if n != "0"}
+    tgt_nums = set(extract_number_tokens(translated_text))
+    missing = sorted(n for n in src_nums if n not in tgt_nums)
+    return (len(missing) == 0, missing)
+
+
+def build_trusted_voice_script(breakdown: Dict[str, Any], hour_local: int = 12) -> str:
+    """Trusted English voice script strictly derived from code-computed paise."""
+    merchant = breakdown["merchant"]
+    before = format_inr(breakdown["total_before_paise"], include_symbol=False)
+    rem_opt = breakdown["removable_paise"]
+    after = format_inr(breakdown["total_after_paise"], include_symbol=False)
+    remaining = format_inr(breakdown["remaining_charges_paise"], include_symbol=False)
+    if rem_opt > 0:
+        return (
+            f"Your {merchant} total is {before}. "
+            f"Removing {format_inr(rem_opt, include_symbol=False)} in pre-selected optional add-ons brings it to {after}, "
+            f"with {remaining} in remaining charges."
+        )
+    if hour_local >= 22 or hour_local <= 3:
+        return (
+            f"Your late-night {merchant} total is {before}. "
+            f"No pre-selected optional add-ons were flagged; consider a voluntary two-hour pause before paying."
+        )
+    return (
+        f"Your {merchant} total is {before}, with {remaining} in non-item charges. "
+        f"No pre-selected optional add-ons were flagged."
+    )

@@ -1,0 +1,250 @@
+"""Mocked FastAPI endpoint tests (no Sarvam credentials or network credits required)."""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import os
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+import httpx
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent / "backend"
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+import main as app_module
+from sarvam_client import SarvamInvalidOutputError, SarvamQuotaError
+
+FAKE_WAV_BYTES = b"RIFF" + (44).to_bytes(4, "little") + b"WAVEfmt " + b"\x00" * 40
+FAKE_WAV_B64 = base64.b64encode(FAKE_WAV_BYTES).decode("ascii")
+
+
+def _request(method: str, path: str, **kwargs):
+    async def _run():
+        transport = httpx.ASGITransport(app=app_module.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            return await client.request(method, path, **kwargs)
+
+    return asyncio.run(_run())
+
+
+class TestAPIEndpoints(unittest.TestCase):
+    def setUp(self):
+        app_module._rate_buckets.clear()
+
+    def test_health_and_ready_without_key(self):
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "", "SARVAM_API_KEY_FALLBACK": ""}):
+            r_health = _request("GET", "/health")
+            self.assertEqual(r_health.status_code, 200)
+            self.assertEqual(r_health.json()["status"], "ok")
+            self.assertFalse(r_health.json()["ready"])
+
+            r_ready = _request("GET", "/ready")
+            self.assertEqual(r_ready.status_code, 503)
+            self.assertFalse(r_ready.json()["ready"])
+
+    def test_ready_with_key_configured(self):
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "sk-test-dummy-only"}):
+            r_ready = _request("GET", "/ready")
+            self.assertEqual(r_ready.status_code, 200)
+            self.assertTrue(r_ready.json()["ready"])
+
+    def test_breakdown_endpoint_exact_swiggy(self):
+        r = _request(
+            "POST",
+            "/api/breakdown",
+            json={
+                "merchant": "Swiggy",
+                "source": "simulator",
+                "items": [
+                    {"name": "Paneer", "price": 365, "qty": 1},
+                    {"name": "Coffee", "price": 140, "qty": 1},
+                ],
+                "fees": [
+                    {"label": "Platform fee", "amount": 12, "category": "required_charge", "removable": False},
+                    {"label": "Surge", "amount": 49, "category": "required_charge", "removable": False},
+                    {"label": "Packaging", "amount": 45, "category": "required_charge", "removable": False},
+                    {"label": "Tip", "amount": 50, "category": "optional_addon", "selection_state": "default_selected", "selected": True, "removable": True},
+                    {"label": "Donation", "amount": 25, "category": "optional_addon", "selection_state": "default_selected", "selected": True, "removable": True},
+                ],
+                "budget_limit": 620,
+            },
+        )
+        self.assertEqual(r.status_code, 200)
+        bd = r.json()["breakdown"]
+        self.assertEqual(bd["total_before_paise"], 68600)
+        self.assertEqual(bd["total_after_paise"], 61100)
+        self.assertEqual(bd["removable_paise"], 7500)
+        self.assertEqual(bd["remaining_charges_paise"], 10600)
+        self.assertTrue(bd["budget"]["removal_brings_under"])
+
+    def test_intercept_success_and_error_modes(self):
+        mock_audit = AsyncMock(
+            return_value={
+                "risk_score": 68,
+                "risk_level": "HIGH",
+                "verdict": "STRIP_FIRST",
+                "headline": "Remove optional add-ons first",
+                "voice_script": "Your total is Rs 686. Remove Rs 75 to pay Rs 611.",
+                "tactics_detected": ["Pre-selected optional add-on"],
+                "smart_move": "Uncheck optional add-ons before paying.",
+                "amounts_replaced_by_code": False,
+                "model": "sarvam-105b",
+            }
+        )
+        mock_tts = AsyncMock(
+            return_value={
+                "audio_base64": FAKE_WAV_B64,
+                "mime_type": "audio/wav",
+                "model": "bulbul:v4-flash",
+                "speaker": "shubh_enhi_ads",
+                "fallback_used": False,
+            }
+        )
+        with patch.object(app_module, "analyze_checkout_with_105b", mock_audit), patch.object(
+            app_module, "synthesize_speech_bulbul", mock_tts
+        ):
+            r = _request(
+                "POST",
+                "/api/intercept",
+                json={
+                    "merchant": "Swiggy",
+                    "url": "https://example.com/checkout?token=secret123",
+                    "items": [{"name": "Meal", "price": 505, "qty": 1}],
+                    "fees": [
+                        {"label": "Platform fee", "amount": 106, "category": "required_charge", "removable": False},
+                        {"label": "Tip", "amount": 75, "category": "optional_addon", "selection_state": "default_selected", "selected": True, "removable": True},
+                    ],
+                    "language_code": "hi-IN",
+                },
+            )
+            self.assertEqual(r.status_code, 200)
+            body = r.json()
+            self.assertNotIn("url", body)
+            self.assertEqual(body["breakdown"]["total_before_paise"], 68600)
+            self.assertEqual(body["analysis"]["verdict"], "STRIP_FIRST")
+
+        # Malformed LLM output returns 502 (never a fake keyword verdict!)
+        with patch.object(
+            app_module, "analyze_checkout_with_105b", AsyncMock(side_effect=SarvamInvalidOutputError("bad json"))
+        ):
+            r_bad = _request(
+                "POST",
+                "/api/intercept",
+                json={"merchant": "Swiggy", "items": [{"name": "Meal", "price": 505, "qty": 1}], "language_code": "hi-IN"},
+            )
+            self.assertEqual(r_bad.status_code, 502)
+
+        # Quota 429 mapped honestly
+        with patch.object(
+            app_module, "analyze_checkout_with_105b", AsyncMock(side_effect=SarvamQuotaError("Quota exceeded"))
+        ):
+            r_quota = _request(
+                "POST",
+                "/api/intercept",
+                json={"merchant": "Swiggy", "items": [{"name": "Meal", "price": 505, "qty": 1}], "language_code": "hi-IN"},
+            )
+            self.assertEqual(r_quota.status_code, 429)
+
+    def test_voice_rebuttal_no_speech_and_guards(self):
+        # Empty speech returns neutral NO_SPEECH / RETRY, never FREEZE
+        with patch.object(
+            app_module,
+            "transcribe_speech_saaras",
+            AsyncMock(return_value={"transcript": "", "language_code": "en-IN", "model": "saaras:v4"}),
+        ):
+            r = _request(
+                "POST",
+                "/api/rebuttal",
+                files={"audio": ("silence.webm", b"fake-audio-bytes", "audio/webm")},
+                data={"merchant": "Swiggy", "total": "686", "junk_total": "181", "language_code": "hi-IN"},
+            )
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json()["status"], "NO_SPEECH")
+            self.assertEqual(r.json()["decision"], "RETRY")
+            self.assertIsNone(r.json()["verdict"])
+
+        # Bad MIME rejected with 400
+        r_bad_mime = _request(
+            "POST",
+            "/api/rebuttal",
+            files={"audio": ("evil.txt", b"hello", "text/plain")},
+            data={"merchant": "Swiggy", "total": "686", "junk_total": "181", "language_code": "en-IN"},
+        )
+        self.assertEqual(r_bad_mime.status_code, 400)
+
+        # Oversized audio rejected with 413
+        with patch.object(app_module, "MAX_AUDIO_BYTES", 10):
+            r_big = _request(
+                "POST",
+                "/api/rebuttal",
+                files={"audio": ("big.webm", b"0" * 20, "audio/webm")},
+                data={"merchant": "Swiggy", "total": "686", "junk_total": "181", "language_code": "en-IN"},
+            )
+            self.assertEqual(r_big.status_code, 413)
+
+    def test_typed_rebuttal_shares_validated_path(self):
+        mock_judge = AsyncMock(
+            return_value={
+                "decision": "ALLOW",
+                "confidence": 85,
+                "verdict_title": "Necessary meal",
+                "voice_reply": "Fair reason — go ahead after reviewing optional add-ons.",
+                "reason": "Work shift dinner.",
+                "model": "sarvam-105b",
+            }
+        )
+        mock_tts = AsyncMock(return_value={"audio_base64": FAKE_WAV_B64, "mime_type": "audio/wav", "fallback_used": False})
+        with patch.object(app_module, "judge_rebuttal_with_105b", mock_judge), patch.object(
+            app_module, "synthesize_speech_bulbul", mock_tts
+        ):
+            r = _request(
+                "POST",
+                "/api/rebuttal/text",
+                json={
+                    "explanation": "I just got home from a late hospital shift and have no food.",
+                    "merchant": "Swiggy",
+                    "items": [{"name": "Meal", "price": 505, "qty": 1}],
+                    "total": 611,
+                    "language_code": "en-IN",
+                },
+            )
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json()["status"], "OK")
+            self.assertEqual(r.json()["verdict"]["decision"], "ALLOW")
+
+    def test_translate_and_unsupported_locale(self):
+        mock_tr = AsyncMock(
+            return_value={
+                "translated_text": "Swiggy total 686, optional 75, revised 611.",
+                "source_language_code": "en-IN",
+                "target_language_code": "ta-IN",
+                "model": "mayura:v1",
+                "fallback_used": True,
+                "amounts_verified": True,
+                "missing_amounts": [],
+            }
+        )
+        with patch.object(app_module, "translate_with_sarvam", mock_tr):
+            r = _request(
+                "POST",
+                "/api/translate",
+                json={"text": "Swiggy total 686, optional 75, revised 611.", "target_language_code": "ta-IN"},
+            )
+            self.assertEqual(r.status_code, 200)
+            self.assertTrue(r.json()["fallback_used"])
+
+        r_bad = _request(
+            "POST",
+            "/api/translate",
+            json={"text": "Hello", "target_language_code": "xx-ZZ"},
+        )
+        self.assertEqual(r_bad.status_code, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

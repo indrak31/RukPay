@@ -1,0 +1,50 @@
+name: RukPay CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Run Python billing & API tests (no secrets required)
+        run: python -m unittest discover -s tests -v
+
+      - name: Verify opt-in live smoke script fixture without spending credits
+        run: python backend/test_sarvam.py
+
+      - name: Run JS ledger & pause tests
+        run: node --test tests/test_ledger.mjs
+
+      - name: Syntax-check extension JS and simulator inline script
+        run: |
+          node --check extension/ledger.js
+          node --check extension/background.js
+          node --check extension/content.js
+          node --check extension/sidepanel.js
+          python -c "
+          import re, subprocess, tempfile
+          html = open('simulator/index.html', encoding='utf-8').read()
+          for i, s in enumerate(re.findall(r'<script>([\s\S]*?)</script>', html)):
+              with tempfile.NamedTemporaryFile(suffix='.js', mode='w', delete=False, encoding='utf-8') as tf:
+                  tf.write(s)
+                  p = tf.name
+              subprocess.run(['node', '--check', p], check=True)
+              print(f'simulator inline script {i}: OK')
+          "

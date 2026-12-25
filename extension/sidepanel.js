@@ -1,3 +1,5 @@
+const Ledger = globalThis.RukPayLedger;
+
 const brandLogoEl = document.getElementById("brand-logo");
 const idleMascotEl = document.getElementById("idle-mascot");
 const connBadge = document.getElementById("conn-badge");
@@ -18,11 +20,12 @@ const voiceDock = document.getElementById("voice-dock");
 const junkSavedEl = document.getElementById("junk-saved");
 const frozenSavedEl = document.getElementById("frozen-saved");
 const interceptCountEl = document.getElementById("intercept-count");
+const estimateMetaEl = document.getElementById("estimate-meta");
 const activeCartEl = document.getElementById("active-cart");
 const replayRowEl = document.getElementById("replay-row");
-const replayBtn = document.getElementById("replay-alert-btn");
 const translateBtn = document.getElementById("translate-btn");
 const translateLabelEl = document.getElementById("translate-label");
+const pauseCartBtn = document.getElementById("pause-cart-btn");
 const translatedBoxEl = document.getElementById("translated-box");
 const rebuttalEl = document.getElementById("rebuttal-result");
 
@@ -39,6 +42,14 @@ const themeDarkBtn = document.getElementById("theme-dark-btn");
 const snowCanvas = document.getElementById("snow-canvas");
 const snowOnBtn = document.getElementById("snow-on-btn");
 const snowOffBtn = document.getElementById("snow-off-btn");
+
+const micBtn = document.getElementById("mic-btn");
+const micVisual = document.getElementById("mic-visual");
+const micLabel = document.getElementById("mic-label");
+const micTimerEl = document.getElementById("mic-timer");
+const dockHintEl = document.getElementById("dock-hint");
+const typedDefenseInput = document.getElementById("typed-defense");
+const typedSendBtn = document.getElementById("typed-send-btn");
 
 // Limited-edition holiday snowfall (active Dec 15 – Jan 2)
 const HOLIDAY_START = new Date("2026-12-15T00:00:00").getTime();
@@ -65,18 +76,18 @@ function resizeSnowCanvas() {
   if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-function initFlakes(count = 32) {
+function initFlakes(count = 28) {
   const w = window.innerWidth || 380;
   const h = window.innerHeight || 680;
   snowFlakes = Array.from({ length: count }, () => ({
     x: Math.random() * w,
     y: Math.random() * h,
-    r: 1.4 + Math.random() * 2.6,
-    vy: 0.35 + Math.random() * 0.75,
+    r: 1.4 + Math.random() * 2.4,
+    vy: 0.35 + Math.random() * 0.7,
     vx: -0.25 + Math.random() * 0.5,
     phase: Math.random() * Math.PI * 2,
-    sway: 0.25 + Math.random() * 0.45,
-    alpha: 0.45 + Math.random() * 0.45,
+    sway: 0.25 + Math.random() * 0.4,
+    alpha: 0.4 + Math.random() * 0.4,
     soft: Math.random() < 0.35
   }));
 }
@@ -92,31 +103,22 @@ function drawSnowFrame(ts = 0) {
   const h = window.innerHeight || 680;
   const isDark = document.documentElement.getAttribute("data-theme") === "dark";
   ctx.clearRect(0, 0, w, h);
-
   const baseRgb = isDark ? "255, 255, 255" : "126, 162, 200";
   const t = ts * 0.001;
-
   for (const f of snowFlakes) {
     if (!reducedMotion) {
       f.y += f.vy;
       f.x += f.vx + Math.sin(t * 0.9 + f.phase) * f.sway;
-      if (f.y > h + 8) {
-        f.y = -8;
-        f.x = Math.random() * w;
-      }
+      if (f.y > h + 8) { f.y = -8; f.x = Math.random() * w; }
       if (f.x < -10) f.x = w + 8;
       if (f.x > w + 10) f.x = -8;
     }
-
     ctx.beginPath();
     ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
     ctx.fillStyle = `rgba(${baseRgb}, ${isDark ? f.alpha * 0.72 : f.alpha * (f.soft ? 0.34 : 0.56)})`;
     ctx.fill();
   }
-
-  if (!reducedMotion) {
-    snowRaf = requestAnimationFrame(drawSnowFrame);
-  }
+  if (!reducedMotion) snowRaf = requestAnimationFrame(drawSnowFrame);
 }
 
 function syncSnow() {
@@ -124,15 +126,11 @@ function syncSnow() {
   document.documentElement.classList.toggle("is-holiday", active);
   snowOnBtn?.classList.toggle("is-active", snowPref);
   snowOffBtn?.classList.toggle("is-active", !snowPref);
-
-  if (snowRaf) {
-    cancelAnimationFrame(snowRaf);
-    snowRaf = null;
-  }
+  if (snowRaf) { cancelAnimationFrame(snowRaf); snowRaf = null; }
   if (!snowCanvas) return;
   if (active) {
     resizeSnowCanvas();
-    if (snowFlakes.length === 0) initFlakes(32);
+    if (snowFlakes.length === 0) initFlakes(28);
     drawSnowFrame(0);
   } else {
     const ctx = snowCanvas.getContext("2d");
@@ -140,14 +138,7 @@ function syncSnow() {
   }
 }
 
-window.addEventListener("resize", () => {
-  if (isSnowActive()) resizeSnowCanvas();
-});
-
-const micBtn = document.getElementById("mic-btn");
-const micVisual = document.getElementById("mic-visual");
-const micLabel = document.getElementById("mic-label");
-const micTimerEl = document.getElementById("mic-timer");
+window.addEventListener("resize", () => { if (isSnowActive()) resizeSnowCanvas(); });
 
 const MIC_SVG = `
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -162,41 +153,33 @@ const SPINNER_SVG = `
     <path d="M21 12a9 9 0 1 1-6.219-8.56" />
   </svg>
 `;
-const ALLOW_SVG = `
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M20 6 9 17l-5-5" />
-  </svg>
-`;
-const FREEZE_SVG = `
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <circle cx="12" cy="12" r="9" />
-    <path d="m9 9 6 6M15 9l-6 6" />
-  </svg>
-`;
+const ALLOW_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>`;
+const PAUSE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>`;
+const RETRY_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v4m0 4h.01" /></svg>`;
 
 let currentState = null;
 let currentView = "shield";
 let lastPrimaryTab = "shield";
 let mediaRecorder = null;
+let activeStream = null;
 let recordedChunks = [];
 let isRecording = false;
 let timerInterval = null;
+let autoStopTimer = null;
 let recordStartTs = 0;
 let resetArmed = false;
 let resetTimeout = null;
+let countdownTimer = null;
 
-function formatInr(val) {
-  return `₹${Math.max(0, Math.round(Number(val) || 0)).toLocaleString("en-IN")}`;
+function formatPaise(paise) {
+  const abs = Math.max(0, Math.round(Number(paise) || 0));
+  const r = Math.floor(abs / 100);
+  const p = abs % 100;
+  return p === 0 ? `₹${r.toLocaleString("en-IN")}` : `₹${r.toLocaleString("en-IN")}.${String(p).padStart(2, "0")}`;
 }
 
 function escapeHtml(s) {
-  return String(s ?? "").replace(/[&<>"']/g, (c) => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  }[c]));
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
 function getLogoPath(size, theme) {
@@ -221,12 +204,10 @@ function switchView(view) {
   currentView = view;
   const isSettings = view === "settings";
   if (!isSettings) lastPrimaryTab = view;
-
   viewShield.classList.toggle("hidden", view !== "shield");
   viewActivity.classList.toggle("hidden", view !== "activity");
   viewSettings.classList.toggle("hidden", view !== "settings");
   voiceDock.classList.toggle("hidden", view !== "shield");
-
   tabShieldBtn.classList.toggle("is-active", view === "shield");
   tabShieldBtn.setAttribute("aria-selected", String(view === "shield"));
   tabActivityBtn.classList.toggle("is-active", view === "activity");
@@ -246,9 +227,9 @@ function buildIdleHtml(theme) {
           <ellipse cx="34" cy="29" rx="19" ry="5.2" transform="rotate(-9 34 29)" fill="#f8fafc" stroke="#d4d9e1" stroke-width="1.4" />
         </svg>
       </div>
-      <h2 class="idle-title">Ready on checkout</h2>
+      <h2 class="idle-title">No active cart scanned</h2>
       <p class="idle-desc">
-        Open a cart and I’ll catch hidden fees, pre-ticked add-ons, and late-night traps before you pay.
+        Open a supported checkout or the local demo at <code>localhost:8000</code> and scan it to review charges before paying.
       </p>
       <p class="idle-stores">
         Swiggy · Zomato · Amazon · Flipkart · Blinkit · Zepto · Myntra
@@ -259,15 +240,32 @@ function buildIdleHtml(theme) {
 
 function formatRemaining(unlockAt) {
   const diffMs = Math.max(0, Number(unlockAt || 0) - Date.now());
-  if (diffMs === 0) return "Ready to review";
+  if (diffMs === 0) return "Expired";
   const mins = Math.ceil(diffMs / 60000);
   if (mins >= 60) {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
     return `${h}h ${m}m left`;
   }
-  return `${mins}m left`;
+  const secs = Math.ceil(diffMs / 1000);
+  return mins > 1 ? `${mins}m left` : `${secs}s left`;
 }
+
+function cleanupMicStream() {
+  clearTimeout(autoStopTimer);
+  autoStopTimer = null;
+  clearInterval(timerInterval);
+  timerInterval = null;
+  if (activeStream) {
+    activeStream.getTracks().forEach((t) => t.stop());
+    activeStream = null;
+  }
+  isRecording = false;
+  mediaRecorder = null;
+}
+
+window.addEventListener("pagehide", cleanupMicStream);
+window.addEventListener("beforeunload", cleanupMicStream);
 
 function playBase64Audio(base64, mimeType = "audio/wav") {
   if (!base64) return;
@@ -275,13 +273,32 @@ function playBase64Audio(base64, mimeType = "audio/wav") {
   audio.play().catch(() => {});
 }
 
+function isCartFresh(intercept) {
+  if (!intercept || !intercept.merchant) return false;
+  const ageMs = Date.now() - Number(intercept.capturedAt || 0);
+  // Treat carts older than 30 minutes as stale
+  return ageMs <= 30 * 60 * 1000;
+}
+
+function setDefenseEnabled(enabled, hintText) {
+  micBtn.disabled = !enabled;
+  typedDefenseInput.disabled = !enabled;
+  typedSendBtn.disabled = !enabled;
+  dockHintEl.textContent = hintText;
+  if (!enabled) {
+    micLabel.textContent = "Scan a cart first";
+  } else if (!isRecording) {
+    micLabel.textContent = "Hold or tap to speak";
+  }
+}
+
 async function checkBackendHealth(apiBase) {
   const cleaned = (apiBase || "http://localhost:8000").replace(/\/+$/, "");
   try {
     const resp = await fetch(`${cleaned}/health`);
     const data = await resp.json();
-    if (resp.ok && data.sarvam_key_configured) {
-      connLabel.textContent = "Live";
+    if (resp.ok && data.ready) {
+      connLabel.textContent = "Ready";
       connBadge.className = "status-inline status-ok";
       backendDetailEl.textContent = data.fallback_key_configured
         ? "Connected · Primary + backup key ready"
@@ -289,7 +306,7 @@ async function checkBackendHealth(apiBase) {
     } else if (resp.ok) {
       connLabel.textContent = "No key";
       connBadge.className = "status-inline status-warn";
-      backendDetailEl.textContent = "Server reachable, but SARVAM_API_KEY is missing";
+      backendDetailEl.textContent = "Server up, but SARVAM_API_KEY is missing";
     } else {
       connLabel.textContent = "Error";
       connBadge.className = "status-inline status-warn";
@@ -298,11 +315,40 @@ async function checkBackendHealth(apiBase) {
   } catch {
     connLabel.textContent = "Offline";
     connBadge.className = "status-inline status-warn";
-    backendDetailEl.textContent = "Start backend with: python main.py";
+    backendDetailEl.textContent = "Start backend with: python backend/main.py";
   }
 }
 
-function renderState(state, summary) {
+function renderFrozenList(vault) {
+  const activePauses = Array.isArray(vault?.activePauses) ? vault.activePauses : [];
+  if (activePauses.length > 0) {
+    frozenListEl.innerHTML = activePauses
+      .map(
+        (item) => `
+        <div class="frozen-item">
+          <div>
+            <div class="frozen-merchant">${escapeHtml(item.merchant || "Checkout")} · <span style="font-weight:500;font-size:11px;color:var(--ink-3);">${escapeHtml(item.source === "simulator" ? "Demo" : "Live")}</span></div>
+            <div class="frozen-time">${escapeHtml(formatRemaining(item.unlockAt))}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="frozen-amt">${formatPaise(item.amountPaise)}</span>
+            <button type="button" class="danger-link resume-pause-btn" data-cart-id="${escapeHtml(item.cartId)}">Resume</button>
+          </div>
+        </div>`
+      )
+      .join("");
+    frozenListEl.querySelectorAll(".resume-pause-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cartId = btn.dataset.cartId;
+        chrome.runtime.sendMessage({ type: "RECORD_SAVING", kind: "resume", cartId }, () => refresh());
+      });
+    });
+  } else {
+    frozenListEl.innerHTML = `<p class="muted-line">No active pauses right now.</p>`;
+  }
+}
+
+function renderState(state, summary, totals) {
   currentState = state;
   const theme = state.theme === "dark" ? "dark" : "light";
   snowPref = state.holidaySnow !== false;
@@ -315,78 +361,87 @@ function renderState(state, summary) {
   langSelectSettings.value = lang;
   apiBaseInput.value = apiBase;
 
-  const v = state.savingsVault || {};
-  const junkSaved = Math.round(v.junkSavedInr || 0);
-  const frozenInr = Math.round(v.impulseFrozenInr || 0);
-  const intercepts = Number(v.interceptCount || 0);
+  const t = totals || Ledger.getActiveTotals(state.savingsVault, Date.now());
+  junkSavedEl.textContent = formatPaise(t.verifiedSavedPaise);
+  junkSavedEl.classList.toggle("has-savings", t.verifiedSavedPaise > 0);
+  frozenSavedEl.textContent = formatPaise(t.activePausedPaise);
+  interceptCountEl.textContent = String(t.interceptCount);
 
-  junkSavedEl.textContent = formatInr(junkSaved);
-  junkSavedEl.classList.toggle("has-savings", junkSaved > 0);
-  frozenSavedEl.textContent = formatInr(frozenInr);
-  interceptCountEl.textContent = String(intercepts);
+  if (t.estimatedUnverifiedPaise > 0) {
+    estimateMetaEl.textContent = `Unverified estimate: ${formatPaise(t.estimatedUnverifiedPaise)} (not counted above)`;
+    estimateMetaEl.classList.remove("hidden");
+  } else {
+    estimateMetaEl.classList.add("hidden");
+  }
 
-  const frozenCarts = Array.isArray(v.frozenCarts) ? v.frozenCarts : [];
-  const activityTotal = Number(summary?.checkouts_this_week || 0) || frozenCarts.length;
+  const activityTotal = Number(summary?.checkouts_this_week || 0) || t.activePauseCount;
   activityCountEl.textContent = String(activityTotal);
   activityCountEl.classList.toggle("hidden", activityTotal === 0);
 
-  // Active intercept view
+  // Active intercept view — NO fabricated Swiggy / ₹644 / ₹179 fallbacks!
   const last = state.lastIntercept;
-  if (last) {
-    activeCartEl.classList.add("is-active");
+  const fresh = isCartFresh(last);
+  if (last && fresh) {
+    const bd = last.breakdown || {};
     const a = last.analysis || {};
+    const beforePaise = bd.total_before_paise ?? Ledger.rupeesToPaise(last.total || 0);
+    const removablePaise = bd.removable_paise ?? 0;
+    const remainingPaise = bd.remaining_charges_paise ?? 0;
+    const afterPaise = bd.total_after_paise ?? beforePaise;
+    const itemsPaise = bd.items_subtotal_paise ?? Ledger.rupeesToPaise(last.subtotal || 0);
     const risk = Number(a.risk_score ?? 0);
     const level = String(a.risk_level || "LOW").toUpperCase();
     const riskClass =
-      level === "CRITICAL" || level === "HIGH"
-        ? "risk-tag risk-high"
-        : level === "MEDIUM"
-        ? "risk-tag risk-med"
-        : "risk-tag risk-low";
+      level === "CRITICAL" || level === "HIGH" ? "risk-tag risk-high" : level === "MEDIUM" ? "risk-tag risk-med" : "risk-tag risk-low";
 
-    const total = Math.max(0, Math.round(Number(last.total || 0)));
-    const junk = Math.max(0, Math.round(Number(last.junk_total || 0)));
-    const base = Math.max(0, Math.round(Number(last.subtotal || total - junk)));
-    const denom = Math.max(1, total, base + junk);
-    const basePct = Math.round((base / denom) * 100);
-    const extraPct = Math.max(junk > 0 ? 5 : 0, 100 - basePct);
+    const denom = Math.max(1, beforePaise);
+    const basePct = Math.round((itemsPaise / denom) * 100);
+    const extraPct = Math.max(beforePaise > itemsPaise ? 5 : 0, 100 - basePct);
+    const isPaused = (state.savingsVault?.activePauses || []).some((p) => p.cartId === last.cartId && p.unlockAt > Date.now());
 
+    activeCartEl.classList.add("is-active");
     activeCartEl.innerHTML = `
       <div class="receipt-head">
-        <span class="receipt-merchant">${escapeHtml(last.merchant || "Checkout")}</span>
+        <span class="receipt-merchant">${escapeHtml(last.merchant)} ${last.source === "simulator" ? `<span style="font-size:11px;font-weight:500;color:var(--ink-3);">· Demo</span>` : ""}</span>
         <span class="${riskClass}">${risk}/100 · ${escapeHtml(level)}</span>
       </div>
       <div class="receipt-total-row">
-        <span class="receipt-total">${formatInr(total)}</span>
-        ${junk > 0 ? `<span class="receipt-extra">+${formatInr(junk)} extra</span>` : ""}
+        <span class="receipt-total">${formatPaise(beforePaise)}</span>
+        ${removablePaise > 0 ? `<span class="receipt-extra">−${formatPaise(removablePaise)} optional</span>` : ""}
       </div>
       <div class="ratio-bar" aria-hidden="true">
         <span class="ratio-base" style="width:${basePct}%"></span>
-        ${junk > 0 ? `<span class="ratio-extra" style="width:${extraPct}%"></span>` : ""}
+        ${beforePaise > itemsPaise ? `<span class="ratio-extra" style="width:${extraPct}%"></span>` : ""}
       </div>
       <div class="ratio-legend">
-        <span>Items ${formatInr(base)}</span>
-        <span>Fees &amp; add-ons ${formatInr(junk)}</span>
+        <span>Items ${formatPaise(itemsPaise)}</span>
+        <span>Other ${formatPaise(remainingPaise)}</span>
       </div>
+      ${removablePaise > 0 ? `
+        <div class="metric-rows" style="margin-top:8px;">
+          <div class="metric-row"><span>Original total</span><strong>${formatPaise(beforePaise)}</strong></div>
+          <div class="metric-row accent"><span>Pre-selected add-ons</span><strong>−${formatPaise(removablePaise)}</strong></div>
+          <div class="metric-row"><span>Revised total</span><strong>${formatPaise(afterPaise)}</strong></div>
+        </div>` : ""}
       <p class="receipt-quote">“${escapeHtml(a.voice_script || a.headline || "Checkout scanned.")}”</p>
     `;
     replayRowEl.classList.remove("hidden");
-    replayBtn.classList.toggle("hidden", !last.audio?.audio_base64);
+    pauseCartBtn.disabled = isPaused;
+    pauseCartBtn.textContent = isPaused ? "Pause active (2h)" : "Start 2h pause";
     translatedBoxEl.classList.add("hidden");
+    setDefenseEnabled(true, `Active cart: ${last.merchant} (${formatPaise(beforePaise)})`);
   } else {
     activeCartEl.classList.remove("is-active");
     activeCartEl.innerHTML = buildIdleHtml(theme);
     replayRowEl.classList.add("hidden");
     translatedBoxEl.classList.add("hidden");
+    setDefenseEnabled(false, last ? "Last scan is stale — re-scan checkout" : "Scan a cart to enable");
   }
 
-  // Activity — Danger Radar
+  // Activity — weekly summary
   if (summary && summary.checkouts_this_week > 0) {
-    const entries = Object.entries(summary.merchant_counts || {})
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4);
+    const entries = Object.entries(summary.merchant_counts || {}).sort((a, b) => b[1] - a[1]).slice(0, 4);
     const maxCount = Math.max(1, ...entries.map(([, c]) => c));
-
     const barsHtml = entries
       .map(
         ([m, c]) => `
@@ -397,48 +452,39 @@ function renderState(state, summary) {
         </div>`
       )
       .join("");
-
     radarEl.className = "";
     radarEl.innerHTML = `
       <div class="metric-rows">
         <div class="metric-row"><span>Checkouts scanned</span><strong>${summary.checkouts_this_week}</strong></div>
         <div class="metric-row"><span>Late-night (10 PM–3 AM)</span><strong>${summary.late_night_checkouts}</strong></div>
-        <div class="metric-row accent"><span>Extra fees exposed</span><strong>${formatInr(summary.total_junk_exposed_inr)}</strong></div>
+        <div class="metric-row"><span>Verified saved</span><strong>${formatPaise(t.verifiedSavedPaise)}</strong></div>
       </div>
       ${barsHtml ? `<div class="merchant-bars">${barsHtml}</div>` : ""}
     `;
   } else {
     radarEl.className = "radar-empty";
-    radarEl.textContent = "No checkouts logged yet. Data stays local on this device — zero uploads.";
+    radarEl.textContent = "No checkouts scanned yet. History stays in local Chrome storage.";
   }
 
-  // Activity — Frozen carts
-  if (frozenCarts.length > 0) {
-    frozenListEl.innerHTML = frozenCarts
-      .slice(0, 8)
-      .map(
-        (item) => `
-        <div class="frozen-item">
-          <div>
-            <div class="frozen-merchant">${escapeHtml(item.merchant || "Checkout")}</div>
-            <div class="frozen-time">${escapeHtml(formatRemaining(item.unlockAt))}</div>
-          </div>
-          <span class="frozen-amt">${formatInr(item.amount)}</span>
-        </div>`
-      )
-      .join("");
-  } else {
-    frozenListEl.innerHTML = `<p class="muted-line">No frozen carts right now.</p>`;
-  }
-
+  renderFrozenList(state.savingsVault);
   checkBackendHealth(apiBase);
+
+  clearInterval(countdownTimer);
+  if ((state.savingsVault?.activePauses || []).length > 0) {
+    countdownTimer = setInterval(() => {
+      const pruned = Ledger.migrateLedger(currentState?.savingsVault, Date.now());
+      renderFrozenList(pruned);
+      const nextTotals = Ledger.getActiveTotals(pruned, Date.now());
+      frozenSavedEl.textContent = formatPaise(nextTotals.activePausedPaise);
+    }, 15000);
+  }
 }
 
 function refresh() {
   if (typeof chrome === "undefined" || !chrome.runtime?.sendMessage) return;
   chrome.runtime.sendMessage({ type: "GET_STATE" }, (resp) => {
     if (chrome.runtime.lastError) return;
-    if (resp?.ok) renderState(resp.state, resp.summary);
+    if (resp?.ok) renderState(resp.state, resp.summary, resp.totals);
   });
 }
 
@@ -458,15 +504,14 @@ function setTheme(mode) {
 }
 
 function setMicIdle() {
-  micBtn.disabled = false;
+  const canUse = isCartFresh(currentState?.lastIntercept);
+  micBtn.disabled = !canUse;
   micBtn.classList.remove("recording");
   micVisual.innerHTML = MIC_SVG;
-  micLabel.textContent = "Hold or tap to speak";
+  micLabel.textContent = canUse ? "Hold or tap to speak" : "Scan a cart first";
   micTimerEl.classList.add("hidden");
-  if (timerInterval) {
-    clearInterval(timerInterval);
-    timerInterval = null;
-  }
+  clearInterval(timerInterval);
+  timerInterval = null;
 }
 
 function startMicTimer() {
@@ -479,51 +524,75 @@ function startMicTimer() {
   }, 250);
 }
 
+function renderDefenseOutcome(data, lastCart) {
+  if (data.status === "NO_SPEECH" || data.decision === "RETRY") {
+    rebuttalEl.className = "verdict";
+    rebuttalEl.innerHTML = `
+      <div class="verdict-title">${RETRY_SVG}<span>No clear speech — try again</span></div>
+      <p class="verdict-body">${escapeHtml(data.message || "Speak closer to the mic or type your reason above.")}</p>
+    `;
+    rebuttalEl.classList.remove("hidden");
+    return;
+  }
+
+  const v = data.verdict;
+  if (!v || (v.decision !== "ALLOW" && v.decision !== "FREEZE")) {
+    rebuttalEl.className = "verdict freeze";
+    rebuttalEl.innerHTML = `
+      <div class="verdict-title">${RETRY_SVG}<span>AI response unavailable</span></div>
+      <p class="verdict-body">Could not get a valid decision right now. Please retry.</p>
+    `;
+    rebuttalEl.classList.remove("hidden");
+    return;
+  }
+
+  const isAllow = v.decision === "ALLOW";
+  rebuttalEl.className = `verdict ${isAllow ? "allow" : "freeze"}`;
+  rebuttalEl.innerHTML = `
+    <div class="verdict-title">
+      ${isAllow ? ALLOW_SVG : PAUSE_SVG}
+      <span>${isAllow ? "ALLOW" : "SUGGESTED PAUSE"} · ${escapeHtml(v.verdict_title || "")}</span>
+    </div>
+    <p class="verdict-heard">“${escapeHtml(data.transcript || "")}”</p>
+    <p class="verdict-body">${escapeHtml(v.voice_reply || v.reason || "")}</p>
+    ${!isAllow && lastCart ? `<button type="button" id="verdict-pause-btn" class="flat-btn" style="margin-top:8px;">Confirm 2h voluntary pause</button>` : ""}
+  `;
+  rebuttalEl.classList.remove("hidden");
+  rebuttalEl.querySelector("#verdict-pause-btn")?.addEventListener("click", () => startPauseForActiveCart());
+  if (data.audio?.audio_base64) playBase64Audio(data.audio.audio_base64, data.audio.mime_type);
+}
+
 async function submitAudioBlob(blob) {
+  const last = currentState?.lastIntercept;
+  if (!isCartFresh(last)) {
+    setMicIdle();
+    return;
+  }
   micBtn.disabled = true;
   micBtn.classList.remove("recording");
   micVisual.innerHTML = SPINNER_SVG;
   micLabel.textContent = "Judging…";
   micTimerEl.classList.add("hidden");
-  if (timerInterval) {
-    clearInterval(timerInterval);
-    timerInterval = null;
-  }
+  clearInterval(timerInterval);
+  timerInterval = null;
 
   const apiBase = (currentState?.apiBase || "http://localhost:8000").replace(/\/+$/, "");
-  const last = currentState?.lastIntercept;
   const fd = new FormData();
   fd.append("audio", blob, "defense.webm");
-  fd.append("merchant", last?.merchant || "Swiggy");
-  fd.append("total", String(last?.total || 644));
-  fd.append("junk_total", String(last?.junk_total || 179));
+  fd.append("merchant", String(last.merchant));
+  fd.append("total", String(last.total ?? 0));
+  fd.append("junk_total", String(last.junk_total ?? 0));
   fd.append("language_code", langSelect.value || "hi-IN");
 
   try {
     const resp = await fetch(`${apiBase}/api/rebuttal`, { method: "POST", body: fd });
-    const data = await resp.json();
+    const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
-
-    const v = data.verdict || {};
-    const isAllow = String(v.decision).toUpperCase() === "ALLOW";
-    rebuttalEl.className = `verdict ${isAllow ? "allow" : "freeze"}`;
-    rebuttalEl.innerHTML = `
-      <div class="verdict-title">
-        ${isAllow ? ALLOW_SVG : FREEZE_SVG}
-        <span>${isAllow ? "Allowed" : "Frozen"} · ${escapeHtml(v.verdict_title || "")}</span>
-      </div>
-      <p class="verdict-heard">“${escapeHtml(data.transcript || "No speech detected")}”</p>
-      <p class="verdict-body">${escapeHtml(v.voice_reply || v.reason || "")}</p>
-    `;
-    rebuttalEl.classList.remove("hidden");
-
-    if (data.audio?.audio_base64) {
-      playBase64Audio(data.audio.audio_base64, data.audio.mime_type);
-    }
+    renderDefenseOutcome(data, last);
   } catch (err) {
     rebuttalEl.className = "verdict freeze";
     rebuttalEl.innerHTML = `
-      <div class="verdict-title">${FREEZE_SVG}<span>Couldn’t judge defense</span></div>
+      <div class="verdict-title">${RETRY_SVG}<span>Defense unavailable</span></div>
       <p class="verdict-body">${escapeHtml(err.message)}</p>
     `;
     rebuttalEl.classList.remove("hidden");
@@ -532,59 +601,127 @@ async function submitAudioBlob(blob) {
   }
 }
 
+async function submitTypedDefense() {
+  const last = currentState?.lastIntercept;
+  const text = typedDefenseInput.value.trim();
+  if (!isCartFresh(last) || text.length < 2) return;
+  typedSendBtn.disabled = true;
+  typedSendBtn.textContent = "…";
+
+  const apiBase = (currentState?.apiBase || "http://localhost:8000").replace(/\/+$/, "");
+  try {
+    const resp = await fetch(`${apiBase}/api/rebuttal/text`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        explanation: text,
+        merchant: last.merchant,
+        items: last.breakdown?.items || [],
+        fees: (last.breakdown?.rows || []).map((r) => ({
+          label: r.label,
+          amount_paise: r.amount_paise,
+          category: r.category,
+          selection_state: r.selection_state,
+          selected: r.active,
+          removable: r.removable
+        })),
+        subtotal: last.subtotal,
+        total: last.total,
+        language_code: langSelect.value || "hi-IN",
+        include_audio: true
+      })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+    renderDefenseOutcome(data, last);
+    typedDefenseInput.value = "";
+  } catch (err) {
+    rebuttalEl.className = "verdict freeze";
+    rebuttalEl.innerHTML = `
+      <div class="verdict-title">${RETRY_SVG}<span>Defense unavailable</span></div>
+      <p class="verdict-body">${escapeHtml(err.message)}</p>
+    `;
+    rebuttalEl.classList.remove("hidden");
+  } finally {
+    typedSendBtn.disabled = !isCartFresh(currentState?.lastIntercept);
+    typedSendBtn.textContent = "Check";
+  }
+}
+
 async function toggleRecording() {
+  if (!isCartFresh(currentState?.lastIntercept)) return;
   if (isRecording && mediaRecorder) {
+    clearTimeout(autoStopTimer);
     mediaRecorder.stop();
     isRecording = false;
     return;
   }
-
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    activeStream = stream;
     recordedChunks = [];
     mediaRecorder = new MediaRecorder(stream);
-
     mediaRecorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) recordedChunks.push(e.data);
     };
     mediaRecorder.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop());
       const blob = new Blob(recordedChunks, { type: "audio/webm" });
-      submitAudioBlob(blob);
+      cleanupMicStream();
+      if (blob.size > 0) submitAudioBlob(blob);
+      else setMicIdle();
     };
-
+    mediaRecorder.onerror = () => {
+      cleanupMicStream();
+      setMicIdle();
+    };
     mediaRecorder.start();
     isRecording = true;
     micBtn.classList.add("recording");
     micVisual.innerHTML = EQ_HTML;
     micLabel.textContent = "Listening — tap to stop";
     startMicTimer();
-
-    setTimeout(() => {
+    autoStopTimer = setTimeout(() => {
       if (isRecording && mediaRecorder && mediaRecorder.state === "recording") {
         mediaRecorder.stop();
         isRecording = false;
       }
     }, 10000);
   } catch (err) {
+    cleanupMicStream();
     rebuttalEl.className = "verdict freeze";
     rebuttalEl.innerHTML = `
-      <div class="verdict-title">${FREEZE_SVG}<span>Microphone access needed</span></div>
-      <p class="verdict-body">Allow mic permission for RukPay in Chrome, then try again. (${escapeHtml(err.message)})</p>
+      <div class="verdict-title">${RETRY_SVG}<span>Mic unavailable</span></div>
+      <p class="verdict-body">Allow mic access or use the typed box above. (${escapeHtml(err.message)})</p>
     `;
     rebuttalEl.classList.remove("hidden");
     setMicIdle();
   }
 }
 
+function startPauseForActiveCart() {
+  const last = currentState?.lastIntercept;
+  if (!isCartFresh(last)) return;
+  const bd = last.breakdown || {};
+  const amountPaise = bd.total_before_paise ?? Ledger.rupeesToPaise(last.total || 0);
+  chrome.runtime.sendMessage({
+    type: "RECORD_SAVING",
+    kind: "freeze",
+    cartId: last.cartId,
+    amountPaise,
+    merchant: last.merchant,
+    source: last.source || "live_merchant",
+    note: `Voluntary 2h pause (${formatPaise(amountPaise)})`
+  }, (resp) => {
+    if (chrome.runtime.lastError || !resp?.ok) return;
+    refresh();
+  });
+}
+
 // Event bindings
 tabShieldBtn.addEventListener("click", () => switchView("shield"));
 tabActivityBtn.addEventListener("click", () => switchView("activity"));
-settingsToggleBtn.addEventListener("click", () => {
-  switchView(currentView === "settings" ? lastPrimaryTab : "settings");
-});
+settingsToggleBtn.addEventListener("click", () => switchView(currentView === "settings" ? lastPrimaryTab : "settings"));
 settingsCloseBtn.addEventListener("click", () => switchView(lastPrimaryTab));
-
 themeLightBtn.addEventListener("click", () => setTheme("light"));
 themeDarkBtn.addEventListener("click", () => setTheme("dark"));
 
@@ -595,7 +732,6 @@ function setSnow(enabled) {
     chrome.runtime.sendMessage({ type: "SET_PREFS", holidaySnow: snowPref });
   }
 }
-
 snowOnBtn?.addEventListener("click", () => setSnow(true));
 snowOffBtn?.addEventListener("click", () => setSnow(false));
 
@@ -616,27 +752,12 @@ apiTestBtn.addEventListener("click", () => {
   checkBackendHealth(apiBaseInput.value.trim() || "http://localhost:8000");
 });
 
-replayBtn.addEventListener("click", () => {
-  const a = currentState?.lastIntercept?.audio;
-  if (a?.audio_base64) playBase64Audio(a.audio_base64, a.mime_type);
-});
+pauseCartBtn?.addEventListener("click", startPauseForActiveCart);
 
 translateBtn?.addEventListener("click", () => {
   const last = currentState?.lastIntercept;
-  if (!last) return;
-  const feesSummary = (last.fees || [])
-    .slice(0, 6)
-    .map((f) => `${f.label}: Rs ${Math.round(Number(f.amount || 0))}`)
-    .join(". ");
-  const patternsSummary = (last.dark_patterns || last.analysis?.tactics_detected || []).slice(0, 4).join(", ");
-  const sourceText = [
-    `${last.merchant || "Checkout"} total is Rs ${Math.round(last.total || 0)}, including Rs ${Math.round(last.junk_total || 0)} in extra fees.`,
-    feesSummary ? `Fees: ${feesSummary}.` : "",
-    patternsSummary ? `Dark patterns: ${patternsSummary}.` : ""
-  ]
-    .filter(Boolean)
-    .join(" ");
-
+  if (!isCartFresh(last)) return;
+  const sourceText = last.summary_text || `${last.merchant} total is ${formatPaise(last.breakdown?.total_before_paise || Ledger.rupeesToPaise(last.total || 0))}.`;
   const targetLang = langSelect.value || "hi-IN";
   translateBtn.disabled = true;
   translateLabelEl.textContent = "Translating…";
@@ -655,9 +776,13 @@ translateBtn?.addEventListener("click", () => {
       if (chrome.runtime.lastError) {
         translatedBoxEl.innerHTML = `<div class="translated-meta">Extension reloaded</div><div>Reload the side panel and try again.</div>`;
       } else if (!resp?.ok || !resp.data?.translated_text) {
-        translatedBoxEl.innerHTML = `<div class="translated-meta">Translation failed</div><div>${escapeHtml(resp?.error || "Could not reach backend.")}</div>`;
+        translatedBoxEl.innerHTML = `<div class="translated-meta">Translation unavailable</div><div>${escapeHtml(resp?.error || "Could not reach backend.")}</div>`;
       } else {
-        translatedBoxEl.innerHTML = `<div class="translated-meta">${escapeHtml(resp.data.model || "sarvam-translate")} · ${escapeHtml(targetLang)}</div><div>${escapeHtml(resp.data.translated_text)}</div>`;
+        const fb = resp.data.fallback_used ? " · fallback model" : "";
+        const warn = resp.data.amounts_verified === false
+          ? `<div style="margin-top:4px;color:var(--warn);font-size:11px;">Double-check digits above: some numbers changed in translation.</div>`
+          : "";
+        translatedBoxEl.innerHTML = `<div class="translated-meta">${escapeHtml(resp.data.model || "sarvam-translate")}${fb} · ${escapeHtml(targetLang)}</div><div>${escapeHtml(resp.data.translated_text)}</div>${warn}`;
       }
       translatedBoxEl.classList.remove("hidden");
     }
@@ -683,6 +808,10 @@ resetBtn.addEventListener("click", () => {
 });
 
 micBtn.addEventListener("click", toggleRecording);
+typedSendBtn.addEventListener("click", submitTypedDefense);
+typedDefenseInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") submitTypedDefense();
+});
 
 if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
   chrome.storage.onChanged.addListener(() => refresh());
@@ -696,45 +825,28 @@ refresh();
   const video = document.getElementById("splash-video");
   const skipBtn = document.getElementById("splash-skip");
   if (!splash) return;
-
-  if (reducedMotion || !video) {
-    splash.remove();
-    return;
-  }
-
+  if (reducedMotion || !video) { splash.remove(); return; }
   let dismissed = false;
   let holdTimer = null;
   let safetyTimer = null;
-
   function dismiss(immediate = false) {
     if (dismissed) return;
     dismissed = true;
     clearTimeout(holdTimer);
     clearTimeout(safetyTimer);
     document.removeEventListener("keydown", onKey);
-    if (immediate) {
-      splash.remove();
-      return;
-    }
+    if (immediate) { splash.remove(); return; }
     splash.classList.add("is-fading");
     setTimeout(() => splash.remove(), 600);
   }
-
   function onKey(e) {
     if (e.key === "Escape" || e.key === "Enter" || e.key === " ") dismiss();
   }
-
-  video.addEventListener("ended", () => {
-    holdTimer = setTimeout(() => dismiss(), 200);
-  });
+  video.addEventListener("ended", () => { holdTimer = setTimeout(() => dismiss(), 200); });
   video.addEventListener("error", () => dismiss(true));
   splash.addEventListener("click", () => dismiss());
-  skipBtn?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    dismiss();
-  });
+  skipBtn?.addEventListener("click", (e) => { e.stopPropagation(); dismiss(); });
   document.addEventListener("keydown", onKey);
-
   safetyTimer = setTimeout(() => dismiss(), 4500);
   video.play().catch(() => dismiss(true));
 })();

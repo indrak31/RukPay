@@ -1,0 +1,34 @@
+# Secrets & local environment
+.env
+backend/.env
+*.env
+!.env.example
+!backend/.env.example
+
+# Python caches & virtualenvs
+__pycache__/
+*.py[cod]
+*.venv/
+venv/
+.pytest_cache/
+
+# VCS & editor noise
+.git/
+.github/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Node / temporary recordings / logs
+node_modules/
+*.log
+*.wav
+*.mp3
+*.webm
+*.ogg
+*.m4a
+
+# Tests & docs not needed in runtime image
+tests/
+docs/

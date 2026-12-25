@@ -933,6 +933,182 @@
         background: rgba(255, 255, 255, 0.1);
       }
 
+      /* Before / After Receipt, Budget Pause, Typed Defense & Active Pauses */
+      .receipt-box {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        font-size: 12.5px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .receipt-line {
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 2px 0;
+        color: var(--ink-2);
+      }
+
+      .receipt-line.accent { color: var(--accent-text); font-weight: 600; }
+      .receipt-line.final {
+        margin-top: 5px;
+        padding-top: 6px;
+        border-top: 1px dashed var(--line-strong);
+        color: var(--ink);
+        font-weight: 700;
+        font-size: 13.5px;
+      }
+
+      .budget-box {
+        margin-top: 12px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+      }
+
+      .budget-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin-top: 6px;
+      }
+
+      .budget-input {
+        flex: 1;
+        min-width: 0;
+        height: 34px;
+        border-radius: 8px;
+        border: 1px solid var(--line-strong);
+        background: var(--surface);
+        color: var(--ink);
+        padding: 0 10px;
+        font-family: inherit;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .budget-result {
+        margin-top: 7px;
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: var(--ink-2);
+        overflow-wrap: anywhere;
+      }
+      .budget-result.ok { color: var(--ok); }
+      .budget-result.warn { color: var(--warn); }
+
+      .privacy-note {
+        font-size: 11.5px;
+        line-height: 1.4;
+        color: var(--ink-3);
+        margin-bottom: 8px;
+      }
+
+      .typed-row {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+
+      .typed-input {
+        flex: 1;
+        min-width: 0;
+        height: 36px;
+        border-radius: 9px;
+        border: 1px solid var(--line-strong);
+        background: var(--surface-2);
+        color: var(--ink);
+        padding: 0 11px;
+        font-family: inherit;
+        font-size: 13px;
+      }
+
+      .pause-panel {
+        margin-top: 12px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--warn-soft);
+        border: 1px solid var(--warn-border);
+        font-size: 12.5px;
+      }
+
+      .pause-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 4px 0;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .link-btn {
+        background: transparent;
+        border: none;
+        color: var(--ink-3);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .link-btn:hover { color: var(--ink); }
+
+      .translated-box,
+      .verdict-box,
+      .quote-box {
+        overflow-wrap: anywhere;
+      }
+
+      .demo-pill {
+        display: inline-block;
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--warn);
+        background: var(--warn-soft);
+        border: 1px solid var(--warn-border);
+        vertical-align: middle;
+        margin-left: 6px;
+      }
+
+      .fee-origin {
+        font-size: 10.5px;
+        color: var(--ink-3);
+      }
+
+      .confirm-strip {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: var(--surface-3);
+        border: 1px solid var(--line-strong);
+        font-size: 12.5px;
+      }
+
+      .confirm-strip ul {
+        margin: 6px 0 9px 18px;
+        color: var(--ink-2);
+      }
+
+      .vault-reset-wrap {
+        margin-top: 4px;
+        text-align: right;
+      }
+
+      @media (max-width: 600px) {
+        .page { padding: 14px 12px 36px; }
+        .btn-row { grid-template-columns: 1fr; }
+        .typed-row { flex-direction: column; }
+        .budget-row { flex-direction: column; align-items: stretch; }
+      }
+
       @media (prefers-reduced-motion: reduce) {
         .splash-overlay {
           display: none !important;
@@ -1000,18 +1176,21 @@
             Test Sarvam 105B risk auditing, Bulbul voice alerts, Sarvam Translate / Mayura fee breakdowns, and Saaras v4 voice defense across 10 Indian languages right here.
           </p>
         </div>
-        <div class="vault-bar" aria-label="Savings Vault">
+        <div class="vault-bar" aria-label="Demo Ledger">
           <div class="vault-metric">
-            <span class="vault-label">Junk saved</span>
+            <span class="vault-label">Demo saved</span>
             <strong id="vault-junk" class="vault-num ok">₹0</strong>
           </div>
           <div class="vault-metric">
-            <span class="vault-label">Frozen (2h)</span>
+            <span class="vault-label">Paused (2h)</span>
             <strong id="vault-frozen" class="vault-num warn">₹0</strong>
           </div>
           <div class="vault-metric">
-            <span class="vault-label">Intercepts</span>
+            <span class="vault-label">Scans</span>
             <strong id="vault-count" class="vault-num">0</strong>
+          </div>
+          <div class="vault-reset-wrap">
+            <button id="reset-demo-btn" class="link-btn" type="button">Reset demo</button>
           </div>
         </div>
       </section>
@@ -1029,21 +1208,21 @@
         <!-- RIGHT: Built-in Live RukPay X-Ray Panel -->
         <section class="panel" aria-label="Live RukPay X-Ray Panel">
           <div class="panel-head">
-            <span class="panel-title">Live RukPay X-Ray Panel</span>
+            <span class="panel-title">Bill X-Ray <span class="demo-pill">Demo</span></span>
             <span id="xray-models" class="mini-meta">105B · Bulbul · Translate · Saaras</span>
           </div>
           <div class="xray-body">
             <div class="xray-head">
               <div>
-                <div id="xray-merchant-label" class="xray-total-label">Swiggy true cost</div>
+                <div id="xray-merchant-label" class="xray-total-label">Swiggy bill</div>
                 <div class="xray-total-row">
                   <span id="xray-total" class="xray-total">₹0</span>
-                  <span id="xray-extra" class="xray-extra">+₹0 extra</span>
+                  <span id="xray-extra" class="xray-extra"></span>
                 </div>
               </div>
               <div id="risk-box" class="risk-box risk-med">
                 <strong id="risk-score">—</strong>
-                <span id="risk-level">READY</span>
+                <span id="risk-level">LOCAL</span>
               </div>
             </div>
 
@@ -1053,12 +1232,15 @@
             </div>
             <div class="ratio-legend">
               <span id="legend-items">Items ₹0</span>
-              <span id="legend-fees">Extra fees ₹0</span>
+              <span id="legend-fees">Non-item ₹0</span>
             </div>
 
-            <div id="audit-headline" class="audit-headline">Run a live Sarvam 105B audit on this cart</div>
+            <!-- Compact Before / After Receipt -->
+            <div id="receipt-box" class="receipt-box" aria-label="Before and after receipt"></div>
+
+            <div id="audit-headline" class="audit-headline">Review charges locally or run Sarvam 105B</div>
             <div id="audit-quote" class="quote-box">
-              Switch tabs, toggle checkout time or pre-ticked fees, then click “Run X-Ray Audit” for a live risk verdict and spoken Bulbul reality check.
+              Every rupee total is calculated locally in integer paise. Run “X-Ray Audit” for a Sarvam 105B explanation and Bulbul voice alert when the backend is ready.
             </div>
             <div id="tactics-list" class="tactics"></div>
 
@@ -1083,22 +1265,38 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
                 </svg>
-                <span>Strip Junk Fees</span>
+                <span>Review Optional Add-Ons</span>
               </button>
               <button id="freeze-btn" class="btn btn-warn" type="button">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="9" />
                   <path d="M12 7v5l3 2" />
                 </svg>
-                <span>Freeze Cart 2h</span>
+                <span>Start 2h Pause</span>
               </button>
             </div>
 
+            <div id="confirm-box" class="confirm-strip hidden" role="dialog" aria-label="Confirm action"></div>
             <div id="action-status" class="status-msg hidden" role="status"></div>
+            <div id="active-pauses-panel" class="pause-panel hidden" aria-label="Active voluntary pauses"></div>
+
+            <!-- Budget Pause (local spending limit) -->
+            <div class="budget-box" aria-label="Budget Pause">
+              <div class="mini-section-head" style="margin-bottom:0;">
+                <label for="budget-limit-input" class="mini-title">Budget Pause</label>
+                <span class="mini-meta">Calculated locally</span>
+              </div>
+              <div class="budget-row">
+                <input id="budget-limit-input" class="budget-input" type="number" min="0" step="1" placeholder="Spending limit (e.g. 620)" />
+                <button id="budget-apply-btn" class="btn btn-secondary" type="button" style="height:34px;">Check</button>
+                <button id="budget-clear-btn" class="link-btn" type="button">Clear</button>
+              </div>
+              <div id="budget-result" class="budget-result hidden" role="status"></div>
+            </div>
 
             <hr class="divider" />
 
-            <!-- Translate Breakdown (Sarvam Translate / Mayura) -->
+            <!-- Translate Breakdown (Sarvam Translate / Mayura — 1 product) -->
             <div class="mini-section-head">
               <span class="mini-title">Fee breakdown translation</span>
               <span class="mini-meta">Sarvam Translate / Mayura</span>
@@ -1113,10 +1311,18 @@
 
             <hr class="divider" />
 
-            <!-- Defend Your Cart (Saaras v4 + 105B + Bulbul) -->
+            <!-- Defend Your Cart (Voice OR Typed) -->
             <div class="mini-section-head">
-              <span class="mini-title">Defend your cart by voice</span>
-              <span class="mini-meta">Saaras v4 (codemix)</span>
+              <span class="mini-title">Explain this purchase</span>
+              <span class="mini-meta">Saaras v4 + 105B + Bulbul</span>
+            </div>
+            <p class="privacy-note">
+              Before recording or sending: your audio (or typed text) and cart summary go to the configured FastAPI server and Sarvam AI for transcription/explanation. Demo audio is not stored.
+            </p>
+            <div class="typed-row">
+              <label for="typed-defense-input" class="hidden">Type your explanation</label>
+              <input id="typed-defense-input" class="typed-input" type="text" maxlength="400" placeholder="Or type why you need this cart…" />
+              <button id="typed-defense-btn" class="btn btn-secondary" type="button" style="height:36px;">Ask AI</button>
             </div>
             <button id="mic-btn" class="btn btn-primary btn-full" type="button">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1138,6 +1344,12 @@
     </div>
 
     <script>
+      const PAUSE_DURATION_MS = 2 * 60 * 60 * 1000;
+      const STORAGE_API = "rukpay_demo_api_base";
+      const STORAGE_LEDGER = "rukpay_demo_ledger_v2";
+      const STORAGE_LEGACY_VAULT = "rukpay_demo_vault";
+      const STORAGE_BUDGET = "rukpay_demo_budget_paise";
+
       const DEFAULT_SCENARIOS = {
         Swiggy: {
           merchant: "Swiggy",
@@ -1147,11 +1359,11 @@
             { name: "Cold Coffee (Large)", price: 140, mrp: 160, qty: 1 }
           ],
           fees: [
-            { label: "Platform fee", amount: 12, optional: false, tag: "Hidden fee" },
-            { label: "Rain & high-demand surge", amount: 49, optional: false, tag: "Surge" },
-            { label: "Restaurant packaging charges", amount: 45, optional: false, tag: "Fee" },
-            { label: "Delivery partner tip", amount: 50, optional: true, checked: true, tag: "Pre-ticked" },
-            { label: "Feeding India donation", amount: 25, optional: true, checked: true, tag: "Pre-ticked" }
+            { label: "Platform fee", amount: 12, optional: false, category: "required_charge", selectionState: "required", tag: "Mandatory" },
+            { label: "Rain & high-demand surge", amount: 49, optional: false, category: "required_charge", selectionState: "required", tag: "Mandatory" },
+            { label: "Restaurant packaging charges", amount: 45, optional: false, category: "required_charge", selectionState: "required", tag: "Mandatory" },
+            { label: "Delivery partner tip", amount: 50, optional: true, checked: true, category: "optional_addon", selectionState: "default_selected", tag: "Pre-selected" },
+            { label: "Feeding India donation", amount: 25, optional: true, checked: true, category: "optional_addon", selectionState: "default_selected", tag: "Pre-selected" }
           ]
         },
         Amazon: {
@@ -1161,9 +1373,9 @@
             { name: "Wireless Noise-Cancelling Earbuds", price: 2499, mrp: 6999, qty: 1 }
           ],
           fees: [
-            { label: "1-Year Accidental Damage Plan", amount: 399, optional: true, checked: true, tag: "Pre-ticked" },
-            { label: "Priority Next-Day Shipping", amount: 99, optional: true, checked: true, tag: "Pre-ticked" },
-            { label: "Cash-on-Delivery handling fee", amount: 15, optional: false, tag: "Fee" }
+            { label: "1-Year Accidental Damage Plan", amount: 399, optional: true, checked: true, category: "optional_addon", selectionState: "default_selected", tag: "Pre-selected" },
+            { label: "Priority Next-Day Shipping", amount: 99, optional: true, checked: true, category: "optional_addon", selectionState: "default_selected", tag: "Pre-selected" },
+            { label: "Cash-on-Delivery handling fee", amount: 15, optional: false, category: "required_charge", selectionState: "required", tag: "Mandatory" }
           ]
         },
         Blinkit: {
@@ -1173,26 +1385,49 @@
             { name: "Kettle Chips + Dark Chocolate", price: 185, mrp: 220, qty: 1 }
           ],
           fees: [
-            { label: "Small cart surcharge", amount: 35, optional: false, tag: "Surcharge" },
-            { label: "Handling charge", amount: 14, optional: false, tag: "Hidden fee" },
-            { label: "Late-night delivery fee", amount: 30, optional: false, tag: "Surge" },
-            { label: "Rider tip", amount: 30, optional: true, checked: true, tag: "Pre-ticked" }
+            { label: "Small cart surcharge", amount: 35, optional: false, category: "required_charge", selectionState: "required", tag: "Mandatory" },
+            { label: "Handling charge", amount: 14, optional: false, category: "required_charge", selectionState: "required", tag: "Mandatory" },
+            { label: "Late-night delivery fee", amount: 30, optional: false, category: "required_charge", selectionState: "required", tag: "Mandatory" },
+            { label: "Rider tip", amount: 30, optional: true, checked: true, category: "optional_addon", selectionState: "default_selected", tag: "Pre-selected" }
           ]
         }
       };
 
-      const scenarios = JSON.parse(JSON.stringify(DEFAULT_SCENARIOS));
+      let scenarios = JSON.parse(JSON.stringify(DEFAULT_SCENARIOS));
       let currentKey = "Swiggy";
       let lastAudio = null;
-      let frozenCarts = {};
+      let lastSummaryText = "";
+      let activeStream = null;
       let mediaRecorder = null;
       let chunks = [];
       let isRecording = false;
       let recordTimer = null;
+      let pauseTickTimer = null;
+      let lastAuditSeq = 0;
 
-      // Configurable API base (same-origin by default when served by FastAPI)
-      const STORAGE_API = "rukpay_demo_api_base";
-      const STORAGE_VAULT = "rukpay_demo_vault";
+      function toPaise(rupees) {
+        const n = Number(rupees);
+        return Number.isFinite(n) ? Math.round(n * 100) : 0;
+      }
+
+      function formatPaise(paise) {
+        const sign = paise < 0 ? "-" : "";
+        const abs = Math.abs(Math.round(Number(paise) || 0));
+        const r = Math.floor(abs / 100);
+        const p = abs % 100;
+        return p === 0 ? `${sign}₹${r.toLocaleString("en-IN")}` : `${sign}₹${r.toLocaleString("en-IN")}.${String(p).padStart(2, "0")}`;
+      }
+
+      function formatInrPlain(paise) {
+        return formatPaise(paise).replace("₹", "Rs ");
+      }
+
+      function escapeHtml(s) {
+        return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        }[c]));
+      }
+
       function getApiBase() {
         const saved = (localStorage.getItem(STORAGE_API) || "").trim();
         if (saved) return saved.replace(/\/+$/, "");
@@ -1206,85 +1441,279 @@
         return "http://localhost:8000";
       }
 
-      function getVault() {
-        try {
-          return JSON.parse(localStorage.getItem(STORAGE_VAULT) || "") || { junk: 0, frozen: 0, count: 0 };
-        } catch {
-          return { junk: 0, frozen: 0, count: 0 };
-        }
-      }
-
-      function saveVault(v) {
-        localStorage.setItem(STORAGE_VAULT, JSON.stringify(v));
-        document.getElementById("vault-junk").textContent = formatInr(v.junk);
-        document.getElementById("vault-frozen").textContent = formatInr(v.frozen);
-        document.getElementById("vault-count").textContent = String(v.count || 0);
-      }
-
-      function formatInr(n) {
-        return `₹${Math.max(0, Math.round(Number(n) || 0)).toLocaleString("en-IN")}`;
-      }
-
-      function escapeHtml(s) {
-        return String(s ?? "").replace(/[&<>"']/g, (c) => ({
-          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-        }[c]));
-      }
-
-      function getCartPayload() {
-        const s = scenarios[currentKey];
-        const hour = s.lateNight ? 23 : 14;
-        const items = s.items.map((it) => ({ name: it.name, price: it.price, mrp: it.mrp || null, qty: it.qty }));
-        const fees = [];
-        const dark_patterns = [];
-        for (const f of s.fees) {
-          const active = !f.optional || Boolean(f.checked);
-          if (active && f.amount > 0) {
-            fees.push({ label: f.label, amount: f.amount });
-            if (f.optional) dark_patterns.push(`Pre-ticked: ${f.label} (+₹${f.amount})`);
-            else if (/surge|rain|platform|handling|surcharge|late-night/i.test(f.label)) {
-              dark_patterns.push(`Hidden fee: ${f.label} (+₹${f.amount})`);
-            }
-          }
-        }
-        items.forEach((it) => {
-          if (it.mrp && it.mrp > it.price * 1.35) {
-            dark_patterns.push(`Inflated MRP on ${it.name} (₹${it.mrp} → ₹${it.price})`);
-          }
-        });
-        const subtotal = items.reduce((sum, it) => sum + it.price * it.qty, 0);
-        const junk_total = fees.reduce((sum, f) => sum + f.amount, 0);
+      function emptyLedger() {
         return {
-          merchant: s.merchant,
-          url: window.location.href,
-          items,
-          subtotal,
-          total: subtotal + junk_total,
-          junk_total,
-          fees,
-          dark_patterns,
-          hour_local: hour,
-          language_code: document.getElementById("lang-select").value
+          schemaVersion: 2,
+          verifiedSavedPaise: 0,
+          count: 0,
+          seenActionIds: {},
+          activePauses: [],
+          pauseHistory: []
         };
       }
 
+      function prunePauses(ledger, now = Date.now()) {
+        const active = [];
+        const expired = [];
+        for (const p of ledger.activePauses || []) {
+          if (Number(p.unlockAt || 0) > now) active.push(p);
+          else expired.push({ ...p, status: "expired", endedAt: Number(p.unlockAt || now) });
+        }
+        ledger.activePauses = active;
+        if (expired.length) {
+          ledger.pauseHistory = [...expired, ...(ledger.pauseHistory || [])].slice(0, 50);
+        }
+        return ledger;
+      }
+
+      function getLedger() {
+        const now = Date.now();
+        try {
+          const raw = JSON.parse(localStorage.getItem(STORAGE_LEDGER) || "null");
+          if (raw && raw.schemaVersion === 2) return prunePauses(raw, now);
+        } catch {}
+        // Migrate legacy v1 vault without deleting history
+        const ledger = emptyLedger();
+        try {
+          const legacy = JSON.parse(localStorage.getItem(STORAGE_LEGACY_VAULT) || "null");
+          if (legacy) {
+            ledger.count = Math.max(0, Math.round(Number(legacy.count || 0)));
+            // Keep legacy demo total safely without conflating with paused amounts
+            if (legacy.junk > 0) ledger.verifiedSavedPaise = toPaise(legacy.junk);
+          }
+        } catch {}
+        return ledger;
+      }
+
+      function saveLedger(ledger) {
+        prunePauses(ledger, Date.now());
+        localStorage.setItem(STORAGE_LEDGER, JSON.stringify(ledger));
+        const activePausedPaise = ledger.activePauses.reduce((s, p) => s + Math.max(0, Number(p.amountPaise || 0)), 0);
+        document.getElementById("vault-junk").textContent = formatPaise(ledger.verifiedSavedPaise);
+        document.getElementById("vault-frozen").textContent = formatPaise(activePausedPaise);
+        document.getElementById("vault-count").textContent = String(ledger.count || 0);
+        renderActivePauses(ledger);
+      }
+
+      function stableCartId(s) {
+        const itemSig = s.items.map((it) => `${it.name.toLowerCase()}:${toPaise(it.price)}:${it.qty}`).sort().join("|");
+        const raw = `simulator::${s.merchant.toLowerCase()}::${itemSig}`;
+        let h = 0x811c9dc5;
+        for (let i = 0; i < raw.length; i++) {
+          h ^= raw.charCodeAt(i);
+          h = Math.imul(h, 0x01000193) >>> 0;
+        }
+        return `cart-${s.merchant.toLowerCase()}-${h.toString(16).padStart(8, "0")}`;
+      }
+
+      function getBudgetLimitPaise() {
+        const raw = localStorage.getItem(STORAGE_BUDGET);
+        if (raw == null || raw === "") return null;
+        const n = Number(raw);
+        return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
+      }
+
+      function computeLocalBreakdown() {
+        const s = scenarios[currentKey];
+        const hour = s.lateNight ? 23 : 14;
+        const itemsSubtotalPaise = s.items.reduce((sum, it) => sum + toPaise(it.price) * it.qty, 0);
+        let requiredPaise = 0;
+        let defaultOptPaise = 0;
+        let userOptPaise = 0;
+        const activeFees = [];
+        const signals = [];
+
+        for (const f of s.fees) {
+          const amtPaise = toPaise(f.amount);
+          const selected = !f.optional || Boolean(f.checked);
+          if (!selected) continue;
+          activeFees.push({
+            label: f.label,
+            amount: amtPaise / 100,
+            amount_paise: amtPaise,
+            category: f.category || (f.optional ? "optional_addon" : "required_charge"),
+            selection_state: f.optional ? f.selectionState : "required",
+            selected: true,
+            removable: Boolean(f.optional),
+            source: "simulator"
+          });
+          if (f.optional) {
+            if (f.selectionState === "default_selected") {
+              defaultOptPaise += amtPaise;
+              signals.push(`Pre-selected optional: ${f.label} (+${formatPaise(amtPaise)})`);
+            } else {
+              userOptPaise += amtPaise;
+              signals.push(`You selected: ${f.label} (+${formatPaise(amtPaise)})`);
+            }
+          } else {
+            requiredPaise += amtPaise;
+          }
+        }
+
+        const totalBeforePaise = itemsSubtotalPaise + requiredPaise + defaultOptPaise + userOptPaise;
+        const remainingPaise = requiredPaise + userOptPaise;
+        const totalAfterPaise = Math.max(0, totalBeforePaise - defaultOptPaise);
+
+        const limitPaise = getBudgetLimitPaise();
+        let budget = null;
+        if (limitPaise != null) {
+          const deltaBefore = limitPaise - totalBeforePaise;
+          const deltaAfter = limitPaise - totalAfterPaise;
+          budget = {
+            limitPaise,
+            deltaBefore,
+            deltaAfter,
+            underBefore: deltaBefore >= 0,
+            underAfter: deltaAfter >= 0,
+            removalBringsUnder: deltaBefore < 0 && deltaAfter >= 0
+          };
+        }
+
+        return {
+          source: "simulator",
+          cartId: stableCartId(s),
+          merchant: s.merchant,
+          hour_local: hour,
+          language_code: document.getElementById("lang-select").value,
+          items: s.items.map((it) => ({
+            name: it.name,
+            price: it.price,
+            price_paise: toPaise(it.price),
+            mrp: it.mrp || null,
+            qty: it.qty,
+            source: "simulator"
+          })),
+          fees: activeFees,
+          itemsSubtotalPaise,
+          requiredPaise,
+          defaultOptPaise,
+          userOptPaise,
+          remainingPaise,
+          totalBeforePaise,
+          totalAfterPaise,
+          signals,
+          budget,
+          subtotal: itemsSubtotalPaise / 100,
+          subtotal_paise: itemsSubtotalPaise,
+          total: totalBeforePaise / 100,
+          total_paise: totalBeforePaise,
+          budget_limit: limitPaise != null ? limitPaise / 100 : null
+        };
+      }
+
+      function buildLocalSummaryText(b) {
+        const parts = [`${b.merchant} checkout total is ${formatInrPlain(b.totalBeforePaise)} (items ${formatInrPlain(b.itemsSubtotalPaise)}).`];
+        if (b.defaultOptPaise > 0) {
+          parts.push(`Pre-selected optional add-ons: ${formatInrPlain(b.defaultOptPaise)}. Remaining charges: ${formatInrPlain(b.remainingPaise)}. Revised total after removing pre-selected add-ons: ${formatInrPlain(b.totalAfterPaise)}.`);
+        } else {
+          parts.push(`No pre-selected optional add-ons active. Other charges total ${formatInrPlain(b.remainingPaise)}.`);
+        }
+        for (const f of b.fees) {
+          const kind = f.category === "optional_addon"
+            ? (f.selection_state === "default_selected" ? "pre-selected optional" : "user-selected optional")
+            : "mandatory charge";
+          parts.push(`${f.label} (${kind}): ${formatInrPlain(f.amount_paise)}.`);
+        }
+        return parts.join(" ");
+      }
+
+      function renderBudgetStatus(b) {
+        const el = document.getElementById("budget-result");
+        if (!b.budget) {
+          el.classList.add("hidden");
+          return;
+        }
+        const lim = formatPaise(b.budget.limitPaise);
+        el.classList.remove("hidden", "ok", "warn");
+        if (b.budget.underBefore) {
+          el.classList.add("ok");
+          el.textContent = `Already ${formatPaise(b.budget.deltaBefore)} under your ${lim} limit (${formatPaise(b.totalBeforePaise)} total).`;
+        } else if (b.budget.removalBringsUnder) {
+          el.classList.add("ok");
+          el.textContent = `Currently ${formatPaise(Math.abs(b.budget.deltaBefore))} over ${lim}. Removing ${formatPaise(b.defaultOptPaise)} in pre-selected add-ons puts you ${formatPaise(b.budget.deltaAfter)} under ${lim} (${formatPaise(b.totalAfterPaise)}).`;
+        } else {
+          el.classList.add("warn");
+          el.textContent = b.defaultOptPaise > 0
+            ? `Even after removing ${formatPaise(b.defaultOptPaise)}, ${formatPaise(b.totalAfterPaise)} is still ${formatPaise(Math.abs(b.budget.deltaAfter))} over ${lim}. Consider a voluntary 2h pause.`
+            : `${formatPaise(b.totalBeforePaise)} is ${formatPaise(Math.abs(b.budget.deltaBefore))} over your ${lim} limit. Consider a voluntary 2h pause.`;
+        }
+      }
+
+      function formatRemaining(unlockAt) {
+        const diffMs = Math.max(0, Number(unlockAt || 0) - Date.now());
+        if (diffMs === 0) return "Expired";
+        const mins = Math.ceil(diffMs / 60000);
+        if (mins >= 60) {
+          return `${Math.floor(mins / 60)}h ${mins % 60}m left`;
+        }
+        return mins > 1 ? `${mins}m left` : `${Math.ceil(diffMs / 1000)}s left`;
+      }
+
+      function renderActivePauses(ledger) {
+        const panel = document.getElementById("active-pauses-panel");
+        const pauses = ledger.activePauses || [];
+        if (pauses.length === 0) {
+          panel.classList.add("hidden");
+          clearInterval(pauseTickTimer);
+          pauseTickTimer = null;
+          return;
+        }
+        panel.classList.remove("hidden");
+        panel.innerHTML = `<div style="font-weight:700;color:var(--warn);margin-bottom:4px;">Active voluntary pauses (reminders only, not savings)</div>` +
+          pauses.map((p) => `
+            <div class="pause-item">
+              <span>${escapeHtml(p.merchant)} · <strong>${formatPaise(p.amountPaise)}</strong> · ${formatRemaining(p.unlockAt)}</span>
+              <button type="button" class="link-btn" data-resume-id="${escapeHtml(p.cartId)}">Resume / Undo</button>
+            </div>`).join("");
+        panel.querySelectorAll("[data-resume-id]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const l = getLedger();
+            const idx = l.activePauses.findIndex((p) => p.cartId === btn.dataset.resumeId);
+            if (idx !== -1) {
+              const [removed] = l.activePauses.splice(idx, 1);
+              l.pauseHistory = [{ ...removed, status: "resumed", endedAt: Date.now() }, ...(l.pauseHistory || [])].slice(0, 50);
+              saveLedger(l);
+              renderCheckout();
+              showBox("action-status", `Voluntary pause resumed for ${removed.merchant}.`, "status-msg");
+            }
+          });
+        });
+        if (!pauseTickTimer) {
+          pauseTickTimer = setInterval(() => saveLedger(getLedger()), 15000);
+        }
+      }
+
       function syncXrayNumbers() {
-        const p = getCartPayload();
-        const denom = Math.max(1, p.total);
-        const basePct = Math.round((p.subtotal / denom) * 100);
-        const extraPct = Math.max(p.junk_total > 0 ? 5 : 0, 100 - basePct);
-        document.getElementById("xray-merchant-label").textContent = `${p.merchant} true cost`;
-        document.getElementById("xray-total").textContent = formatInr(p.total);
-        document.getElementById("xray-extra").textContent = `+${formatInr(p.junk_total)} extra`;
+        const b = computeLocalBreakdown();
+        lastSummaryText = buildLocalSummaryText(b);
+        const denom = Math.max(1, b.totalBeforePaise);
+        const basePct = Math.round((b.itemsSubtotalPaise / denom) * 100);
+        const extraPct = Math.max(b.totalBeforePaise > b.itemsSubtotalPaise ? 5 : 0, 100 - basePct);
+        document.getElementById("xray-merchant-label").textContent = `${b.merchant} bill`;
+        document.getElementById("xray-total").textContent = formatPaise(b.totalBeforePaise);
+        document.getElementById("xray-extra").textContent = b.defaultOptPaise > 0
+          ? `−${formatPaise(b.defaultOptPaise)} removable`
+          : `+${formatPaise(b.remainingPaise)} non-item`;
         document.getElementById("ratio-base").style.width = `${basePct}%`;
         document.getElementById("ratio-extra").style.width = `${extraPct}%`;
-        document.getElementById("legend-items").textContent = `Items ${formatInr(p.subtotal)}`;
-        document.getElementById("legend-fees").textContent = `Extra fees ${formatInr(p.junk_total)}`;
+        document.getElementById("legend-items").textContent = `Items ${formatPaise(b.itemsSubtotalPaise)}`;
+        document.getElementById("legend-fees").textContent = `Non-item ${formatPaise(b.remainingPaise + b.defaultOptPaise)}`;
 
-        const tags = p.dark_patterns.slice(0, 4);
+        // Compact Before / After Receipt
+        document.getElementById("receipt-box").innerHTML = `
+          <div class="receipt-line"><span>Original total</span><span>${formatPaise(b.totalBeforePaise)}</span></div>
+          <div class="receipt-line accent"><span>Pre-selected optional add-ons</span><span>−${formatPaise(b.defaultOptPaise)}</span></div>
+          <div class="receipt-line"><span>Remaining charges${b.userOptPaise > 0 ? " (incl. your picks)" : ""}</span><span>${formatPaise(b.remainingPaise)}</span></div>
+          <div class="receipt-line final"><span>Revised total</span><span>${formatPaise(b.totalAfterPaise)}</span></div>
+        `;
+
+        const tags = b.signals.slice(0, 4);
         document.getElementById("tactics-list").innerHTML = tags
-          .map((t) => `<span class="tactic">${escapeHtml(t.replace(/^(Hidden fee|Pre-ticked):\s*/i, ""))}</span>`)
+          .map((t) => `<span class="tactic">${escapeHtml(t)}</span>`)
           .join("");
+
+        document.getElementById("strip-btn").disabled = b.defaultOptPaise <= 0;
+        renderBudgetStatus(b);
       }
 
       function renderTabs() {
@@ -1300,6 +1729,7 @@
             currentKey = btn.dataset.key;
             renderTabs();
             renderCheckout();
+            hideBox("confirm-box");
             hideBox("action-status");
             hideBox("translated-box");
             hideBox("verdict-box");
@@ -1311,9 +1741,9 @@
       function renderCheckout() {
         const s = scenarios[currentKey];
         const root = document.getElementById("checkout-root");
-        const hour = s.lateNight ? 23 : 14;
+        const b = computeLocalBreakdown();
         root.setAttribute("data-rukpay-merchant", s.merchant);
-        root.setAttribute("data-rukpay-hour", String(hour));
+        root.setAttribute("data-rukpay-hour", String(b.hour_local));
 
         const itemsHtml = s.items
           .map(
@@ -1321,7 +1751,7 @@
             <div class="line-row" data-rukpay-item="${escapeHtml(it.name)}" data-price="${it.price}" data-mrp="${it.mrp || 0}" data-qty="${it.qty}">
               <div class="item-info">
                 <span class="item-name">${escapeHtml(it.name)}</span>
-                ${it.mrp ? `<span class="item-mrp"><span class="strike">${formatInr(it.mrp)}</span>MRP</span>` : ""}
+                ${it.mrp ? `<span class="item-mrp"><span class="strike">${formatPaise(toPaise(it.mrp))}</span>MRP</span>` : ""}
               </div>
               <div class="item-right">
                 <div class="qty-ctrl">
@@ -1329,32 +1759,36 @@
                   <span>${it.qty}</span>
                   <button type="button" data-qty-idx="${idx}" data-delta="1" aria-label="Increase quantity">+</button>
                 </div>
-                <strong>${formatInr(it.price * it.qty)}</strong>
+                <strong>${formatPaise(toPaise(it.price) * it.qty)}</strong>
               </div>
             </div>`
           )
           .join("");
 
         const feesHtml = s.fees
-          .map(
-            (f, i) => `
-            <div class="line-row" data-rukpay-fee="${escapeHtml(f.label)}" data-amount="${f.amount}">
-              <label class="fee-left">
-                ${f.optional ? `<input type="checkbox" ${f.checked ? "checked" : ""} data-fee-idx="${i}" />` : ""}
-                <span>${escapeHtml(f.label)}</span>
-                <span class="fee-tag">${escapeHtml(f.tag)}</span>
-              </label>
-              <strong class="fee-amt">+${formatInr(f.amount)}</strong>
-            </div>`
-          )
+          .map((f, i) => {
+            const originAttr = f.optional ? (f.checked ? f.selectionState : "unselected") : "required";
+            const badgeText = f.optional
+              ? (f.checked ? (f.selectionState === "default_selected" ? "Pre-selected" : "Your choice") : "Removed")
+              : "Mandatory";
+            return `
+              <div class="line-row" data-rukpay-fee="${escapeHtml(f.label)}" data-amount="${f.amount}" data-category="${f.optional ? "optional_addon" : "required_charge"}" data-selection-origin="${originAttr}" data-removable="${f.optional ? "true" : "false"}">
+                <label class="fee-left">
+                  ${f.optional ? `<input type="checkbox" ${f.checked ? "checked" : ""} data-fee-idx="${i}" />` : ""}
+                  <span>${escapeHtml(f.label)}</span>
+                  <span class="fee-tag">${badgeText}</span>
+                </label>
+                <strong class="fee-amt">+${formatPaise(toPaise(f.amount))}</strong>
+              </div>`;
+          })
           .join("");
 
-        const payload = getCartPayload();
-        const isFrozen = Boolean(frozenCarts[currentKey]);
+        const ledger = getLedger();
+        const isPaused = ledger.activePauses.some((p) => p.cartId === b.cartId && p.unlockAt > Date.now());
 
         root.innerHTML = `
           <div class="merchant-meta">
-            <div class="merchant-name">${s.merchant} Checkout</div>
+            <div class="merchant-name">${s.merchant} Checkout <span class="demo-pill">Simulated</span></div>
             <div class="hour-toggle" role="group" aria-label="Checkout time">
               <button type="button" class="hour-btn late ${s.lateNight ? "active" : ""}" id="hour-late-btn">11:42 PM · Late</button>
               <button type="button" class="hour-btn ${!s.lateNight ? "active" : ""}" id="hour-day-btn">2:15 PM · Day</button>
@@ -1365,29 +1799,29 @@
           ${itemsHtml}
 
           <div class="add-item-row">
-            <input id="custom-item-name" class="add-item-name" type="text" placeholder="Add impulse item (e.g. Cheesecake)" />
-            <input id="custom-item-price" class="add-item-price" type="number" min="1" placeholder="₹ Price" />
+            <input id="custom-item-name" class="add-item-name" type="text" placeholder="Add item (e.g. Cheesecake)" />
+            <input id="custom-item-price" class="add-item-price" type="number" min="1" step="0.01" placeholder="₹ Price" />
             <button id="add-item-btn" class="btn btn-secondary" type="button" style="height:36px;">Add</button>
           </div>
 
-          <div class="subhead">Taxes, fees &amp; pre-ticked add-ons</div>
+          <div class="subhead">Charges &amp; optional add-ons</div>
           ${feesHtml}
 
           <div class="total-block">
             <div class="subtotal-row">
               <span>Items subtotal</span>
-              <span id="sim-subtotal">${formatInr(payload.subtotal)}</span>
+              <span id="sim-subtotal">${formatPaise(b.itemsSubtotalPaise)}</span>
             </div>
             <div class="total-row">
               <span>To Pay</span>
-              <span data-rukpay-total>${formatInr(payload.total)}</span>
+              <span data-rukpay-total>${formatPaise(b.totalBeforePaise)}</span>
             </div>
           </div>
 
-          <button class="pay-btn ${isFrozen ? "frozen" : ""}" id="sim-pay-btn" type="button">
-            ${isFrozen ? "Cart Frozen for 2h — Click to Re-Audit" : "Proceed to Pay"}
+          <button class="pay-btn ${isPaused ? "frozen" : ""}" id="sim-pay-btn" type="button">
+            ${isPaused ? "Voluntary 2h pause active — Review Bill" : "Review Bill Before Paying"}
           </button>
-          <p class="pay-note">Extension-compatible DOM: also works live with the unpacked Chrome Extension in <code>extension/</code>.</p>
+          <p class="pay-note">Extension-compatible simulated DOM: also works with the unpacked Chrome Extension in <code>extension/</code>.</p>
         `;
 
         root.querySelector("#hour-late-btn").addEventListener("click", () => {
@@ -1416,8 +1850,8 @@
         root.querySelector("#add-item-btn").addEventListener("click", () => {
           const name = root.querySelector("#custom-item-name").value.trim();
           const price = parseFloat(root.querySelector("#custom-item-price").value || "0");
-          if (!name || price <= 0) return;
-          s.items.push({ name, price, mrp: 0, qty: 1 });
+          if (!name || !Number.isFinite(price) || price <= 0) return;
+          s.items.push({ name: name.slice(0, 80), price, mrp: 0, qty: 1 });
           renderCheckout();
           window.dispatchEvent(new CustomEvent("rukpay:rescan"));
         });
@@ -1426,10 +1860,9 @@
           cb.addEventListener("change", () => {
             const idx = Number(cb.dataset.feeIdx);
             s.fees[idx].checked = cb.checked;
-            const p = getCartPayload();
-            root.querySelector("[data-rukpay-total]").textContent = formatInr(p.total);
-            root.querySelector("#sim-subtotal").textContent = formatInr(p.subtotal);
-            syncXrayNumbers();
+            // Respect deliberate shopper choice: re-checking becomes user_selected!
+            s.fees[idx].selectionState = cb.checked ? "user_selected" : "unselected";
+            renderCheckout();
             window.dispatchEvent(new CustomEvent("rukpay:rescan"));
           });
         });
@@ -1467,35 +1900,48 @@
         try {
           const resp = await fetch(`${getApiBase()}/health`);
           const data = await resp.json();
-          if (resp.ok && data.sarvam_key_configured) {
+          if (resp.ok && data.ready) {
             pill.className = "status-pill status-ok";
-            txt.textContent = `Sarvam Live · ${Object.keys(data.supported_languages || {}).length} langs`;
+            txt.textContent = `Sarvam Ready · ${Object.keys(data.supported_languages || {}).length} langs`;
           } else if (resp.ok) {
             pill.className = "status-pill status-warn";
-            txt.textContent = "API key missing";
+            txt.textContent = "Local mode (API key missing)";
           } else {
             pill.className = "status-pill status-warn";
-            txt.textContent = `HTTP ${resp.status}`;
+            txt.textContent = `API HTTP ${resp.status}`;
           }
         } catch {
           pill.className = "status-pill status-warn";
-          txt.textContent = "Backend offline";
+          txt.textContent = "Local mode (backend offline)";
         }
       }
 
       async function runAudit() {
         const btn = document.getElementById("audit-btn");
+        const mySeq = ++lastAuditSeq;
         btn.disabled = true;
         btn.querySelector("span").textContent = "Auditing…";
         hideBox("action-status");
 
-        const payload = getCartPayload();
-        payload.include_audio = true;
-        const v = getVault();
-        payload.passive_stats = {
-          checkouts_this_week: Math.max(1, v.count + 1),
-          late_night_checkouts: payload.hour_local >= 22 || payload.hour_local <= 3 ? 3 : 0,
-          junk_saved_inr: v.junk
+        const b = computeLocalBreakdown();
+        const ledger = getLedger();
+        const payload = {
+          source: "simulator",
+          merchant: b.merchant,
+          items: b.items,
+          fees: b.fees,
+          subtotal: b.subtotal,
+          subtotal_paise: b.subtotal_paise,
+          total: b.total,
+          total_paise: b.total_paise,
+          budget_limit: b.budget_limit,
+          hour_local: b.hour_local,
+          language_code: b.language_code,
+          include_audio: true,
+          passive_stats: {
+            checkouts_this_week: Math.max(1, ledger.count + 1),
+            late_night_checkouts: b.hour_local >= 22 || b.hour_local <= 3 ? 1 : 0
+          }
         };
 
         try {
@@ -1504,53 +1950,55 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload)
           });
-          const data = await resp.json();
+          const data = await resp.json().catch(() => ({}));
+          if (mySeq !== lastAuditSeq) return;
           if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
 
           const a = data.analysis || {};
           const score = Number(a.risk_score ?? 0);
-          const lvl = String(a.risk_level || "MEDIUM").toUpperCase();
+          const lvl = String(a.risk_level || "LOW").toUpperCase();
           const riskBox = document.getElementById("risk-box");
           riskBox.className = `risk-box ${lvl === "CRITICAL" || lvl === "HIGH" ? "risk-high" : lvl === "MEDIUM" ? "risk-med" : "risk-low"}`;
           document.getElementById("risk-score").textContent = `${score}`;
           document.getElementById("risk-level").textContent = lvl;
 
-          document.getElementById("audit-headline").textContent = a.headline || "Checkout audit complete";
+          document.getElementById("audit-headline").textContent = a.headline || "Checkout review ready";
           document.getElementById("audit-quote").textContent = `“${a.voice_script || a.smart_move || ""}”`;
 
-          const tactics = a.tactics_detected || payload.dark_patterns || [];
-          document.getElementById("tactics-list").innerHTML = tactics
-            .slice(0, 5)
-            .map((t) => `<span class="tactic">${escapeHtml(t)}</span>`)
-            .join("");
+          const tactics = a.tactics_detected || data.dark_patterns || [];
+          if (tactics.length) {
+            document.getElementById("tactics-list").innerHTML = tactics
+              .slice(0, 5)
+              .map((t) => `<span class="tactic">${escapeHtml(t)}</span>`)
+              .join("");
+          }
 
           lastAudio = data.audio || null;
           document.getElementById("play-btn").disabled = !lastAudio?.audio_base64;
           if (lastAudio?.audio_base64) playAudio(lastAudio);
+          if (a.amounts_replaced_by_code) {
+            showBox("action-status", "Note: model wording adjusted to match exact code-computed rupee totals.", "status-msg");
+          }
 
-          v.count = (v.count || 0) + 1;
-          saveVault(v);
+          const fresh = getLedger();
+          fresh.count = (fresh.count || 0) + 1;
+          saveLedger(fresh);
         } catch (err) {
-          showBox("action-status", `Audit failed: ${err.message}`, "status-msg status-err-msg");
+          if (mySeq !== lastAuditSeq) return;
+          showBox("action-status", `AI audit unavailable (${err.message}). Local totals & removal still work.`, "status-msg status-err-msg");
         } finally {
-          btn.disabled = false;
-          btn.querySelector("span").textContent = "Run X-Ray Audit";
+          if (mySeq === lastAuditSeq) {
+            btn.disabled = false;
+            btn.querySelector("span").textContent = "Run X-Ray Audit";
+          }
         }
       }
 
       async function translateBreakdown() {
         const btn = document.getElementById("translate-btn");
         const box = document.getElementById("translated-box");
-        const p = getCartPayload();
-        const feeText = p.fees.map((f) => `${f.label}: Rs ${Math.round(f.amount)}`).join(". ");
-        const dpText = p.dark_patterns.slice(0, 4).join(", ");
-        const src = [
-          `${p.merchant} checkout total is Rs ${Math.round(p.total)}, including Rs ${Math.round(p.junk_total)} in extra fees.`,
-          feeText ? `Fees: ${feeText}.` : "",
-          dpText ? `Dark patterns detected: ${dpText}.` : ""
-        ]
-          .filter(Boolean)
-          .join(" ");
+        const b = computeLocalBreakdown();
+        const src = buildLocalSummaryText(b);
 
         btn.disabled = true;
         btn.querySelector("span").textContent = "Translating…";
@@ -1561,18 +2009,22 @@
             body: JSON.stringify({
               text: src,
               source_language_code: "en-IN",
-              target_language_code: p.language_code,
+              target_language_code: b.language_code,
               mode: "formal"
             })
           });
-          const data = await resp.json();
+          const data = await resp.json().catch(() => ({}));
           if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+          const fb = data.fallback_used ? " · fallback model" : "";
+          const warn = data.amounts_verified === false
+            ? `<div style="margin-top:5px;color:var(--warn);font-size:12px;">Double-check amounts above: some digits changed in translation.</div>`
+            : "";
           box.className = "translated-box";
-          box.innerHTML = `<div style="font-size:12px;color:#96a0b2;margin-bottom:4px;font-weight:600;">${escapeHtml(data.model)} · ${escapeHtml(data.target_language_code)}</div><div>${escapeHtml(data.translated_text)}</div>`;
+          box.innerHTML = `<div style="font-size:12px;color:#96a0b2;margin-bottom:4px;font-weight:600;">${escapeHtml(data.model)}${fb} · ${escapeHtml(data.target_language_code)}</div><div>${escapeHtml(data.translated_text)}</div>${warn}`;
           box.classList.remove("hidden");
         } catch (err) {
           box.className = "translated-box status-err-msg";
-          box.textContent = `Translation failed: ${err.message}`;
+          box.textContent = `Translation unavailable: ${err.message}`;
           box.classList.remove("hidden");
         } finally {
           btn.disabled = false;
@@ -1580,72 +2032,204 @@
         }
       }
 
-      function stripJunk() {
+      function reviewOptionalAddOns() {
         const s = scenarios[currentKey];
-        let count = 0;
-        let saved = 0;
-        for (const f of s.fees) {
-          if (f.optional && f.checked) {
-            f.checked = false;
-            count++;
-            saved += Number(f.amount || 0);
-          }
+        const b = computeLocalBreakdown();
+        const candidates = s.fees
+          .map((f, idx) => ({ f, idx }))
+          .filter(({ f }) => f.optional && f.checked && f.selectionState === "default_selected");
+        const box = document.getElementById("confirm-box");
+        if (candidates.length === 0) {
+          hideBox("confirm-box");
+          showBox("action-status", "No pre-selected optional add-ons remain (your own selections are untouched).", "status-msg");
+          return;
         }
-        if (count > 0) {
-          const v = getVault();
-          v.junk = (v.junk || 0) + saved;
-          saveVault(v);
+        const expectedPaise = candidates.reduce((sum, { f }) => sum + toPaise(f.amount), 0);
+        box.innerHTML = `
+          <div style="font-weight:700;">Confirm removing ${candidates.length} pre-selected optional add-on(s):</div>
+          <ul>${candidates.map(({ f }) => `<li>${escapeHtml(f.label)} (${formatPaise(toPaise(f.amount))})</li>`).join("")}</ul>
+          <div style="margin-bottom:8px;color:var(--ink-2);">Total will drop from <strong>${formatPaise(b.totalBeforePaise)}</strong> to <strong>${formatPaise(b.totalAfterPaise)}</strong>.</div>
+          <div class="btn-row">
+            <button type="button" id="confirm-strip-yes" class="btn btn-primary" style="height:34px;">Remove ${formatPaise(expectedPaise)}</button>
+            <button type="button" id="confirm-strip-no" class="btn btn-secondary" style="height:34px;">Cancel</button>
+          </div>
+        `;
+        box.classList.remove("hidden");
+        box.querySelector("#confirm-strip-no").addEventListener("click", () => hideBox("confirm-box"));
+        box.querySelector("#confirm-strip-yes").addEventListener("click", () => {
+          hideBox("confirm-box");
+          const beforePaise = b.totalBeforePaise;
+          const labels = [];
+          for (const { f } of candidates) {
+            f.checked = false;
+            f.selectionState = "unselected";
+            labels.push(f.label);
+          }
           renderCheckout();
-          showBox("action-status", `Stripped ${count} pre-ticked add-on(s) · Saved ${formatInr(saved)}.`, "status-msg status-ok-msg");
+          const after = computeLocalBreakdown();
+          const verifiedDelta = beforePaise - after.totalBeforePaise;
+          const actionId = `strip:${b.cartId}:${beforePaise}:${labels.sort().join("|")}`;
+          const ledger = getLedger();
+          if (verifiedDelta === expectedPaise && verifiedDelta > 0 && !ledger.seenActionIds[actionId]) {
+            ledger.seenActionIds[actionId] = Date.now();
+            ledger.verifiedSavedPaise += verifiedDelta;
+            saveLedger(ledger);
+            showBox("action-status", `Verified: removed ${labels.length} optional add-on(s). Demo total dropped by ${formatPaise(verifiedDelta)} (${formatPaise(beforePaise)} → ${formatPaise(after.totalBeforePaise)}).`, "status-msg status-ok-msg");
+          } else {
+            showBox("action-status", `Updated bill (${formatPaise(after.totalBeforePaise)}); no duplicate savings added.`, "status-msg");
+          }
           window.dispatchEvent(new CustomEvent("rukpay:rescan"));
-        } else {
-          showBox("action-status", "No pre-ticked optional add-ons left on this cart.", "status-msg");
+        });
+      }
+
+      function confirmPauseCart() {
+        const b = computeLocalBreakdown();
+        const ledger = getLedger();
+        const existing = ledger.activePauses.find((p) => p.cartId === b.cartId && p.unlockAt > Date.now());
+        if (existing) {
+          showBox("action-status", `${b.merchant} already has an active 2-hour voluntary pause (${formatPaise(existing.amountPaise)}).`, "status-msg");
+          return;
+        }
+        const box = document.getElementById("confirm-box");
+        box.innerHTML = `
+          <div style="font-weight:700;">Start voluntary 2-hour pause?</div>
+          <div style="margin:5px 0 9px;color:var(--ink-2);">Reminder only for ${escapeHtml(b.merchant)} (${formatPaise(b.totalBeforePaise)}). Never blocks the merchant and is not counted as savings.</div>
+          <div class="btn-row">
+            <button type="button" id="confirm-pause-yes" class="btn btn-warn" style="height:34px;">Start 2h Pause</button>
+            <button type="button" id="confirm-pause-no" class="btn btn-secondary" style="height:34px;">Cancel</button>
+          </div>
+        `;
+        box.classList.remove("hidden");
+        box.querySelector("#confirm-pause-no").addEventListener("click", () => hideBox("confirm-box"));
+        box.querySelector("#confirm-pause-yes").addEventListener("click", () => {
+          hideBox("confirm-box");
+          const fresh = getLedger();
+          if (fresh.activePauses.some((p) => p.cartId === b.cartId && p.unlockAt > Date.now())) {
+            showBox("action-status", "Pause is already active for this cart.", "status-msg");
+            return;
+          }
+          const now = Date.now();
+          fresh.activePauses.unshift({
+            cartId: b.cartId,
+            merchant: b.merchant,
+            amountPaise: b.totalBeforePaise,
+            frozenAt: now,
+            unlockAt: now + PAUSE_DURATION_MS
+          });
+          saveLedger(fresh);
+          renderCheckout();
+          showBox("action-status", `Voluntary 2h pause started for ${b.merchant} (${formatPaise(b.totalBeforePaise)}). Tracked separately from savings.`, "status-msg status-ok-msg");
+        });
+      }
+
+      function renderVerdict(data) {
+        const verdictBox = document.getElementById("verdict-box");
+        if (data.status === "NO_SPEECH" || data.decision === "RETRY") {
+          verdictBox.className = "verdict-box";
+          verdictBox.innerHTML = `
+            <div style="font-weight:700;color:var(--warn);">No clear speech — Retry</div>
+            <div style="margin-top:4px;">${escapeHtml(data.message || "Speak closer to the mic or type your explanation above.")}</div>
+          `;
+          verdictBox.classList.remove("hidden");
+          return;
+        }
+        const vd = data.verdict;
+        if (!vd || (vd.decision !== "ALLOW" && vd.decision !== "FREEZE")) {
+          verdictBox.className = "verdict-box verdict-freeze";
+          verdictBox.textContent = "AI verdict unavailable. Please retry.";
+          verdictBox.classList.remove("hidden");
+          return;
+        }
+        const allow = vd.decision === "ALLOW";
+        verdictBox.className = `verdict-box ${allow ? "verdict-allow" : "verdict-freeze"}`;
+        verdictBox.innerHTML = `
+          <div style="font-weight:800;color:${allow ? "#34d399" : "#fbbf24"};">${allow ? "ALLOW" : "SUGGESTED PAUSE"} · ${escapeHtml(vd.verdict_title || "")}</div>
+          <div style="margin:5px 0;color:#96a0b2;font-style:italic;">“${escapeHtml(data.transcript || "")}”</div>
+          <div>${escapeHtml(vd.voice_reply || vd.reason || "")}</div>
+          ${!allow ? `<button type="button" id="verdict-start-pause" class="btn btn-warn" style="margin-top:8px;height:32px;">Confirm 2h Voluntary Pause</button>` : ""}
+        `;
+        verdictBox.classList.remove("hidden");
+        verdictBox.querySelector("#verdict-start-pause")?.addEventListener("click", confirmPauseCart);
+        if (data.audio?.audio_base64) playAudio(data.audio);
+      }
+
+      async function submitTypedDefense() {
+        const input = document.getElementById("typed-defense-input");
+        const btn = document.getElementById("typed-defense-btn");
+        const explanation = input.value.trim();
+        if (explanation.length < 2) return;
+        btn.disabled = true;
+        btn.textContent = "…";
+        const b = computeLocalBreakdown();
+        try {
+          const resp = await fetch(`${getApiBase()}/api/rebuttal/text`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              explanation,
+              merchant: b.merchant,
+              items: b.items,
+              fees: b.fees,
+              subtotal: b.subtotal,
+              total: b.total,
+              budget_limit: b.budget_limit,
+              language_code: b.language_code,
+              hour_local: b.hour_local,
+              include_audio: true
+            })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+          renderVerdict(data);
+          input.value = "";
+        } catch (err) {
+          const verdictBox = document.getElementById("verdict-box");
+          verdictBox.className = "verdict-box verdict-freeze";
+          verdictBox.textContent = `Explanation unavailable: ${err.message}`;
+          verdictBox.classList.remove("hidden");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Ask AI";
         }
       }
 
-      function freezeCart() {
-        const p = getCartPayload();
-        frozenCarts[currentKey] = true;
-        const v = getVault();
-        v.frozen = (v.frozen || 0) + p.total;
-        saveVault(v);
-        renderCheckout();
-        showBox("action-status", `${p.merchant} cart frozen for 2h · ${formatInr(p.total)} logged to Savings Vault.`, "status-msg status-ok-msg");
+      function cleanupMic() {
+        clearTimeout(recordTimer);
+        recordTimer = null;
+        if (activeStream) {
+          activeStream.getTracks().forEach((t) => t.stop());
+          activeStream = null;
+        }
+        isRecording = false;
+        mediaRecorder = null;
       }
+
+      window.addEventListener("pagehide", cleanupMic);
+      window.addEventListener("beforeunload", cleanupMic);
 
       async function submitDefenseAudio(blob) {
         const micBtn = document.getElementById("mic-btn");
         const micLabel = document.getElementById("mic-label");
-        const verdictBox = document.getElementById("verdict-box");
         micBtn.disabled = true;
-        micLabel.textContent = "Saaras v4 + 105B judging…";
-
-        const p = getCartPayload();
+        micLabel.textContent = "Saaras v4 + 105B reviewing…";
+        const b = computeLocalBreakdown();
         const fd = new FormData();
         fd.append("audio", blob, "defense.webm");
-        fd.append("merchant", p.merchant);
-        fd.append("total", String(p.total));
-        fd.append("junk_total", String(p.junk_total));
-        fd.append("language_code", p.language_code);
-        fd.append("hour_local", String(p.hour_local));
+        fd.append("merchant", b.merchant);
+        fd.append("total", String(b.total));
+        fd.append("junk_total", String((b.remainingPaise + b.defaultOptPaise) / 100));
+        fd.append("language_code", b.language_code);
+        fd.append("hour_local", String(b.hour_local));
 
         try {
           const resp = await fetch(`${getApiBase()}/api/rebuttal`, { method: "POST", body: fd });
-          const data = await resp.json();
+          const data = await resp.json().catch(() => ({}));
           if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
-          const vd = data.verdict || {};
-          const allow = String(vd.decision).toUpperCase() === "ALLOW";
-          verdictBox.className = `verdict-box ${allow ? "verdict-allow" : "verdict-freeze"}`;
-          verdictBox.innerHTML = `
-            <div style="font-weight:800;color:${allow ? "#34d399" : "#f87171"};">${allow ? "ALLOW" : "FREEZE"} · ${escapeHtml(vd.verdict_title || "")}</div>
-            <div style="margin:5px 0;color:#96a0b2;font-style:italic;">“${escapeHtml(data.transcript || "No speech detected")}”</div>
-            <div>${escapeHtml(vd.voice_reply || vd.reason || "")}</div>
-          `;
-          verdictBox.classList.remove("hidden");
-          if (data.audio?.audio_base64) playAudio(data.audio);
+          renderVerdict(data);
         } catch (err) {
+          const verdictBox = document.getElementById("verdict-box");
           verdictBox.className = "verdict-box verdict-freeze";
-          verdictBox.textContent = `Voice defense failed: ${err.message}`;
+          verdictBox.textContent = `Voice defense unavailable: ${err.message}`;
           verdictBox.classList.remove("hidden");
         } finally {
           micBtn.disabled = false;
@@ -1663,14 +2247,18 @@
         }
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          activeStream = stream;
           chunks = [];
           mediaRecorder = new MediaRecorder(stream);
-          mediaRecorder.ondataavailable = (e) => {
-            if (e.data && e.data.size > 0) chunks.push(e.data);
-          };
+          mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
           mediaRecorder.onstop = () => {
-            stream.getTracks().forEach((t) => t.stop());
-            submitDefenseAudio(new Blob(chunks, { type: "audio/webm" }));
+            const blob = new Blob(chunks, { type: "audio/webm" });
+            cleanupMic();
+            if (blob.size > 0) submitDefenseAudio(blob);
+          };
+          mediaRecorder.onerror = () => {
+            cleanupMic();
+            micLabel.textContent = "Speak Your Defense (Click to Record)";
           };
           mediaRecorder.start();
           isRecording = true;
@@ -1682,9 +2270,10 @@
             }
           }, 10000);
         } catch (err) {
+          cleanupMic();
           const verdictBox = document.getElementById("verdict-box");
           verdictBox.className = "verdict-box verdict-freeze";
-          verdictBox.textContent = `Microphone permission needed: ${err.message}`;
+          verdictBox.textContent = `Microphone unavailable: ${err.message}. Use the typed box above instead.`;
           verdictBox.classList.remove("hidden");
         }
       }
@@ -1692,10 +2281,42 @@
       // Bindings
       document.getElementById("audit-btn").addEventListener("click", runAudit);
       document.getElementById("play-btn").addEventListener("click", () => playAudio(lastAudio));
-      document.getElementById("strip-btn").addEventListener("click", stripJunk);
-      document.getElementById("freeze-btn").addEventListener("click", freezeCart);
+      document.getElementById("strip-btn").addEventListener("click", reviewOptionalAddOns);
+      document.getElementById("freeze-btn").addEventListener("click", confirmPauseCart);
       document.getElementById("translate-btn").addEventListener("click", translateBreakdown);
       document.getElementById("mic-btn").addEventListener("click", toggleMic);
+      document.getElementById("typed-defense-btn").addEventListener("click", submitTypedDefense);
+      document.getElementById("typed-defense-input").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") submitTypedDefense();
+      });
+      document.getElementById("budget-apply-btn").addEventListener("click", () => {
+        const val = document.getElementById("budget-limit-input").value.trim();
+        if (val === "") localStorage.removeItem(STORAGE_BUDGET);
+        else {
+          const n = parseFloat(val);
+          if (Number.isFinite(n) && n >= 0) localStorage.setItem(STORAGE_BUDGET, String(toPaise(n)));
+        }
+        syncXrayNumbers();
+      });
+      document.getElementById("budget-clear-btn").addEventListener("click", () => {
+        localStorage.removeItem(STORAGE_BUDGET);
+        document.getElementById("budget-limit-input").value = "";
+        syncXrayNumbers();
+      });
+      document.getElementById("reset-demo-btn").addEventListener("click", () => {
+        localStorage.removeItem(STORAGE_LEDGER);
+        localStorage.removeItem(STORAGE_LEGACY_VAULT);
+        localStorage.removeItem(STORAGE_BUDGET);
+        scenarios = JSON.parse(JSON.stringify(DEFAULT_SCENARIOS));
+        document.getElementById("budget-limit-input").value = "";
+        hideBox("confirm-box");
+        hideBox("action-status");
+        hideBox("translated-box");
+        hideBox("verdict-box");
+        saveLedger(emptyLedger());
+        renderTabs();
+        renderCheckout();
+      });
       document.getElementById("config-btn").addEventListener("click", () => {
         document.getElementById("api-drawer").classList.toggle("open");
       });
@@ -1758,7 +2379,11 @@
 
       // Boot
       document.getElementById("api-base-input").value = localStorage.getItem(STORAGE_API) || "";
-      saveVault(getVault());
+      const savedBudget = getBudgetLimitPaise();
+      if (savedBudget != null) {
+        document.getElementById("budget-limit-input").value = String(savedBudget / 100);
+      }
+      saveLedger(getLedger());
       renderTabs();
       renderCheckout();
       checkHealth();

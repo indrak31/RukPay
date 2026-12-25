@@ -53,20 +53,21 @@
 
       <!-- VIEW 1: SHIELD -->
       <main id="view-shield" class="view">
-        <!-- Typographic Savings Ledger (no box) -->
+        <!-- Typographic Savings Ledger -->
         <section class="ledger-hero" aria-label="Savings total">
           <div class="hero-line">
             <strong id="junk-saved" class="hero-num">₹0</strong>
-            <span class="hero-unit">saved from extra fees</span>
+            <span class="hero-unit">verified saved</span>
           </div>
           <div class="hero-meta">
-            <span><strong id="frozen-saved">₹0</strong> frozen</span>
+            <span><strong id="frozen-saved">₹0</strong> paused (2h)</span>
             <span class="sep" aria-hidden="true">·</span>
-            <span><strong id="intercept-count">0</strong> intercepts</span>
+            <span><strong id="intercept-count">0</strong> scans</span>
           </div>
+          <div id="estimate-meta" class="hero-meta hidden"></div>
         </section>
 
-        <!-- Active Checkout Stage (edge-to-edge receipt ledger) -->
+        <!-- Active Checkout Stage -->
         <section id="active-cart" class="stage" aria-label="Active checkout">
           <div class="idle">
             <div class="idle-mascot-wrap">
@@ -78,9 +79,9 @@
                 <ellipse cx="34" cy="29" rx="19" ry="5.2" transform="rotate(-9 34 29)" fill="#f8fafc" stroke="#d4d9e1" stroke-width="1.4" />
               </svg>
             </div>
-            <h2 class="idle-title">Ready on checkout</h2>
+            <h2 class="idle-title">No active cart scanned</h2>
             <p class="idle-desc">
-              Open a cart and I’ll catch hidden fees, pre-ticked add-ons, and late-night traps before you pay.
+              Open a supported checkout or the local demo at <code>localhost:8000</code> and scan it to review charges before paying.
             </p>
             <p class="idle-stores">
               Swiggy · Zomato · Amazon · Flipkart · Blinkit · Zepto · Myntra
@@ -88,17 +89,9 @@
           </div>
         </section>
 
-        <!-- Replay + Translate row (only visible when intercept exists) -->
+        <!-- Translate + Pause row (only visible when active cart exists) -->
         <div id="replay-row" class="replay-row hidden">
-          <button id="replay-alert-btn" class="text-action" type="button">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-            </svg>
-            <span>Replay alert</span>
-          </button>
-          <button id="translate-btn" class="text-action text-action-muted" type="button">
+          <button id="translate-btn" class="text-action" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="m5 8 6 6" />
               <path d="m4 14 6-6 2-3" />
@@ -108,6 +101,9 @@
               <path d="M14 18h6" />
             </svg>
             <span id="translate-label">Translate breakdown</span>
+          </button>
+          <button id="pause-cart-btn" class="text-action text-action-muted" type="button">
+            <span>Start 2h pause</span>
           </button>
         </div>
         <div id="translated-box" class="translated-box hidden" role="status" aria-live="polite"></div>
@@ -123,21 +119,21 @@
             <h2 class="block-title">This week</h2>
           </div>
           <div id="radar-stats" class="radar-empty">
-            No checkouts logged yet. Data stays local on this device — zero uploads.
+            No checkouts scanned yet. History stays in local Chrome storage.
           </div>
         </div>
 
         <div class="section-block">
           <div class="block-head">
-            <h2 class="block-title">Frozen carts</h2>
+            <h2 class="block-title">Active voluntary pauses</h2>
           </div>
           <div id="frozen-list" class="frozen-list">
-            <p class="muted-line">No frozen carts right now.</p>
+            <p class="muted-line">No active pauses right now.</p>
           </div>
         </div>
 
         <div class="section-block block-footer">
-          <p class="muted-line">All history and totals are stored only in Chrome local storage.</p>
+          <p class="muted-line">Voluntary pauses are reminders only — they never inflate verified savings and expire into history after 2 hours.</p>
           <button id="reset-btn" class="danger-link" type="button">Reset all local data</button>
         </div>
       </section>
@@ -203,12 +199,12 @@
         </div>
 
         <div class="setting-colophon">
-          <span>RukPay v0.2.0</span>
+          <span>RukPay v0.3.0</span>
           <span>105B · Bulbul · Saaras · Translate</span>
         </div>
       </section>
 
-      <!-- Pinned Voice Dock (only on Shield view) -->
+      <!-- Pinned Defense Dock (only on Shield view) -->
       <footer id="voice-dock" class="voice-dock">
         <div class="dock-meta">
           <label for="lang-select" class="sr-only">Voice language</label>
@@ -225,9 +221,18 @@
             <option value="od-IN">Odia</option>
             <option value="en-IN">English (India)</option>
           </select>
-          <span class="dock-hint">Defend cart by voice</span>
+          <span id="dock-hint" class="dock-hint">Scan a cart to enable</span>
         </div>
-        <button id="mic-btn" class="mic-btn" type="button">
+
+        <div class="privacy-note">Audio or typed reason is sent to your backend &amp; Sarvam AI for processing; not stored by RukPay.</div>
+
+        <div class="typed-defense-row">
+          <label for="typed-defense" class="sr-only">Or type your reason</label>
+          <input id="typed-defense" class="field-input typed-input" type="text" maxlength="400" placeholder="Or type why you need this cart…" disabled />
+          <button id="typed-send-btn" class="flat-btn" type="button" disabled>Check</button>
+        </div>
+
+        <button id="mic-btn" class="mic-btn" type="button" disabled>
           <span id="mic-visual" class="mic-visual" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
@@ -235,12 +240,13 @@
               <line x1="12" x2="12" y1="19" y2="22" />
             </svg>
           </span>
-          <span id="mic-label">Hold or tap to speak</span>
+          <span id="mic-label">Scan a cart first</span>
           <span id="mic-timer" class="mic-timer hidden">0:00</span>
         </button>
       </footer>
     </div>
 
+    <script src="ledger.js"></script>
     <script src="sidepanel.js"></script>
   </body>
 </html>

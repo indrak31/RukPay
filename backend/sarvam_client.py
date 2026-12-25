@@ -1,22 +1,32 @@
 """
 Sarvam AI API client for RukPay (Checkout Intercept).
-Uses four Sarvam AI products natively:
-  1. Sarvam 105B (chat completions) - dark-pattern audit, risk scoring & rebuttal verdict
-  2. Bulbul (text-to-speech) - live spoken reality check in 10 Indian languages + English
+Uses four Sarvam AI capabilities natively:
+  1. Sarvam 105B (chat completions) - dark-pattern explanation, risk scoring & rebuttal verdict
+  2. Bulbul (text-to-speech) - spoken reality check in 10 Indian languages + English
   3. Saaras (speech-to-text) - live voice defense transcription with codemix support
-  4. Sarvam Translate / Mayura (translate) - live checkout fee & breakdown translation
+  4. Sarvam Translate / Mayura (translate) - fee breakdown translation (counted as one product)
+
+Never fabricates keyword-only verdicts as AI decisions, never logs API keys,
+and never leaks raw provider error bodies to public clients.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 from dotenv import load_dotenv
+
+from billing import (
+    build_trusted_voice_script,
+    format_inr,
+    verify_amounts_preserved,
+)
 
 load_dotenv()
 
@@ -24,6 +34,9 @@ logger = logging.getLogger(__name__)
 SARVAM_BASE = "https://api.sarvam.ai"
 _FALLBACK_STATUS_CODES = {402, 429}
 _PLACEHOLDER_KEYS = {"", "your_indus_api_key_here"}
+_VALID_RISK_LEVELS = {"LOW", "MEDIUM", "HIGH", "CRITICAL"}
+_VALID_INTERCEPT_VERDICTS = {"ALLOW", "STRIP_FIRST", "FREEZE"}
+_VALID_REBUTTAL_DECISIONS = {"ALLOW", "FREEZE"}
 
 LANGUAGE_CONFIG: Dict[str, Dict[str, str]] = {
     "en-IN": {
@@ -99,6 +112,18 @@ class SarvamConfigError(RuntimeError):
     """Raised when SARVAM_API_KEY is missing or placeholder."""
 
 
+class SarvamQuotaError(RuntimeError):
+    """Raised when Sarvam returns HTTP 402/429 across all configured keys."""
+
+
+class SarvamUpstreamError(RuntimeError):
+    """Raised on upstream HTTP or network failure (safe public message only)."""
+
+
+class SarvamInvalidOutputError(RuntimeError):
+    """Raised when Sarvam returns malformed JSON or invalid structured fields."""
+
+
 def _get_api_keys() -> List[str]:
     candidates = [
         os.getenv("SARVAM_API_KEY", "").strip(),
@@ -110,14 +135,18 @@ def _get_api_keys() -> List[str]:
             keys.append(key)
     if not keys:
         raise SarvamConfigError(
-            "SARVAM_API_KEY is not configured. Copy backend/.env.example to backend/.env "
-            "and add your key from https://indus.sarvam.ai/key-management"
+            "Sarvam AI API key is not configured on the server."
         )
     return keys
 
 
-def _get_api_key() -> str:
-    return _get_api_keys()[0]
+def is_sarvam_configured() -> Tuple[bool, bool]:
+    """Return (primary_or_any_configured, fallback_configured) without exposing values."""
+    primary = os.getenv("SARVAM_API_KEY", "").strip()
+    fallback = os.getenv("SARVAM_API_KEY_FALLBACK", "").strip()
+    p_ok = bool(primary and primary not in _PLACEHOLDER_KEYS)
+    f_ok = bool(fallback and fallback not in _PLACEHOLDER_KEYS)
+    return (p_ok or f_ok, f_ok)
 
 
 async def _post_with_key_fallback(
@@ -127,37 +156,60 @@ async def _post_with_key_fallback(
     json_payload: Optional[Dict[str, Any]] = None,
     files: Optional[Dict[str, Any]] = None,
     data: Optional[Dict[str, Any]] = None,
-) -> httpx.Response:
-    """POST to Sarvam API; fail over to SARVAM_API_KEY_FALLBACK on 402/429."""
+) -> Tuple[httpx.Response, bool]:
+    """
+    POST to Sarvam API; fail over to SARVAM_API_KEY_FALLBACK on HTTP 402/429.
+    Returns (response, used_backup_key).
+    """
     keys = _get_api_keys()
     resp: Optional[httpx.Response] = None
+    used_backup = False
     for idx, api_key in enumerate(keys):
         headers = {"api-subscription-key": api_key}
         if json_payload is not None:
             headers["Content-Type"] = "application/json"
-        resp = await client.post(
-            url,
-            headers=headers,
-            json=json_payload,
-            files=files,
-            data=data,
-        )
+        try:
+            resp = await client.post(
+                url,
+                headers=headers,
+                json=json_payload,
+                files=files,
+                data=data,
+            )
+        except httpx.TimeoutException as exc:
+            raise SarvamUpstreamError("Sarvam AI request timed out. Please retry.") from exc
+        except httpx.HTTPError as exc:
+            raise SarvamUpstreamError("Could not reach Sarvam AI service.") from exc
+
         if resp.status_code in _FALLBACK_STATUS_CODES and idx + 1 < len(keys):
             logger.warning(
-                "Sarvam primary key returned HTTP %s on %s; retrying with fallback key.",
+                "Sarvam primary key returned HTTP %s on %s; retrying with backup key.",
                 resp.status_code,
                 url,
             )
+            used_backup = True
             continue
-        return resp
+        return resp, used_backup
+
     if resp is None:
-        raise SarvamConfigError("No Sarvam API keys configured.")
-    return resp
+        raise SarvamConfigError("Sarvam AI API key is not configured on the server.")
+    return resp, used_backup
+
+
+def _raise_safe_http_error(resp: httpx.Response, service_label: str) -> None:
+    if resp.status_code in _FALLBACK_STATUS_CODES:
+        raise SarvamQuotaError(
+            f"{service_label} quota or rate limit reached (HTTP {resp.status_code}). Please retry later."
+        )
+    if resp.status_code in (401, 403):
+        raise SarvamConfigError(f"{service_label} authentication failed (HTTP {resp.status_code}).")
+    raise SarvamUpstreamError(f"{service_label} failed with HTTP {resp.status_code}.")
 
 
 def _extract_json_block(text: str) -> Optional[Dict[str, Any]]:
-    text = text.strip()
-    # Try direct parse first
+    text = (text or "").strip()
+    if not text:
+        return None
     try:
         parsed = json.loads(text)
         if isinstance(parsed, dict):
@@ -165,7 +217,6 @@ def _extract_json_block(text: str) -> Optional[Dict[str, Any]]:
     except Exception:
         pass
 
-    # Strip markdown fences
     fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", text, re.IGNORECASE)
     if fence:
         try:
@@ -175,7 +226,6 @@ def _extract_json_block(text: str) -> Optional[Dict[str, Any]]:
         except Exception:
             pass
 
-    # Grab outermost JSON object
     start = text.find("{")
     end = text.rfind("}")
     if start != -1 and end > start:
@@ -188,13 +238,92 @@ def _extract_json_block(text: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def validate_audit_output(parsed: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Strictly validate Sarvam 105B checkout audit JSON output."""
+    if not isinstance(parsed, dict):
+        raise SarvamInvalidOutputError("Model response was not valid JSON.")
+
+    raw_score = parsed.get("risk_score")
+    if isinstance(raw_score, bool) or not isinstance(raw_score, (int, float)):
+        raise SarvamInvalidOutputError("Model response missing numeric risk_score.")
+    risk_score = int(round(raw_score))
+    if not (0 <= risk_score <= 100):
+        raise SarvamInvalidOutputError("Model risk_score outside 0–100 range.")
+
+    risk_level = str(parsed.get("risk_level") or "").strip().upper()
+    if risk_level not in _VALID_RISK_LEVELS:
+        raise SarvamInvalidOutputError("Model response had invalid risk_level.")
+
+    verdict = str(parsed.get("verdict") or "").strip().upper()
+    if verdict not in _VALID_INTERCEPT_VERDICTS:
+        raise SarvamInvalidOutputError("Model response had invalid verdict.")
+
+    headline = str(parsed.get("headline") or "").strip()[:120]
+    voice_script = str(parsed.get("voice_script") or "").strip()[:400]
+    smart_move = str(parsed.get("smart_move") or "").strip()[:260]
+    if not headline or not voice_script:
+        raise SarvamInvalidOutputError("Model response missing headline or voice_script.")
+
+    raw_tactics = parsed.get("tactics_detected")
+    tactics: List[str] = []
+    if isinstance(raw_tactics, list):
+        tactics = [str(t).strip()[:80] for t in raw_tactics if str(t).strip()][:6]
+
+    return {
+        "risk_score": risk_score,
+        "risk_level": risk_level,
+        "verdict": verdict,
+        "headline": headline,
+        "voice_script": voice_script,
+        "tactics_detected": tactics,
+        "smart_move": smart_move or "Review optional add-ons before paying.",
+    }
+
+
+def validate_rebuttal_output(parsed: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Strictly validate Sarvam 105B rebuttal JSON output."""
+    if not isinstance(parsed, dict):
+        raise SarvamInvalidOutputError("Model response was not valid JSON.")
+
+    decision = str(parsed.get("decision") or "").strip().upper()
+    if decision not in _VALID_REBUTTAL_DECISIONS:
+        raise SarvamInvalidOutputError("Model response had invalid decision (expected ALLOW or FREEZE).")
+
+    raw_conf = parsed.get("confidence", 0)
+    if isinstance(raw_conf, bool) or not isinstance(raw_conf, (int, float)):
+        raise SarvamInvalidOutputError("Model response missing numeric confidence.")
+    confidence = int(round(raw_conf))
+    if not (0 <= confidence <= 100):
+        raise SarvamInvalidOutputError("Model confidence outside 0–100 range.")
+
+    verdict_title = str(parsed.get("verdict_title") or "").strip()[:100]
+    voice_reply = str(parsed.get("voice_reply") or "").strip()[:350]
+    reason = str(parsed.get("reason") or "").strip()[:260]
+    if not verdict_title or not voice_reply:
+        raise SarvamInvalidOutputError("Model response missing verdict_title or voice_reply.")
+
+    return {
+        "decision": decision,
+        "confidence": confidence,
+        "verdict_title": verdict_title,
+        "voice_reply": voice_reply,
+        "reason": reason or verdict_title,
+    }
+
+
+def is_valid_wav(raw_bytes: bytes) -> bool:
+    """Check basic RIFF/WAVE header and non-trivial payload size."""
+    return len(raw_bytes) >= 44 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WAVE"
+
+
 async def chat_completion(
     messages: List[Dict[str, str]],
-    temperature: float = 0.4,
+    temperature: float = 0.35,
     max_tokens: int = 600,
     model: Optional[str] = None,
     reasoning_effort: Optional[str] = "none",
-) -> str:
+) -> Tuple[str, str, bool]:
+    """Return (content, model_used, backup_key_used)."""
     target_model = model or os.getenv("SARVAM_CHAT_MODEL", "sarvam-105b")
     payload: Dict[str, Any] = {
         "model": target_model,
@@ -206,151 +335,203 @@ async def chat_completion(
     if effort:
         payload["reasoning_effort"] = effort
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await _post_with_key_fallback(
+    timeout = httpx.Timeout(25.0, connect=8.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        resp, used_backup = await _post_with_key_fallback(
             client,
             f"{SARVAM_BASE}/v2/chat/completions",
             json_payload=payload,
         )
         if resp.status_code == 404:
-            # Fallback to v1 endpoint if needed
-            resp = await _post_with_key_fallback(
+            resp, b2 = await _post_with_key_fallback(
                 client,
                 f"{SARVAM_BASE}/v1/chat/completions",
                 json_payload=payload,
             )
-        resp.raise_for_status()
-        data = resp.json()
-        message = data["choices"][0].get("message") or {}
-        content = message.get("content")
-        return (content if isinstance(content, str) else "").strip()
+            used_backup = used_backup or b2
+        if resp.status_code != 200:
+            _raise_safe_http_error(resp, "Sarvam 105B")
+        try:
+            data = resp.json()
+            message = data["choices"][0].get("message") or {}
+            content = message.get("content")
+        except Exception as exc:
+            raise SarvamInvalidOutputError("Sarvam 105B returned an unexpected response envelope.") from exc
+        if not isinstance(content, str) or not content.strip():
+            raise SarvamInvalidOutputError("Sarvam 105B returned empty content.")
+        return content.strip(), target_model, used_backup
 
 
 async def analyze_checkout_with_105b(
-    merchant: str,
-    items: List[Dict[str, Any]],
-    subtotal: float,
-    total: float,
-    fees: List[Dict[str, Any]],
-    dark_patterns: List[str],
+    *,
+    breakdown: Dict[str, Any],
     hour_local: int,
     passive_stats: Dict[str, Any],
     language_code: str = "en-IN",
 ) -> Dict[str, Any]:
+    """
+    Ask Sarvam 105B to explain a code-computed checkout breakdown.
+    All rupee amounts come from `breakdown` (integer paise). Validates JSON strictly
+    and replaces voice_script with trusted code copy if model amounts diverge.
+    """
     lang_info = LANGUAGE_CONFIG.get(language_code, LANGUAGE_CONFIG["en-IN"])
-    fee_sum = round(sum(float(f.get("amount", 0) or 0) for f in fees), 2)
-    extra_above_subtotal = round(max(0.0, total - subtotal), 2)
-    junk_total = round(max(fee_sum, extra_above_subtotal), 2)
+    trusted_summary = {
+        "merchant": breakdown["merchant"],
+        "items_subtotal": format_inr(breakdown["items_subtotal_paise"], include_symbol=False),
+        "total_before_removal": format_inr(breakdown["total_before_paise"], include_symbol=False),
+        "pre_selected_optional_removable": format_inr(breakdown["removable_paise"], include_symbol=False),
+        "remaining_non_item_charges": format_inr(breakdown["remaining_charges_paise"], include_symbol=False),
+        "total_after_removal": format_inr(breakdown["total_after_paise"], include_symbol=False),
+        "taxes": format_inr(breakdown["taxes_paise"], include_symbol=False),
+        "discounts": format_inr(breakdown["discounts_paise"], include_symbol=False),
+        "unclassified_difference": format_inr(breakdown["unclassified_diff_paise"], include_symbol=False),
+        "classified_rows": [
+            {
+                "label": r["label"],
+                "amount": format_inr(r["amount_paise"], include_symbol=False),
+                "category": r["category"],
+                "selection_state": r["selection_state"],
+                "removable": r["removable"],
+            }
+            for r in breakdown["rows"]
+            if r["active"]
+        ],
+        "budget_pause": breakdown.get("budget"),
+    }
 
     system_prompt = (
-        "You are RukPay, a sharp, zero-BS Indian checkout guardian that stops dark-pattern "
-        "fees and impulse spending BEFORE the user clicks Pay. "
+        "You are RukPay, a sharp, factual Indian checkout assistant that helps shoppers review "
+        "their bill before paying. ALL rupee amounts are pre-computed in code — copy them EXACTLY, "
+        "never recalculate or invent numbers.\n"
+        "Rules:\n"
+        "- Do NOT call regular/required charges (like platform, packaging, delivery, COD, or GST) dark patterns.\n"
+        "- Do NOT claim an MRP is inflated or fake without explicit evidence.\n"
+        "- Distinguish pre-selected optional add-ons (default_selected) from user-selected add-ons (user_selected) "
+        "and mandatory/tax charges.\n"
+        "- A 2-hour pause is always voluntary; never tell the user you can block a merchant.\n"
         "Return ONLY valid JSON with these exact keys:\n"
         '{"risk_score": <int 0-100>, "risk_level": "<LOW|MEDIUM|HIGH|CRITICAL>", '
         '"verdict": "<ALLOW|STRIP_FIRST|FREEZE>", '
-        '"headline": "<max 7 words punchy alert>", '
-        '"voice_script": "<2 short punchy sentences, max 38 words, written in the requested language/style, '
-        'citing the exact rupee total and junk fee amount. No markdown, no emojis.>", '
-        '"tactics_detected": ["<short dark pattern tag>", ...], '
-        '"smart_move": "<1 short concrete action sentence>"}\n'
-        "Be practical, witty, never preachy or robotic."
+        '"headline": "<max 8 words, factual>", '
+        '"voice_script": "<2 short punchy sentences, max 38 words, in requested language/style, '
+        'using only the exact numbers supplied, no markdown, no emojis.>", '
+        '"tactics_detected": ["<factual tag>", ...], '
+        '"smart_move": "<1 short concrete action sentence>"}'
     )
 
     user_payload = {
-        "merchant": merchant,
-        "item_count": len(items),
-        "sample_items": items[:6],
-        "subtotal_inr": subtotal,
-        "final_total_inr": total,
-        "extra_fees_detected": fees,
-        "estimated_junk_inr": junk_total,
-        "dom_dark_patterns": dark_patterns,
+        "trusted_breakdown": trusted_summary,
+        "factual_signals": breakdown.get("factual_signals", []),
         "local_hour_24h": hour_local,
-        "passive_browser_history": passive_stats,
+        "local_history_summary": {
+            "checkouts_this_week": int(passive_stats.get("checkouts_this_week", 0) or 0),
+            "late_night_checkouts": int(passive_stats.get("late_night_checkouts", 0) or 0),
+        },
         "response_language_code": language_code,
         "voice_style": lang_info["style"],
     }
 
-    raw = await chat_completion(
+    raw, model_used, backup_used = await chat_completion(
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
+        ],
+        temperature=0.25,
+        max_tokens=600,
+    )
+    validated = validate_audit_output(_extract_json_block(raw))
+    # Verify any numbers appearing in voice_script match our trusted breakdown numbers
+    allowed_nums_src = " ".join(
+        [
+            trusted_summary["items_subtotal"],
+            trusted_summary["total_before_removal"],
+            trusted_summary["pre_selected_optional_removable"],
+            trusted_summary["remaining_non_item_charges"],
+            trusted_summary["total_after_removal"],
+            trusted_summary["taxes"],
+            trusted_summary["discounts"],
+            trusted_summary["unclassified_difference"],
+            str(validated["risk_score"]),
+            "2",
+            "0",
+        ]
+        + [r["amount"] for r in trusted_summary["classified_rows"]]
+    )
+    if breakdown.get("budget"):
+        b = breakdown["budget"]
+        allowed_nums_src += f" {format_inr(b['limit_paise'], include_symbol=False)} {format_inr(abs(b['before_delta_paise']), include_symbol=False)} {format_inr(abs(b['after_delta_paise']), include_symbol=False)}"
+
+    # Check if model invented any unknown currency amount in voice_script
+    money_mentions = re.findall(r"(?:₹|Rs\.?|INR)\s*(\d[\d,]*(?:\.\d{1,2})?)", validated["voice_script"], re.IGNORECASE)
+    allowed_ok = True
+    unsupported: List[str] = []
+    if money_mentions:
+        src_tokens = set(re.findall(r"\d+", allowed_nums_src.replace(",", "")))
+        for m in money_mentions:
+            norm = m.replace(",", "").rstrip("0").rstrip(".") if "." in m else m.replace(",", "")
+            if norm and norm.split(".")[0] not in src_tokens:
+                allowed_ok = False
+                unsupported.append(m)
+
+    if not allowed_ok:
+        validated["voice_script"] = build_trusted_voice_script(breakdown, hour_local=hour_local)
+        validated["amounts_replaced_by_code"] = True
+        validated["unsupported_claims"] = unsupported
+    else:
+        validated["amounts_replaced_by_code"] = False
+
+    validated["model"] = model_used
+    validated["backup_key_used"] = backup_used
+    return validated
+
+
+async def judge_rebuttal_with_105b(
+    *,
+    breakdown: Dict[str, Any],
+    transcript: str,
+    hour_local: int,
+    language_code: str = "en-IN",
+    input_mode: str = "voice",
+) -> Dict[str, Any]:
+    """Judge a user's spoken or typed defense using Sarvam 105B with strict schema validation."""
+    lang_info = LANGUAGE_CONFIG.get(language_code, LANGUAGE_CONFIG["en-IN"])
+    system_prompt = (
+        "You are RukPay, a sharp, fair Indian checkout companion. The shopper just explained why they "
+        "want to buy this cart right now. Decide whether their reason reflects a genuine need (ALLOW) "
+        "or suggests a voluntary 2-hour pause could help (FREEZE). Never claim you can block a merchant "
+        "or force a decision. Copy supplied rupee numbers exactly.\n"
+        "Return ONLY valid JSON:\n"
+        '{"decision": "<ALLOW|FREEZE>", "confidence": <int 0-100>, '
+        '"verdict_title": "<max 6 words>", '
+        '"voice_reply": "<max 32 words spoken reply in requested language/style, no emojis>", '
+        '"reason": "<1 crisp sentence explaining why>"}'
+    )
+    user_payload = {
+        "merchant": breakdown["merchant"],
+        "total_before_removal": format_inr(breakdown["total_before_paise"], include_symbol=False),
+        "pre_selected_optional_removable": format_inr(breakdown["removable_paise"], include_symbol=False),
+        "total_after_removal": format_inr(breakdown["total_after_paise"], include_symbol=False),
+        "budget_pause": breakdown.get("budget"),
+        "local_hour_24h": hour_local,
+        "input_mode": input_mode,
+        "shopper_explanation": transcript[:500],
+        "response_language_code": language_code,
+        "voice_style": lang_info["style"],
+    }
+
+    raw, model_used, backup_used = await chat_completion(
         messages=[
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
         ],
         temperature=0.35,
-        max_tokens=600,
-    )
-    parsed = _extract_json_block(raw)
-    if not parsed:
-        # Clean fallback wrapping raw text
-        is_high = junk_total >= 50 or hour_local >= 22 or hour_local <= 3
-        return {
-            "risk_score": 78 if is_high else 42,
-            "risk_level": "HIGH" if is_high else "MEDIUM",
-            "verdict": "FREEZE" if is_high else "STRIP_FIRST",
-            "headline": f"Hold on: ₹{junk_total:.0f} extra fees detected",
-            "voice_script": (
-                f"Hold on. This {merchant} order is {total:.0f} rupees, including {junk_total:.0f} rupees "
-                f"in extra fees. Strip the junk or freeze it for two hours before paying."
-            ),
-            "tactics_detected": dark_patterns or ["Extra checkout fees"],
-            "smart_move": "Uncheck pre-ticked add-ons and wait 2 hours if it's an impulse.",
-            "raw_model_note": raw[:200],
-        }
-    return parsed
-
-
-async def judge_rebuttal_with_105b(
-    merchant: str,
-    total: float,
-    junk_total: float,
-    transcript: str,
-    hour_local: int,
-    language_code: str = "en-IN",
-) -> Dict[str, Any]:
-    lang_info = LANGUAGE_CONFIG.get(language_code, LANGUAGE_CONFIG["en-IN"])
-    system_prompt = (
-        "You are RukPay, a witty, sharp Indian checkout judge. The user just spoke aloud "
-        "to defend buying an item right now. Decide fairly whether their excuse is genuine "
-        "need/urgency (ALLOW) or impulse rationalization (FREEZE). "
-        "Return ONLY valid JSON:\n"
-        '{"decision": "<ALLOW|FREEZE>", "confidence": <int 0-100>, '
-        '"verdict_title": "<max 6 words>", '
-        '"voice_reply": "<max 32 words spoken response in requested language/style, sharp and human, no emojis>", '
-        '"reason": "<1 crisp sentence explaining why>"}'
-    )
-    user_payload = {
-        "merchant": merchant,
-        "final_total_inr": total,
-        "junk_fees_inr": junk_total,
-        "local_hour_24h": hour_local,
-        "user_spoken_defense": transcript,
-        "response_language_code": language_code,
-        "voice_style": lang_info["style"],
-    }
-
-    raw = await chat_completion(
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
-        ],
-        temperature=0.45,
         max_tokens=450,
     )
-    parsed = _extract_json_block(raw)
-    if not parsed:
-        allow = any(w in transcript.lower() for w in ["medicine", "grocery", "emergency", "gift", "bill", "work"])
-        return {
-            "decision": "ALLOW" if allow else "FREEZE",
-            "confidence": 70,
-            "verdict_title": "Approved: legitimate need" if allow else "Nice try — Freeze active",
-            "voice_reply": (
-                f"Fair point, go ahead with {merchant}, just uncheck the extra fees first."
-                if allow
-                else f"That sounds like a craving talking. Freeze this {total:.0f} rupee cart for two hours."
-            ),
-            "reason": "Evaluated from your spoken defense.",
-        }
-    return parsed
+    validated = validate_rebuttal_output(_extract_json_block(raw))
+    validated["model"] = model_used
+    validated["backup_key_used"] = backup_used
+    validated["input_mode"] = input_mode
+    return validated
 
 
 async def synthesize_speech_bulbul(
@@ -361,42 +542,62 @@ async def synthesize_speech_bulbul(
     primary_model = os.getenv("SARVAM_TTS_MODEL", "bulbul:v4-flash")
     fallback_model = os.getenv("SARVAM_TTS_FALLBACK_MODEL", "bulbul:v3")
 
-    # Clean markdown/emojis so speech sounds crisp
-    cleaned = re.sub(r"[*_`#]", "", text).strip()[:500]
+    cleaned = re.sub(r"[*_`#]", "", text or "").strip()[:500]
+    if not cleaned:
+        raise ValueError("Speech text cannot be empty.")
 
-    attempts = [
-        {"model": primary_model, "speaker": lang_info["v4_speaker"]},
-        {"model": fallback_model, "speaker": lang_info["v3_speaker"]},
-    ]
+    attempts = [{"model": primary_model, "speaker": lang_info["v4_speaker"]}]
+    if fallback_model and fallback_model != primary_model:
+        attempts.append({"model": fallback_model, "speaker": lang_info["v3_speaker"]})
 
-    last_err = None
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        for attempt in attempts:
+    last_err: Optional[Exception] = None
+    timeout = httpx.Timeout(25.0, connect=8.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        for idx, attempt in enumerate(attempts):
             payload = {
                 "text": cleaned,
                 "target_language_code": language_code,
                 "model": attempt["model"],
                 "speaker": attempt["speaker"],
             }
-            resp = await _post_with_key_fallback(
+            resp, used_backup = await _post_with_key_fallback(
                 client,
                 f"{SARVAM_BASE}/text-to-speech",
                 json_payload=payload,
             )
             if resp.status_code == 200:
-                data = resp.json()
-                audios = data.get("audios") or []
-                if audios:
+                try:
+                    data = resp.json()
+                    audios = data.get("audios") or []
+                    b64 = audios[0] if audios else ""
+                    wav_bytes = base64.b64decode(b64, validate=True) if b64 else b""
+                except Exception as exc:
+                    last_err = SarvamInvalidOutputError("Bulbul TTS returned invalid audio payload.")
+                    continue
+                if is_valid_wav(wav_bytes):
                     return {
-                        "audio_base64": audios[0],
+                        "audio_base64": b64,
                         "mime_type": "audio/wav",
                         "model": attempt["model"],
                         "speaker": attempt["speaker"],
                         "language_code": language_code,
+                        "fallback_used": idx > 0,
+                        "backup_key_used": used_backup,
+                        "byte_length": len(wav_bytes),
                     }
-            last_err = f"{resp.status_code}: {resp.text[:300]}"
+                last_err = SarvamInvalidOutputError("Bulbul TTS returned invalid WAV bytes.")
+                continue
 
-    raise RuntimeError(f"Bulbul TTS failed across models. Last error: {last_err}")
+            if resp.status_code in _FALLBACK_STATUS_CODES:
+                last_err = SarvamQuotaError(f"Bulbul TTS quota/rate limit (HTTP {resp.status_code}).")
+                break
+            if resp.status_code in (401, 403):
+                raise SarvamConfigError(f"Bulbul TTS authentication failed (HTTP {resp.status_code}).")
+            last_err = SarvamUpstreamError(f"Bulbul TTS failed with HTTP {resp.status_code}.")
+
+    if last_err:
+        raise last_err
+    raise SarvamUpstreamError("Bulbul TTS failed across configured models.")
 
 
 async def transcribe_speech_saaras(
@@ -407,29 +608,29 @@ async def transcribe_speech_saaras(
     mode: str = "codemix",
 ) -> Dict[str, Any]:
     stt_model = os.getenv("SARVAM_STT_MODEL", "saaras:v4")
-    files = {
-        "file": (filename, audio_bytes, content_type or "audio/webm"),
-    }
-    data = {
-        "model": stt_model,
-        "language_code": language_code,
-        "mode": mode,
-    }
+    files = {"file": (filename, audio_bytes, content_type or "audio/webm")}
+    data = {"model": stt_model, "language_code": language_code, "mode": mode}
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
-        resp = await _post_with_key_fallback(
+    timeout = httpx.Timeout(45.0, connect=8.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        resp, used_backup = await _post_with_key_fallback(
             client,
             f"{SARVAM_BASE}/speech-to-text",
             files=files,
             data=data,
         )
-        resp.raise_for_status()
-        out = resp.json()
+        if resp.status_code != 200:
+            _raise_safe_http_error(resp, "Saaras STT")
+        try:
+            out = resp.json()
+        except Exception as exc:
+            raise SarvamInvalidOutputError("Saaras STT returned invalid JSON.") from exc
         return {
-            "transcript": out.get("transcript", "").strip(),
+            "transcript": str(out.get("transcript") or "").strip(),
             "language_code": out.get("language_code", language_code),
             "model": stt_model,
             "request_id": out.get("request_id"),
+            "backup_key_used": used_backup,
         }
 
 
@@ -440,13 +641,22 @@ async def translate_with_sarvam(
     mode: str = "formal",
     model: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Translate checkout fees and dark-pattern explanations via Sarvam Translate / Mayura."""
-    cleaned = text.strip()
+    """
+    Translate checkout fee breakdowns via Sarvam Translate / Mayura (counted as one product).
+    Validates that numeric rupee amounts from the source are preserved in translation.
+    """
+    cleaned = (text or "").strip()
     if not cleaned:
         raise ValueError("Text to translate cannot be empty.")
 
-    target = target_language_code if target_language_code in LANGUAGE_CONFIG else "hi-IN"
-    source = source_language_code if (source_language_code == "auto" or source_language_code in LANGUAGE_CONFIG) else "en-IN"
+    target = target_language_code if target_language_code in LANGUAGE_CONFIG else None
+    if target is None:
+        raise ValueError(f"Unsupported target language code: {target_language_code}")
+    source = (
+        source_language_code
+        if (source_language_code == "auto" or source_language_code in LANGUAGE_CONFIG)
+        else "en-IN"
+    )
 
     if source == target:
         return {
@@ -454,6 +664,10 @@ async def translate_with_sarvam(
             "source_language_code": source,
             "target_language_code": target,
             "model": "passthrough",
+            "fallback_used": False,
+            "amounts_verified": True,
+            "missing_amounts": [],
+            "backup_key_used": False,
             "request_id": None,
         }
 
@@ -463,9 +677,10 @@ async def translate_with_sarvam(
     if fallback_model and fallback_model != primary_model:
         attempts.append(fallback_model)
 
-    last_err = None
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        for active_model in attempts:
+    last_err: Optional[Exception] = None
+    timeout = httpx.Timeout(25.0, connect=8.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        for idx, active_model in enumerate(attempts):
             char_limit = 1000 if active_model.startswith("mayura") else 2000
             active_mode = mode if (active_model.startswith("mayura") or mode == "formal") else "formal"
             payload: Dict[str, Any] = {
@@ -476,20 +691,41 @@ async def translate_with_sarvam(
                 "mode": active_mode,
                 "numerals_format": "international",
             }
-            resp = await _post_with_key_fallback(
+            resp, used_backup = await _post_with_key_fallback(
                 client,
                 f"{SARVAM_BASE}/translate",
                 json_payload=payload,
             )
             if resp.status_code == 200:
-                data = resp.json()
+                try:
+                    data = resp.json()
+                    translated_text = str(data.get("translated_text") or "").strip()
+                except Exception:
+                    last_err = SarvamInvalidOutputError("Translate returned invalid JSON.")
+                    continue
+                if not translated_text:
+                    last_err = SarvamInvalidOutputError("Translate returned empty text.")
+                    continue
+                amounts_ok, missing = verify_amounts_preserved(cleaned[:char_limit], translated_text)
                 return {
-                    "translated_text": (data.get("translated_text") or "").strip(),
+                    "translated_text": translated_text,
                     "source_language_code": data.get("source_language_code", source),
                     "target_language_code": target,
                     "model": active_model,
+                    "fallback_used": idx > 0,
+                    "amounts_verified": amounts_ok,
+                    "missing_amounts": missing,
+                    "backup_key_used": used_backup,
                     "request_id": data.get("request_id"),
                 }
-            last_err = f"{resp.status_code}: {resp.text[:300]}"
 
-    raise RuntimeError(f"Sarvam Translate failed across models. Last error: {last_err}")
+            if resp.status_code in _FALLBACK_STATUS_CODES:
+                last_err = SarvamQuotaError(f"Translate quota/rate limit (HTTP {resp.status_code}).")
+                break
+            if resp.status_code in (401, 403):
+                raise SarvamConfigError(f"Translate authentication failed (HTTP {resp.status_code}).")
+            last_err = SarvamUpstreamError(f"Translate failed with HTTP {resp.status_code}.")
+
+    if last_err:
+        raise last_err
+    raise SarvamUpstreamError("Sarvam Translate failed across configured models.")

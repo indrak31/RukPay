@@ -1126,6 +1126,34 @@ html[data-theme="dark"] .holiday-chip {
   margin-left: 2px;
 }
 
+/* Typed Defense & Privacy Note */
+.privacy-note {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-3);
+  margin-bottom: 7px;
+}
+
+.typed-defense-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.typed-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  font-size: 12.5px;
+}
+
+.translated-box,
+.verdict-body,
+.verdict-heard,
+.receipt-quote {
+  overflow-wrap: anywhere;
+}
+
 /* Launch Splash Screen */
 .splash-overlay {
   position: fixed;
