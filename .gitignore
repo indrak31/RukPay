@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.venv/
+venv/
+.env
+backend/.env
+
+# Node / Build
+node_modules/
+dist/
+build/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.impeccable/
+
+# Logs & temp
+*.log
+*.wav
+*.mp3
+*.webm

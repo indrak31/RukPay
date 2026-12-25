@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RukPay Voice Shield</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header class="sp-header">
+      <div class="sp-brand">
+        <span class="sp-dot"></span>
+        <div>
+          <h1>RukPay</h1>
+          <p>Live Checkout Voice Shield</p>
+        </div>
+      </div>
+      <span id="conn-badge" class="badge badge-idle">Checking…</span>
+    </header>
+
+    <section class="card vault-grid">
+      <div class="stat">
+        <span class="stat-label">Junk Saved</span>
+        <strong id="junk-saved">₹0</strong>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Carts Frozen</span>
+        <strong id="frozen-saved">₹0</strong>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Intercepts</span>
+        <strong id="intercept-count">0</strong>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row-between">
+        <label for="lang-select" class="section-title">Voice Language</label>
+        <select id="lang-select">
+          <option value="hi-IN">Hindi / Hinglish</option>
+          <option value="en-IN">English (India)</option>
+          <option value="ta-IN">Tamil</option>
+          <option value="mr-IN">Marathi</option>
+          <option value="bn-IN">Bengali</option>
+          <option value="te-IN">Telugu</option>
+        </select>
+      </div>
+      <div class="row-between" style="margin-top:8px;">
+        <label for="api-base" class="muted">Backend URL</label>
+        <input id="api-base" type="text" value="http://localhost:8000" />
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-title">Active Intercept</div>
+      <div id="active-cart" class="active-cart muted">
+        Open any Swiggy, Zomato, Amazon, Flipkart checkout — or the included Simulator — to intercept live.
+      </div>
+      <button id="replay-alert-btn" class="btn btn-ghost hidden" style="margin-top:10px;width:100%;">
+        Replay Bulbul Voice Alert
+      </button>
+    </section>
+
+    <section class="card voice-card">
+      <div class="section-title">Defend Your Cart (Saaras v4 + 105B + Bulbul)</div>
+      <p class="muted">
+        Hold the button below (or tap start/stop) and explain in Hinglish, Hindi, Tamil, or English why you need this order right now.
+      </p>
+      <button id="mic-btn" class="mic-btn">
+        <span id="mic-icon">●</span>
+        <span id="mic-label">Hold or Click to Speak</span>
+      </button>
+      <div id="rebuttal-result" class="rebuttal hidden"></div>
+    </section>
+
+    <section class="card">
+      <div class="row-between">
+        <div class="section-title">Auto-Learned Danger Radar</div>
+        <button id="reset-btn" class="link-btn">Reset</button>
+      </div>
+      <div id="radar-stats" class="muted">Zero uploads. Builds automatically from your checkouts.</div>
+    </section>
+
+    <script src="sidepanel.js"></script>
+  </body>
+</html>

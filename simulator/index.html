@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en" data-rukpay-simulator="true">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RukPay Live Checkout Simulator</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+        background: #f4f5f7;
+        color: #111827;
+        padding: 32px 20px;
+      }
+      .wrap {
+        max-width: 720px;
+        margin: 0 auto;
+      }
+      .top-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 20px;
+      }
+      .top-bar h1 {
+        font-size: 22px;
+        font-weight: 800;
+        letter-spacing: -0.3px;
+      }
+      .top-bar p {
+        font-size: 13px;
+        color: #4b5563;
+      }
+      .tabs {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .tab {
+        padding: 8px 14px;
+        border-radius: 999px;
+        border: 1px solid #d1d5db;
+        background: #fff;
+        color: #1f2937;
+        font-weight: 700;
+        font-size: 12.5px;
+        cursor: pointer;
+      }
+      .tab.active {
+        background: #111827;
+        color: #fff;
+        border-color: #111827;
+      }
+      .checkout-card {
+        background: #fff;
+        border-radius: 18px;
+        box-shadow: 0 12px 35px rgba(17, 24, 39, 0.08);
+        padding: 24px;
+        border: 1px solid #e5e7eb;
+      }
+      .merchant-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid #e5e7eb;
+        padding-bottom: 14px;
+        margin-bottom: 16px;
+      }
+      .merchant-name {
+        font-size: 20px;
+        font-weight: 800;
+      }
+      .time-chip {
+        font-size: 12px;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: #fef2f2;
+        color: #b91c1c;
+        border: 1px solid #fecaca;
+      }
+      .section-label {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.8px;
+        text-transform: uppercase;
+        color: #6b7280;
+        margin: 14px 0 8px;
+      }
+      .item-row,
+      .fee-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 10px 0;
+        border-bottom: 1px solid #f3f4f6;
+        font-size: 14px;
+      }
+      .mrp {
+        text-decoration: line-through;
+        color: #9ca3af;
+        font-size: 12px;
+        margin-right: 6px;
+      }
+      .fee-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .fee-badge {
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 6px;
+        border-radius: 6px;
+        background: #fff7ed;
+        color: #c2410c;
+        border: 1px solid #fed7aa;
+      }
+      .total-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 20px;
+        font-weight: 800;
+        margin-top: 16px;
+        padding-top: 14px;
+        border-top: 2px solid #111827;
+      }
+      .pay-btn {
+        width: 100%;
+        margin-top: 18px;
+        padding: 14px;
+        border-radius: 12px;
+        border: none;
+        background: #16a34a;
+        color: #fff;
+        font-size: 15px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .pay-btn:hover {
+        background: #15803d;
+      }
+      .hint {
+        margin-top: 14px;
+        font-size: 12.5px;
+        color: #4b5563;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="top-bar">
+        <div>
+          <h1>Live Checkout Simulator</h1>
+          <p>Switch merchants to test the RukPay Chrome Extension X-Ray overlay & live Sarvam voice alerts instantly.</p>
+        </div>
+        <div class="tabs" id="merchant-tabs"></div>
+      </div>
+
+      <div id="checkout-root" class="checkout-card"></div>
+      <p class="hint">
+        Tip: Load <code>extension/</code> in <code>chrome://extensions</code> (Developer Mode), then refresh this page to see the live RukPay X-Ray overlay.
+      </p>
+    </div>
+
+    <script>
+      const SCENARIOS = {
+        Swiggy: {
+          merchant: "Swiggy",
+          hour: 23,
+          timeLabel: "11:42 PM · Late night",
+          items: [
+            { name: "Paneer Butter Masala + 2 Garlic Naan", price: 365, mrp: 420, qty: 1 },
+            { name: "Cold Coffee (Large)", price: 140, mrp: 160, qty: 1 }
+          ],
+          fees: [
+            { label: "Platform fee", amount: 12, optional: false, tag: "Hidden fee" },
+            { label: "Rain & high-demand surge", amount: 49, optional: false, tag: "Surge" },
+            { label: "Restaurant packaging charges", amount: 45, optional: false, tag: "Fee" },
+            { label: "Delivery partner tip", amount: 50, optional: true, checked: true, tag: "Pre-ticked" },
+            { label: "Feeding India donation", amount: 25, optional: true, checked: true, tag: "Pre-ticked" }
+          ]
+        },
+        Amazon: {
+          merchant: "Amazon",
+          hour: 1,
+          timeLabel: "1:18 AM · Late night",
+          items: [
+            { name: "Wireless Noise-Cancelling Earbuds", price: 2499, mrp: 6999, qty: 1 }
+          ],
+          fees: [
+            { label: "1-Year Accidental Damage Plan", amount: 399, optional: true, checked: true, tag: "Pre-ticked" },
+            { label: "Priority Next-Day Shipping", amount: 99, optional: true, checked: true, tag: "Pre-ticked" },
+            { label: "Cash-on-Delivery handling fee", amount: 15, optional: false, tag: "Fee" }
+          ]
+        },
+        Blinkit: {
+          merchant: "Blinkit",
+          hour: 23,
+          timeLabel: "11:55 PM · Late night",
+          items: [
+            { name: "Kettle Chips + Dark Chocolate", price: 185, mrp: 220, qty: 1 }
+          ],
+          fees: [
+            { label: "Small cart surcharge", amount: 35, optional: false, tag: "Surcharge" },
+            { label: "Handling charge", amount: 14, optional: false, tag: "Hidden fee" },
+            { label: "Late-night delivery fee", amount: 30, optional: false, tag: "Surge" },
+            { label: "Rider tip", amount: 30, optional: true, checked: true, tag: "Pre-ticked" }
+          ]
+        }
+      };
+
+      let currentKey = "Swiggy";
+
+      function renderTabs() {
+        const tabs = document.getElementById("merchant-tabs");
+        tabs.innerHTML = Object.keys(SCENARIOS)
+          .map(
+            (key) =>
+              `<button class="tab ${key === currentKey ? "active" : ""}" data-key="${key}">${key}</button>`
+          )
+          .join("");
+        tabs.querySelectorAll("button").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            currentKey = btn.dataset.key;
+            renderTabs();
+            renderCheckout();
+            window.dispatchEvent(new CustomEvent("rukpay:rescan"));
+          });
+        });
+      }
+
+      function computeTotal(scenario) {
+        const subtotal = scenario.items.reduce((s, it) => s + it.price * it.qty, 0);
+        const feeInputs = document.querySelectorAll("[data-rukpay-fee]");
+        let fees = 0;
+        feeInputs.forEach((el) => {
+          const cb = el.querySelector('input[type="checkbox"]');
+          const amt = parseFloat(el.getAttribute("data-amount") || "0") || 0;
+          if (!cb || cb.checked) fees += amt;
+        });
+        return { subtotal, fees, total: subtotal + fees };
+      }
+
+      function updateTotalDisplay() {
+        const s = SCENARIOS[currentKey];
+        const { subtotal, total } = computeTotal(s);
+        const totalEl = document.querySelector("[data-rukpay-total]");
+        const subEl = document.getElementById("sim-subtotal");
+        if (totalEl) totalEl.textContent = `₹${Math.round(total)}`;
+        if (subEl) subEl.textContent = `₹${Math.round(subtotal)}`;
+      }
+
+      function renderCheckout() {
+        const s = SCENARIOS[currentKey];
+        const root = document.getElementById("checkout-root");
+        root.setAttribute("data-rukpay-merchant", s.merchant);
+        root.setAttribute("data-rukpay-hour", String(s.hour));
+
+        const itemsHtml = s.items
+          .map(
+            (it) => `
+            <div class="item-row" data-rukpay-item="${it.name}" data-price="${it.price}" data-mrp="${it.mrp}" data-qty="${it.qty}">
+              <span>${it.qty} × ${it.name}</span>
+              <span>${it.mrp ? `<span class="mrp">₹${it.mrp}</span>` : ""}<strong>₹${it.price}</strong></span>
+            </div>`
+          )
+          .join("");
+
+        const feesHtml = s.fees
+          .map(
+            (f, i) => `
+            <div class="fee-row" data-rukpay-fee="${f.label}" data-amount="${f.amount}">
+              <label class="fee-left">
+                ${f.optional ? `<input type="checkbox" ${f.checked ? "checked" : ""} id="fee-cb-${i}" />` : ""}
+                <span>${f.label}</span>
+                <span class="fee-badge">${f.tag}</span>
+              </label>
+              <strong>+₹${f.amount}</strong>
+            </div>`
+          )
+          .join("");
+
+        root.innerHTML = `
+          <div class="merchant-head">
+            <div class="merchant-name">${s.merchant} Checkout</div>
+            <div class="time-chip">${s.timeLabel}</div>
+          </div>
+          <div class="section-label">Your Cart</div>
+          ${itemsHtml}
+          <div class="item-row" style="color:#4b5563;">
+            <span>Items Subtotal</span>
+            <strong id="sim-subtotal">₹0</strong>
+          </div>
+          <div class="section-label">Taxes, Fees & Pre-ticked Add-ons</div>
+          ${feesHtml}
+          <div class="total-row">
+            <span>To Pay</span>
+            <span data-rukpay-total>₹0</span>
+          </div>
+          <button class="pay-btn" id="sim-pay-btn">Proceed to Pay</button>
+        `;
+
+        root.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+          cb.addEventListener("change", updateTotalDisplay);
+        });
+        root.querySelector("#sim-pay-btn").addEventListener("click", () => {
+          window.dispatchEvent(new CustomEvent("rukpay:rescan"));
+        });
+        updateTotalDisplay();
+      }
+
+      renderTabs();
+      renderCheckout();
+    </script>
+  </body>
+</html>

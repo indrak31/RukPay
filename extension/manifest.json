@@ -1,0 +1,61 @@
+{
+  "manifest_version": 3,
+  "name": "RukPay — Checkout Intercept",
+  "version": "0.1.0",
+  "description": "Live Indian checkout dark-pattern shield with Sarvam AI voice reality checks (105B + Bulbul + Saaras). Zero uploads.",
+  "permissions": [
+    "storage",
+    "sidePanel",
+    "activeTab",
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://localhost:8000/*",
+    "http://127.0.0.1:8000/*",
+    "http://localhost:*/*",
+    "http://127.0.0.1:*/*",
+    "https://*.swiggy.com/*",
+    "https://*.zomato.com/*",
+    "https://*.amazon.in/*",
+    "https://*.flipkart.com/*",
+    "https://*.blinkit.com/*",
+    "https://*.zeptonow.com/*",
+    "https://*.myntra.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "action": {
+    "default_title": "Open RukPay Voice Shield"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.swiggy.com/*",
+        "https://*.zomato.com/*",
+        "https://*.amazon.in/*",
+        "https://*.flipkart.com/*",
+        "https://*.blinkit.com/*",
+        "https://*.zeptonow.com/*",
+        "https://*.myntra.com/*",
+        "http://localhost:*/*",
+        "http://127.0.0.1:*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "overlay.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
