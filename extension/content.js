@@ -431,18 +431,68 @@
           <span>Speak Back</span>
         </button>
       </div>
+      <div class="rp-aux-row">
+        ${
+          data.audio?.audio_base64
+            ? `<button id="rp-play-btn" class="rp-play">
+                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                 <span>Play alert</span>
+               </button>`
+            : `<span></span>`
+        }
+        <button id="rp-translate-btn" class="rp-play rp-translate-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
+          <span>Translate breakdown</span>
+        </button>
+      </div>
       ${
-        data.audio?.audio_base64
-          ? `<button id="rp-play-btn" class="rp-play">
-               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-               <span>Play voice alert (${escapeHtml(data.audio.model || "bulbul")})</span>
-             </button>`
-          : data.audio_error
+        data.audio_error
           ? `<div class="rp-muted">Voice note unavailable: ${escapeHtml(data.audio_error.slice(0, 70))}</div>`
           : ""
       }
+      <div id="rp-translated" class="rp-translated" style="display:none;"></div>
       <div id="rp-status" class="rp-status"></div>
     `;
+
+    const translateBtn = body.querySelector("#rp-translate-btn");
+    const translatedBox = body.querySelector("#rp-translated");
+    if (translateBtn && translatedBox) {
+      translateBtn.addEventListener("click", () => {
+        const feeText = (data.fees || [])
+          .slice(0, 6)
+          .map((f) => `${f.label}: Rs ${Math.round(Number(f.amount || 0))}`)
+          .join(". ");
+        const dpText = (a.tactics_detected || data.dark_patterns || []).slice(0, 4).join(", ");
+        const src = [
+          `${data.merchant} total is Rs ${total}, including Rs ${junk} in extra fees.`,
+          feeText ? `Fees: ${feeText}.` : "",
+          dpText ? `Dark patterns: ${dpText}.` : ""
+        ]
+          .filter(Boolean)
+          .join(" ");
+
+        translateBtn.disabled = true;
+        translateBtn.querySelector("span").textContent = "Translating…";
+        chrome.runtime.sendMessage(
+          {
+            type: "TRANSLATE_TEXT",
+            text: src,
+            sourceLanguageCode: "en-IN",
+            targetLanguageCode: data.language_code || "hi-IN"
+          },
+          (resp) => {
+            translateBtn.disabled = false;
+            translateBtn.querySelector("span").textContent = "Translate breakdown";
+            if (!resp?.ok || !resp.data?.translated_text) {
+              translatedBox.innerHTML = `<div class="rp-translated-meta">Translation failed</div><div>${escapeHtml(resp?.error || "Could not reach backend.")}</div>`;
+            } else {
+              translatedBox.innerHTML = `<div class="rp-translated-meta">${escapeHtml(resp.data.model || "sarvam-translate")} · ${escapeHtml(resp.data.target_language_code || "")}</div><div>${escapeHtml(resp.data.translated_text)}</div>`;
+            }
+            translatedBox.style.display = "block";
+          }
+        );
+      });
+    }
 
     if (data.audio?.audio_base64) {
       playBase64Audio(data.audio.audio_base64, data.audio.mime_type);
@@ -531,7 +581,13 @@
 
     const el = ensureOverlay();
     el.classList.remove("rp-hidden");
-    el.querySelector("#rp-body").innerHTML = `<div class="rp-loading">Auditing ${escapeHtml(cart.merchant)} checkout (₹${Math.round(cart.total)}) with Sarvam 105B + Bulbul…</div>`;
+    el.querySelector("#rp-body").innerHTML = `
+      <div class="rp-loading">
+        <svg class="rp-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+        </svg>
+        <span>Auditing ${escapeHtml(cart.merchant)} (₹${Math.round(cart.total)}) with Sarvam 105B…</span>
+      </div>`;
 
     chrome.runtime.sendMessage({ type: "INTERCEPT_CHECKOUT", payload: cart }, (resp) => {
       if (chrome.runtime.lastError) {

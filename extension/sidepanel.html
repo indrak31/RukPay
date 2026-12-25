@@ -75,7 +75,7 @@
           </div>
         </section>
 
-        <!-- Replay row (only visible when intercept audio exists) -->
+        <!-- Replay + Translate row (only visible when intercept exists) -->
         <div id="replay-row" class="replay-row hidden">
           <button id="replay-alert-btn" class="text-action" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -83,9 +83,21 @@
               <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
               <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
             </svg>
-            <span>Replay voice alert</span>
+            <span>Replay alert</span>
+          </button>
+          <button id="translate-btn" class="text-action text-action-muted" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m5 8 6 6" />
+              <path d="m4 14 6-6 2-3" />
+              <path d="M2 5h12" />
+              <path d="M7 2h1" />
+              <path d="m22 22-5-10-5 10" />
+              <path d="M14 18h6" />
+            </svg>
+            <span id="translate-label">Translate breakdown</span>
           </button>
         </div>
+        <div id="translated-box" class="translated-box hidden" role="status" aria-live="polite"></div>
 
         <!-- Verdict output sits cleanly above the voice dock -->
         <div id="rebuttal-result" class="verdict hidden" role="status" aria-live="polite"></div>
@@ -153,11 +165,16 @@
           </div>
           <select id="lang-select-settings" class="field-select">
             <option value="hi-IN">Hindi / Hinglish</option>
-            <option value="en-IN">English (India)</option>
             <option value="ta-IN">Tamil</option>
             <option value="mr-IN">Marathi</option>
             <option value="bn-IN">Bengali</option>
             <option value="te-IN">Telugu</option>
+            <option value="gu-IN">Gujarati</option>
+            <option value="kn-IN">Kannada</option>
+            <option value="ml-IN">Malayalam</option>
+            <option value="pa-IN">Punjabi</option>
+            <option value="od-IN">Odia</option>
+            <option value="en-IN">English (India)</option>
           </select>
         </div>
 
@@ -173,8 +190,8 @@
         </div>
 
         <div class="setting-colophon">
-          <span>RukPay v0.1.0</span>
-          <span>Sarvam 105B · Bulbul · Saaras</span>
+          <span>RukPay v0.2.0</span>
+          <span>105B · Bulbul · Saaras · Translate</span>
         </div>
       </section>
 
@@ -184,11 +201,16 @@
           <label for="lang-select" class="sr-only">Voice language</label>
           <select id="lang-select" class="lang-inline">
             <option value="hi-IN">Hindi / Hinglish</option>
-            <option value="en-IN">English (India)</option>
             <option value="ta-IN">Tamil</option>
             <option value="mr-IN">Marathi</option>
             <option value="bn-IN">Bengali</option>
             <option value="te-IN">Telugu</option>
+            <option value="gu-IN">Gujarati</option>
+            <option value="kn-IN">Kannada</option>
+            <option value="ml-IN">Malayalam</option>
+            <option value="pa-IN">Punjabi</option>
+            <option value="od-IN">Odia</option>
+            <option value="en-IN">English (India)</option>
           </select>
           <span class="dock-hint">Defend cart by voice</span>
         </div>

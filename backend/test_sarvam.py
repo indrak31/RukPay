@@ -1,8 +1,9 @@
 """
-Quick CLI smoke test for all 3 Sarvam AI APIs used by RukPay:
-  1. Sarvam 105B (chat completions)
-  2. Bulbul (text-to-speech)
-  3. Saaras (speech-to-text, using the audio generated in step 2!)
+End-to-end CLI smoke test for all 4 Sarvam AI APIs used by RukPay:
+  1. Sarvam 105B (chat completions) — checkout dark-pattern audit
+  2. Bulbul (text-to-speech) — voice alert + speaker verification
+  3. Saaras v4 (speech-to-text) — codemix round-trip transcription
+  4. Sarvam Translate / Mayura (translate) — checkout fee breakdown translation
 
 Run:
     python test_sarvam.py
@@ -13,9 +14,11 @@ import base64
 import json
 
 from sarvam_client import (
+    LANGUAGE_CONFIG,
     analyze_checkout_with_105b,
     synthesize_speech_bulbul,
     transcribe_speech_saaras,
+    translate_with_sarvam,
 )
 
 
@@ -27,8 +30,8 @@ async def main() -> None:
         subtotal=465,
         total=644,
         fees=[
-            {"label": "Platform fee", "amount": 10},
-            {"label": "Surge / rain fee", "amount": 49},
+            {"label": "Platform fee", "amount": 12},
+            {"label": "Rain & high-demand surge", "amount": 49},
             {"label": "Packaging charges", "amount": 45},
             {"label": "Delivery partner tip (pre-selected)", "amount": 50},
             {"label": "Feeding India donation (pre-selected)", "amount": 25},
@@ -44,7 +47,7 @@ async def main() -> None:
     )
     print(json.dumps(analysis, indent=2, ensure_ascii=False))
 
-    print("\n2) Testing Bulbul TTS...")
+    print("\n2) Testing Bulbul TTS (hi-IN)...")
     tts = await synthesize_speech_bulbul(
         text=analysis["voice_script"],
         language_code="hi-IN",
@@ -61,6 +64,18 @@ async def main() -> None:
         mode="codemix",
     )
     print(f"OK! Model={stt['model']}, transcript={stt['transcript']!r}")
+
+    print("\n4) Testing Sarvam Translate / Mayura (en-IN -> hi-IN & gu-IN)...")
+    for target in ("hi-IN", "gu-IN", "ta-IN"):
+        tr = await translate_with_sarvam(
+            text="Swiggy checkout total is Rs 644, including Rs 179 in extra fees. Pre-ticked delivery tip Rs 50.",
+            source_language_code="en-IN",
+            target_language_code=target,
+        )
+        print(f"  {target} ({tr['model']}): {tr['translated_text']}")
+
+    print(f"\nConfigured languages ({len(LANGUAGE_CONFIG)} total): {', '.join(LANGUAGE_CONFIG.keys())}")
+    print("All 4 Sarvam API smoke checks PASSED.")
 
 
 if __name__ == "__main__":

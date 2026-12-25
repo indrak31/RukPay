@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 112" fill="none" role="img" aria-label="RukPay logo">
+  <rect width="420" height="112" rx="20" fill="#0C0D12"/>
+  <g transform="translate(20, 14)">
+    <rect width="84" height="84" rx="20" fill="#161822" stroke="#262A3A" stroke-width="2"/>
+    <path d="M42 15L66 24.5V43C66 58.2 55.6 69.5 42 73.8C28.4 69.5 18 58.2 18 43V24.5L42 15Z" fill="#FFFFFF"/>
+    <rect x="32.5" y="32" width="7" height="22" rx="3.5" fill="#0C0D12"/>
+    <rect x="44.5" y="32" width="7" height="22" rx="3.5" fill="#D94322"/>
+  </g>
+  <text x="124" y="69" fill="#FFFFFF" font-family="Segoe UI Variable Display, Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="48" font-weight="800" letter-spacing="-1.5">Ruk<tspan fill="#E45231">Pay</tspan></text>
+</svg>

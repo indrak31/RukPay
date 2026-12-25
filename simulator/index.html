@@ -3,176 +3,1082 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>RukPay Live Checkout Simulator</title>
+    <title>RukPay — Live Checkout Intercept Demo</title>
+    <link rel="icon" type="image/png" href="/assets/rukpay-logo.png" />
     <style>
+      @font-face {
+        font-family: "Bricolage Grotesque";
+        font-style: normal;
+        font-weight: 400 800;
+        font-display: swap;
+        src: url("/fonts/bricolage-grotesque-latin-ext.woff2") format("woff2");
+        unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+      }
+      @font-face {
+        font-family: "Bricolage Grotesque";
+        font-style: normal;
+        font-weight: 400 800;
+        font-display: swap;
+        src: url("/fonts/bricolage-grotesque-latin.woff2") format("woff2");
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+      }
+
+      :root {
+        --bg: #0a0d12;
+        --surface: #11151d;
+        --surface-2: #161b25;
+        --surface-3: #1d2431;
+        --line: rgba(255, 255, 255, 0.09);
+        --line-strong: rgba(255, 255, 255, 0.16);
+        --ink: #f4f5f7;
+        --ink-2: #c6ccd8;
+        --ink-3: #96a0b2;
+        --accent: #c73a18;
+        --accent-hover: #b23012;
+        --accent-text: #ff9c80;
+        --accent-soft: rgba(199, 58, 24, 0.16);
+        --accent-border: rgba(255, 138, 104, 0.34);
+        --bar-base: #94a3b8;
+        --bar-extra: #e0522b;
+        --ok: #34d399;
+        --ok-soft: rgba(16, 185, 129, 0.14);
+        --ok-border: rgba(52, 211, 153, 0.34);
+        --warn: #fbbf24;
+        --warn-soft: rgba(245, 158, 11, 0.14);
+        --warn-border: rgba(251, 191, 36, 0.34);
+        --danger: #f87171;
+        --danger-soft: rgba(239, 68, 68, 0.14);
+        --danger-border: rgba(248, 113, 113, 0.34);
+        --radius: 14px;
+      }
+
       * { box-sizing: border-box; margin: 0; padding: 0; }
-      body {
-        font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
-        background: #f4f5f7;
-        color: #111827;
-        padding: 32px 20px;
+
+      html, body {
+        min-height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Bricolage Grotesque", "Segoe UI Variable Text", "Segoe UI", sans-serif;
+        font-size: 14px;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
       }
-      .wrap {
-        max-width: 720px;
-        margin: 0 auto;
-      }
-      .top-bar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        margin-bottom: 20px;
-      }
-      .top-bar h1 {
-        font-size: 22px;
-        font-weight: 800;
-        letter-spacing: -0.3px;
-      }
-      .top-bar p {
-        font-size: 13px;
-        color: #4b5563;
-      }
-      .tabs {
-        display: flex;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      .tab {
-        padding: 8px 14px;
-        border-radius: 999px;
-        border: 1px solid #d1d5db;
-        background: #fff;
-        color: #1f2937;
-        font-weight: 700;
-        font-size: 12.5px;
-        cursor: pointer;
-      }
-      .tab.active {
-        background: #111827;
+
+      ::selection {
+        background: var(--accent-soft);
         color: #fff;
-        border-color: #111827;
       }
-      .checkout-card {
-        background: #fff;
-        border-radius: 18px;
-        box-shadow: 0 12px 35px rgba(17, 24, 39, 0.08);
-        padding: 24px;
-        border: 1px solid #e5e7eb;
+
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--accent-text);
+        outline-offset: 2px;
       }
-      .merchant-head {
+
+      .page {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 20px 20px 44px;
+      }
+
+      /* Top Navigation Bar */
+      .header {
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        border-bottom: 1px solid #e5e7eb;
-        padding-bottom: 14px;
-        margin-bottom: 16px;
+        gap: 14px;
+        padding-bottom: 18px;
+        border-bottom: 1px solid var(--line);
       }
-      .merchant-name {
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .brand-logo {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        object-fit: cover;
+        border: 1px solid var(--line-strong);
+      }
+
+      .brand-title {
         font-size: 20px;
         font-weight: 800;
+        letter-spacing: -0.03em;
+        line-height: 1.1;
       }
-      .time-chip {
-        font-size: 12px;
-        font-weight: 700;
-        padding: 4px 10px;
+
+      .brand-sub {
+        font-size: 12.5px;
+        color: var(--ink-3);
+        margin-top: 2px;
+      }
+
+      .header-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 6px 12px;
         border-radius: 999px;
-        background: #fef2f2;
-        color: #b91c1c;
-        border: 1px solid #fecaca;
+        border: 1px solid var(--line-strong);
+        color: var(--ink-2);
+        background: var(--surface);
       }
-      .section-label {
-        font-size: 11px;
+
+      .status-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+
+      .status-ok {
+        color: var(--ok);
+        background: var(--ok-soft);
+        border-color: var(--ok-border);
+      }
+
+      .status-warn {
+        color: var(--warn);
+        background: var(--warn-soft);
+        border-color: var(--warn-border);
+      }
+
+      .lang-select {
+        appearance: none;
+        -webkit-appearance: none;
+        background:
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2396a0b2' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+            no-repeat right 10px center,
+          var(--surface);
+        color: var(--ink);
+        border: 1px solid var(--line-strong);
+        border-radius: 9px;
+        padding: 7px 30px 7px 12px;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .lang-select option {
+        background: #141923;
+        color: var(--ink);
+      }
+
+      .config-toggle {
+        border: 1px solid var(--line-strong);
+        background: var(--surface);
+        color: var(--ink-2);
+        border-radius: 9px;
+        padding: 7px 12px;
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .config-toggle:hover {
+        background: var(--surface-2);
+        color: var(--ink);
+      }
+
+      .api-drawer {
+        display: none;
+        margin-top: 12px;
+        padding: 12px 14px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .api-drawer.open {
+        display: flex;
+      }
+
+      .api-drawer label {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--ink-2);
+      }
+
+      .api-input {
+        flex: 1;
+        min-width: 220px;
+        background: var(--bg);
+        color: var(--ink);
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        padding: 7px 10px;
+        font-family: inherit;
+        font-size: 13px;
+      }
+
+      /* Intro & Vault Strip */
+      .intro-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 20px 0 18px;
+      }
+
+      .intro-copy h1 {
+        font-size: 26px;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        line-height: 1.15;
+      }
+
+      .intro-copy p {
+        margin-top: 6px;
+        font-size: 14px;
+        color: var(--ink-3);
+        max-width: 560px;
+      }
+
+      .vault-bar {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .vault-metric {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+      }
+
+      .vault-label {
+        font-size: 12.5px;
+        color: var(--ink-3);
+      }
+
+      .vault-num {
+        font-size: 20px;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        color: var(--ink);
+      }
+
+      .vault-num.ok {
+        color: var(--ok);
+      }
+
+      .vault-num.warn {
+        color: var(--warn);
+      }
+
+      /* Main 2-Column Demo Grid */
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+        gap: 18px;
+        align-items: start;
+      }
+
+      @media (max-width: 880px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .vault-metric {
+          align-items: flex-start;
+        }
+      }
+
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        overflow: hidden;
+      }
+
+      .panel-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.02);
+      }
+
+      .panel-title {
+        font-size: 14px;
         font-weight: 700;
-        letter-spacing: 0.8px;
-        text-transform: uppercase;
-        color: #6b7280;
-        margin: 14px 0 8px;
+        letter-spacing: -0.01em;
       }
-      .item-row,
-      .fee-row {
+
+      /* Merchant Tabs */
+      .tabs {
+        display: flex;
+        gap: 6px;
+      }
+
+      .tab {
+        border: 1px solid var(--line);
+        background: transparent;
+        color: var(--ink-2);
+        border-radius: 8px;
+        padding: 6px 12px;
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+      }
+
+      .tab:hover {
+        background: var(--surface-2);
+        color: var(--ink);
+      }
+
+      .tab.active {
+        background: var(--ink);
+        color: var(--bg);
+        border-color: var(--ink);
+      }
+
+      /* Checkout Body */
+      .checkout-body {
+        padding: 18px;
+      }
+
+      .merchant-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .merchant-name {
+        font-size: 19px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+
+      .hour-toggle {
+        display: inline-flex;
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 2px;
+      }
+
+      .hour-btn {
+        border: none;
+        background: transparent;
+        color: var(--ink-3);
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 5px 10px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+
+      .hour-btn.active {
+        background: var(--surface-3);
+        color: var(--ink);
+      }
+
+      .hour-btn.late.active {
+        background: var(--danger-soft);
+        color: var(--danger);
+      }
+
+      .subhead {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--ink-3);
+        margin: 16px 0 8px;
+      }
+
+      .line-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 10px;
         padding: 10px 0;
-        border-bottom: 1px solid #f3f4f6;
+        border-bottom: 1px solid var(--line);
         font-size: 14px;
       }
-      .mrp {
+
+      .item-info {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+
+      .item-name {
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .item-mrp {
+        font-size: 12.5px;
+        color: var(--ink-3);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .strike {
         text-decoration: line-through;
-        color: #9ca3af;
-        font-size: 12px;
         margin-right: 6px;
       }
+
+      .item-right {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-shrink: 0;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .qty-ctrl {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        background: var(--bg);
+      }
+
+      .qty-ctrl button {
+        width: 28px;
+        height: 28px;
+        border: none;
+        background: transparent;
+        color: var(--ink);
+        font-family: inherit;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .qty-ctrl button:hover {
+        background: var(--surface-2);
+      }
+
+      .qty-ctrl span {
+        min-width: 22px;
+        text-align: center;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .add-item-row {
+        display: flex;
+        gap: 8px;
+        margin-top: 10px;
+        flex-wrap: wrap;
+      }
+
+      .add-item-row input {
+        background: var(--bg);
+        color: var(--ink);
+        border: 1px solid var(--line-strong);
+        border-radius: 8px;
+        padding: 7px 10px;
+        font-family: inherit;
+        font-size: 13px;
+      }
+
+      .add-item-name { flex: 1; min-width: 150px; }
+      .add-item-price { width: 96px; font-variant-numeric: tabular-nums; }
+
       .fee-left {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 9px;
+        cursor: pointer;
       }
-      .fee-badge {
-        font-size: 10px;
-        font-weight: 700;
-        padding: 2px 6px;
+
+      .fee-left input[type="checkbox"] {
+        width: 16px;
+        height: 16px;
+        accent-color: var(--accent);
+        cursor: pointer;
+      }
+
+      .fee-tag {
+        font-size: 12px;
+        font-weight: 600;
+        padding: 2px 7px;
         border-radius: 6px;
-        background: #fff7ed;
-        color: #c2410c;
-        border: 1px solid #fed7aa;
+        background: var(--warn-soft);
+        color: var(--warn);
       }
+
+      .fee-amt {
+        color: var(--accent-text);
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .total-block {
+        margin-top: 16px;
+        padding-top: 14px;
+        border-top: 1px solid var(--line-strong);
+      }
+
+      .subtotal-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 13px;
+        color: var(--ink-3);
+        margin-bottom: 6px;
+        font-variant-numeric: tabular-nums;
+      }
+
       .total-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        font-size: 22px;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .pay-btn {
+        width: 100%;
+        margin-top: 16px;
+        height: 46px;
+        border: 1px solid var(--line-strong);
+        border-radius: 10px;
+        background: var(--surface-3);
+        color: var(--ink);
+        font-family: inherit;
+        font-size: 14.5px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background 0.14s ease;
+      }
+
+      .pay-btn:hover:not(:disabled) {
+        background: #262f40;
+      }
+
+      .pay-btn.frozen {
+        background: var(--warn-soft);
+        color: var(--warn);
+        border-color: var(--warn-border);
+      }
+
+      .pay-note {
+        margin-top: 8px;
+        font-size: 12.5px;
+        color: var(--ink-3);
+        text-align: center;
+      }
+
+      /* X-Ray Panel (Right Column) */
+      .xray-body {
+        padding: 18px;
+      }
+
+      .xray-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+      }
+
+      .xray-total-label {
+        font-size: 12.5px;
+        color: var(--ink-3);
+      }
+
+      .xray-total-row {
+        display: flex;
+        align-items: baseline;
+        gap: 9px;
+        margin-top: 2px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .xray-total {
+        font-size: 32px;
+        font-weight: 800;
+        letter-spacing: -0.035em;
+        line-height: 1.05;
+      }
+
+      .xray-extra {
+        font-size: 13.5px;
+        font-weight: 700;
+        color: var(--accent-text);
+      }
+
+      .risk-box {
+        min-width: 78px;
+        padding: 7px 10px;
+        border-radius: 10px;
+        text-align: center;
+        border: 1px solid var(--line-strong);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .risk-box strong {
+        display: block;
+        font-size: 20px;
+        font-weight: 800;
+        line-height: 1;
+      }
+
+      .risk-box span {
+        display: block;
+        font-size: 12px;
+        font-weight: 700;
+        margin-top: 3px;
+      }
+
+      .risk-high {
+        background: var(--danger-soft);
+        border-color: var(--danger-border);
+        color: var(--danger);
+      }
+
+      .risk-med {
+        background: var(--warn-soft);
+        border-color: var(--warn-border);
+        color: var(--warn);
+      }
+
+      .risk-low {
+        background: var(--ok-soft);
+        border-color: var(--ok-border);
+        color: var(--ok);
+      }
+
+      .ratio-bar {
+        display: flex;
+        height: 6px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgba(255, 255, 255, 0.08);
+        margin: 12px 0 6px;
+        gap: 2px;
+      }
+
+      .ratio-base { background: var(--bar-base); }
+      .ratio-extra { background: var(--bar-extra); }
+
+      .ratio-legend {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12.5px;
+        color: var(--ink-3);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .audit-headline {
+        margin-top: 14px;
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+
+      .quote-box {
+        margin-top: 8px;
+        padding: 11px 13px;
+        border-radius: 10px;
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        font-size: 13.5px;
+        color: var(--ink-2);
+        line-height: 1.5;
+      }
+
+      .tactics {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 10px;
+      }
+
+      .tactic {
+        font-size: 12px;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 6px;
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        color: var(--ink-2);
+      }
+
+      /* Buttons */
+      .btn-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-top: 14px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        height: 40px;
+        padding: 0 12px;
+        border-radius: 9px;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: background 0.14s ease, opacity 0.14s ease;
+      }
+
+      .btn:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+
+      .btn-primary {
+        background: var(--accent);
+        color: #fff;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: var(--accent-hover);
+      }
+
+      .btn-secondary {
+        background: var(--surface-2);
+        color: var(--ink);
+        border-color: var(--line-strong);
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background: var(--surface-3);
+      }
+
+      .btn-warn {
+        background: var(--warn-soft);
+        color: var(--warn);
+        border-color: var(--warn-border);
+      }
+
+      .btn-warn:hover:not(:disabled) {
+        background: rgba(245, 158, 11, 0.22);
+      }
+
+      .btn-full {
+        width: 100%;
+      }
+
+      .btn svg {
+        width: 15px;
+        height: 15px;
+        flex-shrink: 0;
+      }
+
+      .divider {
+        border: none;
+        border-top: 1px solid var(--line);
+        margin: 16px 0;
+      }
+
+      .mini-section-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        font-size: 20px;
-        font-weight: 800;
-        margin-top: 16px;
-        padding-top: 14px;
-        border-top: 2px solid #111827;
+        gap: 8px;
+        margin-bottom: 8px;
       }
-      .pay-btn {
-        width: 100%;
-        margin-top: 18px;
-        padding: 14px;
-        border-radius: 12px;
-        border: none;
-        background: #16a34a;
-        color: #fff;
-        font-size: 15px;
-        font-weight: 800;
-        cursor: pointer;
+
+      .mini-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--ink);
       }
-      .pay-btn:hover {
-        background: #15803d;
-      }
-      .hint {
-        margin-top: 14px;
+
+      .mini-meta {
         font-size: 12.5px;
-        color: #4b5563;
-        text-align: center;
+        color: var(--ink-3);
+      }
+
+      .translated-box,
+      .verdict-box,
+      .status-msg {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        font-size: 13px;
+        line-height: 1.5;
+        background: var(--surface-2);
+        border: 1px solid var(--line);
+        color: var(--ink-2);
+      }
+
+      .verdict-allow {
+        background: var(--ok-soft);
+        border-color: var(--ok-border);
+        color: var(--ink);
+      }
+
+      .verdict-freeze {
+        background: var(--danger-soft);
+        border-color: var(--danger-border);
+        color: var(--ink);
+      }
+
+      .status-ok-msg {
+        background: var(--ok-soft);
+        border-color: var(--ok-border);
+        color: var(--ok);
+      }
+
+      .status-err-msg {
+        background: var(--danger-soft);
+        border-color: var(--danger-border);
+        color: var(--danger);
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      .footer-note {
+        margin-top: 22px;
+        padding-top: 16px;
+        border-top: 1px solid var(--line);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 12.5px;
+        color: var(--ink-3);
+      }
+
+      .footer-note code {
+        color: var(--ink-2);
+        background: var(--surface);
+        padding: 1px 6px;
+        border-radius: 5px;
+        border: 1px solid var(--line);
       }
     </style>
   </head>
   <body>
-    <div class="wrap">
-      <div class="top-bar">
-        <div>
-          <h1>Live Checkout Simulator</h1>
-          <p>Switch merchants to test the RukPay Chrome Extension X-Ray overlay & live Sarvam voice alerts instantly.</p>
+    <div class="page">
+      <header class="header">
+        <div class="brand">
+          <img
+            class="brand-logo"
+            src="/assets/rukpay-logo.png"
+            alt="RukPay"
+            onerror="this.style.display='none'"
+          />
+          <div>
+            <div class="brand-title">RukPay</div>
+            <div class="brand-sub">Live Checkout Intercept · Sarvam AI (4/4 Products)</div>
+          </div>
         </div>
-        <div class="tabs" id="merchant-tabs"></div>
+        <div class="header-right">
+          <span id="health-pill" class="status-pill">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="health-text">Checking API…</span>
+          </span>
+          <label for="lang-select" class="hidden">Voice &amp; Translation Language</label>
+          <select id="lang-select" class="lang-select" aria-label="Language">
+            <option value="hi-IN">Hindi / Hinglish</option>
+            <option value="ta-IN">Tamil</option>
+            <option value="mr-IN">Marathi</option>
+            <option value="bn-IN">Bengali</option>
+            <option value="te-IN">Telugu</option>
+            <option value="gu-IN">Gujarati</option>
+            <option value="kn-IN">Kannada</option>
+            <option value="ml-IN">Malayalam</option>
+            <option value="pa-IN">Punjabi</option>
+            <option value="od-IN">Odia</option>
+            <option value="en-IN">English (India)</option>
+          </select>
+          <button id="config-btn" class="config-toggle" type="button">API URL</button>
+        </div>
+      </header>
+
+      <div id="api-drawer" class="api-drawer">
+        <label for="api-base-input">Backend API Base URL</label>
+        <input id="api-base-input" class="api-input" type="text" placeholder="Same origin (default)" spellcheck="false" />
+        <button id="api-save-btn" class="btn btn-secondary" type="button" style="height:34px;">Apply &amp; Test</button>
       </div>
 
-      <div id="checkout-root" class="checkout-card"></div>
-      <p class="hint">
-        Tip: Load <code>extension/</code> in <code>chrome://extensions</code> (Developer Mode), then refresh this page to see the live RukPay X-Ray overlay.
-      </p>
+      <section class="intro-row">
+        <div class="intro-copy">
+          <h1>Zero-install live checkout demo</h1>
+          <p>
+            Test Sarvam 105B risk auditing, Bulbul voice alerts, Sarvam Translate / Mayura fee breakdowns, and Saaras v4 voice defense across 10 Indian languages right here.
+          </p>
+        </div>
+        <div class="vault-bar" aria-label="Savings Vault">
+          <div class="vault-metric">
+            <span class="vault-label">Junk saved</span>
+            <strong id="vault-junk" class="vault-num ok">₹0</strong>
+          </div>
+          <div class="vault-metric">
+            <span class="vault-label">Frozen (2h)</span>
+            <strong id="vault-frozen" class="vault-num warn">₹0</strong>
+          </div>
+          <div class="vault-metric">
+            <span class="vault-label">Intercepts</span>
+            <strong id="vault-count" class="vault-num">0</strong>
+          </div>
+        </div>
+      </section>
+
+      <main class="grid">
+        <!-- LEFT: Editable Checkout Simulator (extension-compatible data-rukpay-* attributes) -->
+        <section class="panel" aria-label="Checkout Simulator">
+          <div class="panel-head">
+            <span class="panel-title">Simulated Indian checkout</span>
+            <div class="tabs" id="merchant-tabs" role="tablist"></div>
+          </div>
+          <div id="checkout-root" class="checkout-body"></div>
+        </section>
+
+        <!-- RIGHT: Built-in Live RukPay X-Ray Panel -->
+        <section class="panel" aria-label="Live RukPay X-Ray Panel">
+          <div class="panel-head">
+            <span class="panel-title">Live RukPay X-Ray Panel</span>
+            <span id="xray-models" class="mini-meta">105B · Bulbul · Translate · Saaras</span>
+          </div>
+          <div class="xray-body">
+            <div class="xray-head">
+              <div>
+                <div id="xray-merchant-label" class="xray-total-label">Swiggy true cost</div>
+                <div class="xray-total-row">
+                  <span id="xray-total" class="xray-total">₹0</span>
+                  <span id="xray-extra" class="xray-extra">+₹0 extra</span>
+                </div>
+              </div>
+              <div id="risk-box" class="risk-box risk-med">
+                <strong id="risk-score">—</strong>
+                <span id="risk-level">READY</span>
+              </div>
+            </div>
+
+            <div class="ratio-bar" aria-hidden="true">
+              <span id="ratio-base" class="ratio-base" style="width:72%"></span>
+              <span id="ratio-extra" class="ratio-extra" style="width:28%"></span>
+            </div>
+            <div class="ratio-legend">
+              <span id="legend-items">Items ₹0</span>
+              <span id="legend-fees">Extra fees ₹0</span>
+            </div>
+
+            <div id="audit-headline" class="audit-headline">Run a live Sarvam 105B audit on this cart</div>
+            <div id="audit-quote" class="quote-box">
+              Switch tabs, toggle checkout time or pre-ticked fees, then click “Run X-Ray Audit” for a live risk verdict and spoken Bulbul reality check.
+            </div>
+            <div id="tactics-list" class="tactics"></div>
+
+            <div class="btn-row">
+              <button id="audit-btn" class="btn btn-primary" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 3v3m6.36.64-2.12 2.12M21 12h-3M18.36 18.36l-2.12-2.12M12 21v-3M5.64 18.36l2.12-2.12M3 12h3M5.64 5.64l2.12 2.12" />
+                </svg>
+                <span>Run X-Ray Audit</span>
+              </button>
+              <button id="play-btn" class="btn btn-secondary" type="button" disabled>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                </svg>
+                <span>Play Voice Alert</span>
+              </button>
+            </div>
+
+            <div class="btn-row" style="margin-top:8px;">
+              <button id="strip-btn" class="btn btn-secondary" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                </svg>
+                <span>Strip Junk Fees</span>
+              </button>
+              <button id="freeze-btn" class="btn btn-warn" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" />
+                </svg>
+                <span>Freeze Cart 2h</span>
+              </button>
+            </div>
+
+            <div id="action-status" class="status-msg hidden" role="status"></div>
+
+            <hr class="divider" />
+
+            <!-- Translate Breakdown (Sarvam Translate / Mayura) -->
+            <div class="mini-section-head">
+              <span class="mini-title">Fee breakdown translation</span>
+              <span class="mini-meta">Sarvam Translate / Mayura</span>
+            </div>
+            <button id="translate-btn" class="btn btn-secondary btn-full" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m5 8 6 6M4 14l6-6 2-3M2 5h12M7 2h1M22 22l-5-10-5 10M14 18h6" />
+              </svg>
+              <span>Translate Breakdown</span>
+            </button>
+            <div id="translated-box" class="translated-box hidden" role="status"></div>
+
+            <hr class="divider" />
+
+            <!-- Defend Your Cart (Saaras v4 + 105B + Bulbul) -->
+            <div class="mini-section-head">
+              <span class="mini-title">Defend your cart by voice</span>
+              <span class="mini-meta">Saaras v4 (codemix)</span>
+            </div>
+            <button id="mic-btn" class="btn btn-primary btn-full" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" x2="12" y1="19" y2="22" />
+              </svg>
+              <span id="mic-label">Speak Your Defense (Click to Record)</span>
+            </button>
+            <div id="verdict-box" class="verdict-box hidden" role="status"></div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer-note">
+        <span>All 4 Sarvam APIs live: <code>sarvam-105b</code> · <code>bulbul:v4-flash</code> · <code>saaras:v4</code> · <code>sarvam-translate:v1</code></span>
+        <span>Also compatible with the unpacked Chrome Extension in <code>extension/</code>.</span>
+      </footer>
     </div>
 
     <script>
-      const SCENARIOS = {
+      const DEFAULT_SCENARIOS = {
         Swiggy: {
           merchant: "Swiggy",
-          hour: 23,
-          timeLabel: "11:42 PM · Late night",
+          lateNight: true,
           items: [
             { name: "Paneer Butter Masala + 2 Garlic Naan", price: 365, mrp: 420, qty: 1 },
             { name: "Cold Coffee (Large)", price: 140, mrp: 160, qty: 1 }
@@ -187,8 +1093,7 @@
         },
         Amazon: {
           merchant: "Amazon",
-          hour: 1,
-          timeLabel: "1:18 AM · Late night",
+          lateNight: true,
           items: [
             { name: "Wireless Noise-Cancelling Earbuds", price: 2499, mrp: 6999, qty: 1 }
           ],
@@ -200,8 +1105,7 @@
         },
         Blinkit: {
           merchant: "Blinkit",
-          hour: 23,
-          timeLabel: "11:55 PM · Late night",
+          lateNight: true,
           items: [
             { name: "Kettle Chips + Dark Chocolate", price: 185, mrp: 220, qty: 1 }
           ],
@@ -214,14 +1118,114 @@
         }
       };
 
+      const scenarios = JSON.parse(JSON.stringify(DEFAULT_SCENARIOS));
       let currentKey = "Swiggy";
+      let lastAudio = null;
+      let frozenCarts = {};
+      let mediaRecorder = null;
+      let chunks = [];
+      let isRecording = false;
+      let recordTimer = null;
+
+      // Configurable API base (same-origin by default when served by FastAPI)
+      const STORAGE_API = "rukpay_demo_api_base";
+      const STORAGE_VAULT = "rukpay_demo_vault";
+      function getApiBase() {
+        const saved = (localStorage.getItem(STORAGE_API) || "").trim();
+        if (saved) return saved.replace(/\/+$/, "");
+        if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+          return window.location.origin;
+        }
+        return "http://localhost:8000";
+      }
+
+      function getVault() {
+        try {
+          return JSON.parse(localStorage.getItem(STORAGE_VAULT) || "") || { junk: 0, frozen: 0, count: 0 };
+        } catch {
+          return { junk: 0, frozen: 0, count: 0 };
+        }
+      }
+
+      function saveVault(v) {
+        localStorage.setItem(STORAGE_VAULT, JSON.stringify(v));
+        document.getElementById("vault-junk").textContent = formatInr(v.junk);
+        document.getElementById("vault-frozen").textContent = formatInr(v.frozen);
+        document.getElementById("vault-count").textContent = String(v.count || 0);
+      }
+
+      function formatInr(n) {
+        return `₹${Math.max(0, Math.round(Number(n) || 0)).toLocaleString("en-IN")}`;
+      }
+
+      function escapeHtml(s) {
+        return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        }[c]));
+      }
+
+      function getCartPayload() {
+        const s = scenarios[currentKey];
+        const hour = s.lateNight ? 23 : 14;
+        const items = s.items.map((it) => ({ name: it.name, price: it.price, mrp: it.mrp || null, qty: it.qty }));
+        const fees = [];
+        const dark_patterns = [];
+        for (const f of s.fees) {
+          const active = !f.optional || Boolean(f.checked);
+          if (active && f.amount > 0) {
+            fees.push({ label: f.label, amount: f.amount });
+            if (f.optional) dark_patterns.push(`Pre-ticked: ${f.label} (+₹${f.amount})`);
+            else if (/surge|rain|platform|handling|surcharge|late-night/i.test(f.label)) {
+              dark_patterns.push(`Hidden fee: ${f.label} (+₹${f.amount})`);
+            }
+          }
+        }
+        items.forEach((it) => {
+          if (it.mrp && it.mrp > it.price * 1.35) {
+            dark_patterns.push(`Inflated MRP on ${it.name} (₹${it.mrp} → ₹${it.price})`);
+          }
+        });
+        const subtotal = items.reduce((sum, it) => sum + it.price * it.qty, 0);
+        const junk_total = fees.reduce((sum, f) => sum + f.amount, 0);
+        return {
+          merchant: s.merchant,
+          url: window.location.href,
+          items,
+          subtotal,
+          total: subtotal + junk_total,
+          junk_total,
+          fees,
+          dark_patterns,
+          hour_local: hour,
+          language_code: document.getElementById("lang-select").value
+        };
+      }
+
+      function syncXrayNumbers() {
+        const p = getCartPayload();
+        const denom = Math.max(1, p.total);
+        const basePct = Math.round((p.subtotal / denom) * 100);
+        const extraPct = Math.max(p.junk_total > 0 ? 5 : 0, 100 - basePct);
+        document.getElementById("xray-merchant-label").textContent = `${p.merchant} true cost`;
+        document.getElementById("xray-total").textContent = formatInr(p.total);
+        document.getElementById("xray-extra").textContent = `+${formatInr(p.junk_total)} extra`;
+        document.getElementById("ratio-base").style.width = `${basePct}%`;
+        document.getElementById("ratio-extra").style.width = `${extraPct}%`;
+        document.getElementById("legend-items").textContent = `Items ${formatInr(p.subtotal)}`;
+        document.getElementById("legend-fees").textContent = `Extra fees ${formatInr(p.junk_total)}`;
+
+        const tags = p.dark_patterns.slice(0, 4);
+        document.getElementById("tactics-list").innerHTML = tags
+          .map((t) => `<span class="tactic">${escapeHtml(t.replace(/^(Hidden fee|Pre-ticked):\s*/i, ""))}</span>`)
+          .join("");
+      }
 
       function renderTabs() {
         const tabs = document.getElementById("merchant-tabs");
-        tabs.innerHTML = Object.keys(SCENARIOS)
+        tabs.innerHTML = Object.keys(scenarios)
           .map(
             (key) =>
-              `<button class="tab ${key === currentKey ? "active" : ""}" data-key="${key}">${key}</button>`
+              `<button class="tab ${key === currentKey ? "active" : ""}" role="tab" aria-selected="${key === currentKey}" data-key="${key}">${key}</button>`
           )
           .join("");
         tabs.querySelectorAll("button").forEach((btn) => {
@@ -229,44 +1233,37 @@
             currentKey = btn.dataset.key;
             renderTabs();
             renderCheckout();
+            hideBox("action-status");
+            hideBox("translated-box");
+            hideBox("verdict-box");
             window.dispatchEvent(new CustomEvent("rukpay:rescan"));
           });
         });
       }
 
-      function computeTotal(scenario) {
-        const subtotal = scenario.items.reduce((s, it) => s + it.price * it.qty, 0);
-        const feeInputs = document.querySelectorAll("[data-rukpay-fee]");
-        let fees = 0;
-        feeInputs.forEach((el) => {
-          const cb = el.querySelector('input[type="checkbox"]');
-          const amt = parseFloat(el.getAttribute("data-amount") || "0") || 0;
-          if (!cb || cb.checked) fees += amt;
-        });
-        return { subtotal, fees, total: subtotal + fees };
-      }
-
-      function updateTotalDisplay() {
-        const s = SCENARIOS[currentKey];
-        const { subtotal, total } = computeTotal(s);
-        const totalEl = document.querySelector("[data-rukpay-total]");
-        const subEl = document.getElementById("sim-subtotal");
-        if (totalEl) totalEl.textContent = `₹${Math.round(total)}`;
-        if (subEl) subEl.textContent = `₹${Math.round(subtotal)}`;
-      }
-
       function renderCheckout() {
-        const s = SCENARIOS[currentKey];
+        const s = scenarios[currentKey];
         const root = document.getElementById("checkout-root");
+        const hour = s.lateNight ? 23 : 14;
         root.setAttribute("data-rukpay-merchant", s.merchant);
-        root.setAttribute("data-rukpay-hour", String(s.hour));
+        root.setAttribute("data-rukpay-hour", String(hour));
 
         const itemsHtml = s.items
           .map(
-            (it) => `
-            <div class="item-row" data-rukpay-item="${it.name}" data-price="${it.price}" data-mrp="${it.mrp}" data-qty="${it.qty}">
-              <span>${it.qty} × ${it.name}</span>
-              <span>${it.mrp ? `<span class="mrp">₹${it.mrp}</span>` : ""}<strong>₹${it.price}</strong></span>
+            (it, idx) => `
+            <div class="line-row" data-rukpay-item="${escapeHtml(it.name)}" data-price="${it.price}" data-mrp="${it.mrp || 0}" data-qty="${it.qty}">
+              <div class="item-info">
+                <span class="item-name">${escapeHtml(it.name)}</span>
+                ${it.mrp ? `<span class="item-mrp"><span class="strike">${formatInr(it.mrp)}</span>MRP</span>` : ""}
+              </div>
+              <div class="item-right">
+                <div class="qty-ctrl">
+                  <button type="button" data-qty-idx="${idx}" data-delta="-1" aria-label="Decrease quantity">−</button>
+                  <span>${it.qty}</span>
+                  <button type="button" data-qty-idx="${idx}" data-delta="1" aria-label="Increase quantity">+</button>
+                </div>
+                <strong>${formatInr(it.price * it.qty)}</strong>
+              </div>
             </div>`
           )
           .join("");
@@ -274,48 +1271,380 @@
         const feesHtml = s.fees
           .map(
             (f, i) => `
-            <div class="fee-row" data-rukpay-fee="${f.label}" data-amount="${f.amount}">
+            <div class="line-row" data-rukpay-fee="${escapeHtml(f.label)}" data-amount="${f.amount}">
               <label class="fee-left">
-                ${f.optional ? `<input type="checkbox" ${f.checked ? "checked" : ""} id="fee-cb-${i}" />` : ""}
-                <span>${f.label}</span>
-                <span class="fee-badge">${f.tag}</span>
+                ${f.optional ? `<input type="checkbox" ${f.checked ? "checked" : ""} data-fee-idx="${i}" />` : ""}
+                <span>${escapeHtml(f.label)}</span>
+                <span class="fee-tag">${escapeHtml(f.tag)}</span>
               </label>
-              <strong>+₹${f.amount}</strong>
+              <strong class="fee-amt">+${formatInr(f.amount)}</strong>
             </div>`
           )
           .join("");
 
+        const payload = getCartPayload();
+        const isFrozen = Boolean(frozenCarts[currentKey]);
+
         root.innerHTML = `
-          <div class="merchant-head">
+          <div class="merchant-meta">
             <div class="merchant-name">${s.merchant} Checkout</div>
-            <div class="time-chip">${s.timeLabel}</div>
+            <div class="hour-toggle" role="group" aria-label="Checkout time">
+              <button type="button" class="hour-btn late ${s.lateNight ? "active" : ""}" id="hour-late-btn">11:42 PM · Late</button>
+              <button type="button" class="hour-btn ${!s.lateNight ? "active" : ""}" id="hour-day-btn">2:15 PM · Day</button>
+            </div>
           </div>
-          <div class="section-label">Your Cart</div>
+
+          <div class="subhead">Your cart</div>
           ${itemsHtml}
-          <div class="item-row" style="color:#4b5563;">
-            <span>Items Subtotal</span>
-            <strong id="sim-subtotal">₹0</strong>
+
+          <div class="add-item-row">
+            <input id="custom-item-name" class="add-item-name" type="text" placeholder="Add impulse item (e.g. Cheesecake)" />
+            <input id="custom-item-price" class="add-item-price" type="number" min="1" placeholder="₹ Price" />
+            <button id="add-item-btn" class="btn btn-secondary" type="button" style="height:36px;">Add</button>
           </div>
-          <div class="section-label">Taxes, Fees & Pre-ticked Add-ons</div>
+
+          <div class="subhead">Taxes, fees &amp; pre-ticked add-ons</div>
           ${feesHtml}
-          <div class="total-row">
-            <span>To Pay</span>
-            <span data-rukpay-total>₹0</span>
+
+          <div class="total-block">
+            <div class="subtotal-row">
+              <span>Items subtotal</span>
+              <span id="sim-subtotal">${formatInr(payload.subtotal)}</span>
+            </div>
+            <div class="total-row">
+              <span>To Pay</span>
+              <span data-rukpay-total>${formatInr(payload.total)}</span>
+            </div>
           </div>
-          <button class="pay-btn" id="sim-pay-btn">Proceed to Pay</button>
+
+          <button class="pay-btn ${isFrozen ? "frozen" : ""}" id="sim-pay-btn" type="button">
+            ${isFrozen ? "Cart Frozen for 2h — Click to Re-Audit" : "Proceed to Pay"}
+          </button>
+          <p class="pay-note">Extension-compatible DOM: also works live with the unpacked Chrome Extension in <code>extension/</code>.</p>
         `;
 
-        root.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
-          cb.addEventListener("change", updateTotalDisplay);
-        });
-        root.querySelector("#sim-pay-btn").addEventListener("click", () => {
+        root.querySelector("#hour-late-btn").addEventListener("click", () => {
+          s.lateNight = true;
+          renderCheckout();
           window.dispatchEvent(new CustomEvent("rukpay:rescan"));
         });
-        updateTotalDisplay();
+        root.querySelector("#hour-day-btn").addEventListener("click", () => {
+          s.lateNight = false;
+          renderCheckout();
+          window.dispatchEvent(new CustomEvent("rukpay:rescan"));
+        });
+
+        root.querySelectorAll("[data-qty-idx]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.qtyIdx);
+            const delta = Number(btn.dataset.delta);
+            const next = s.items[idx].qty + delta;
+            if (next <= 0 && s.items.length > 1) s.items.splice(idx, 1);
+            else s.items[idx].qty = Math.max(1, next);
+            renderCheckout();
+            window.dispatchEvent(new CustomEvent("rukpay:rescan"));
+          });
+        });
+
+        root.querySelector("#add-item-btn").addEventListener("click", () => {
+          const name = root.querySelector("#custom-item-name").value.trim();
+          const price = parseFloat(root.querySelector("#custom-item-price").value || "0");
+          if (!name || price <= 0) return;
+          s.items.push({ name, price, mrp: 0, qty: 1 });
+          renderCheckout();
+          window.dispatchEvent(new CustomEvent("rukpay:rescan"));
+        });
+
+        root.querySelectorAll("[data-fee-idx]").forEach((cb) => {
+          cb.addEventListener("change", () => {
+            const idx = Number(cb.dataset.feeIdx);
+            s.fees[idx].checked = cb.checked;
+            const p = getCartPayload();
+            root.querySelector("[data-rukpay-total]").textContent = formatInr(p.total);
+            root.querySelector("#sim-subtotal").textContent = formatInr(p.subtotal);
+            syncXrayNumbers();
+            window.dispatchEvent(new CustomEvent("rukpay:rescan"));
+          });
+        });
+
+        root.querySelector("#sim-pay-btn").addEventListener("click", () => {
+          runAudit();
+          window.dispatchEvent(new CustomEvent("rukpay:rescan"));
+        });
+
+        syncXrayNumbers();
       }
 
+      function showBox(id, text, cls = "") {
+        const el = document.getElementById(id);
+        el.className = cls || "status-msg";
+        el.textContent = text;
+        el.classList.remove("hidden");
+      }
+
+      function hideBox(id) {
+        document.getElementById(id).classList.add("hidden");
+      }
+
+      function playAudio(audioObj) {
+        if (!audioObj?.audio_base64) return;
+        const audio = new Audio(`data:${audioObj.mime_type || "audio/wav"};base64,${audioObj.audio_base64}`);
+        audio.play().catch(() => {
+          showBox("action-status", "Audio ready — click “Play Voice Alert” to listen.", "status-msg");
+        });
+      }
+
+      async function checkHealth() {
+        const pill = document.getElementById("health-pill");
+        const txt = document.getElementById("health-text");
+        try {
+          const resp = await fetch(`${getApiBase()}/health`);
+          const data = await resp.json();
+          if (resp.ok && data.sarvam_key_configured) {
+            pill.className = "status-pill status-ok";
+            txt.textContent = `Sarvam Live · ${Object.keys(data.supported_languages || {}).length} langs`;
+          } else if (resp.ok) {
+            pill.className = "status-pill status-warn";
+            txt.textContent = "API key missing";
+          } else {
+            pill.className = "status-pill status-warn";
+            txt.textContent = `HTTP ${resp.status}`;
+          }
+        } catch {
+          pill.className = "status-pill status-warn";
+          txt.textContent = "Backend offline";
+        }
+      }
+
+      async function runAudit() {
+        const btn = document.getElementById("audit-btn");
+        btn.disabled = true;
+        btn.querySelector("span").textContent = "Auditing…";
+        hideBox("action-status");
+
+        const payload = getCartPayload();
+        payload.include_audio = true;
+        const v = getVault();
+        payload.passive_stats = {
+          checkouts_this_week: Math.max(1, v.count + 1),
+          late_night_checkouts: payload.hour_local >= 22 || payload.hour_local <= 3 ? 3 : 0,
+          junk_saved_inr: v.junk
+        };
+
+        try {
+          const resp = await fetch(`${getApiBase()}/api/intercept`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+
+          const a = data.analysis || {};
+          const score = Number(a.risk_score ?? 0);
+          const lvl = String(a.risk_level || "MEDIUM").toUpperCase();
+          const riskBox = document.getElementById("risk-box");
+          riskBox.className = `risk-box ${lvl === "CRITICAL" || lvl === "HIGH" ? "risk-high" : lvl === "MEDIUM" ? "risk-med" : "risk-low"}`;
+          document.getElementById("risk-score").textContent = `${score}`;
+          document.getElementById("risk-level").textContent = lvl;
+
+          document.getElementById("audit-headline").textContent = a.headline || "Checkout audit complete";
+          document.getElementById("audit-quote").textContent = `“${a.voice_script || a.smart_move || ""}”`;
+
+          const tactics = a.tactics_detected || payload.dark_patterns || [];
+          document.getElementById("tactics-list").innerHTML = tactics
+            .slice(0, 5)
+            .map((t) => `<span class="tactic">${escapeHtml(t)}</span>`)
+            .join("");
+
+          lastAudio = data.audio || null;
+          document.getElementById("play-btn").disabled = !lastAudio?.audio_base64;
+          if (lastAudio?.audio_base64) playAudio(lastAudio);
+
+          v.count = (v.count || 0) + 1;
+          saveVault(v);
+        } catch (err) {
+          showBox("action-status", `Audit failed: ${err.message}`, "status-msg status-err-msg");
+        } finally {
+          btn.disabled = false;
+          btn.querySelector("span").textContent = "Run X-Ray Audit";
+        }
+      }
+
+      async function translateBreakdown() {
+        const btn = document.getElementById("translate-btn");
+        const box = document.getElementById("translated-box");
+        const p = getCartPayload();
+        const feeText = p.fees.map((f) => `${f.label}: Rs ${Math.round(f.amount)}`).join(". ");
+        const dpText = p.dark_patterns.slice(0, 4).join(", ");
+        const src = [
+          `${p.merchant} checkout total is Rs ${Math.round(p.total)}, including Rs ${Math.round(p.junk_total)} in extra fees.`,
+          feeText ? `Fees: ${feeText}.` : "",
+          dpText ? `Dark patterns detected: ${dpText}.` : ""
+        ]
+          .filter(Boolean)
+          .join(" ");
+
+        btn.disabled = true;
+        btn.querySelector("span").textContent = "Translating…";
+        try {
+          const resp = await fetch(`${getApiBase()}/api/translate`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text: src,
+              source_language_code: "en-IN",
+              target_language_code: p.language_code,
+              mode: "formal"
+            })
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+          box.className = "translated-box";
+          box.innerHTML = `<div style="font-size:12px;color:#96a0b2;margin-bottom:4px;font-weight:600;">${escapeHtml(data.model)} · ${escapeHtml(data.target_language_code)}</div><div>${escapeHtml(data.translated_text)}</div>`;
+          box.classList.remove("hidden");
+        } catch (err) {
+          box.className = "translated-box status-err-msg";
+          box.textContent = `Translation failed: ${err.message}`;
+          box.classList.remove("hidden");
+        } finally {
+          btn.disabled = false;
+          btn.querySelector("span").textContent = "Translate Breakdown";
+        }
+      }
+
+      function stripJunk() {
+        const s = scenarios[currentKey];
+        let count = 0;
+        let saved = 0;
+        for (const f of s.fees) {
+          if (f.optional && f.checked) {
+            f.checked = false;
+            count++;
+            saved += Number(f.amount || 0);
+          }
+        }
+        if (count > 0) {
+          const v = getVault();
+          v.junk = (v.junk || 0) + saved;
+          saveVault(v);
+          renderCheckout();
+          showBox("action-status", `Stripped ${count} pre-ticked add-on(s) · Saved ${formatInr(saved)}.`, "status-msg status-ok-msg");
+          window.dispatchEvent(new CustomEvent("rukpay:rescan"));
+        } else {
+          showBox("action-status", "No pre-ticked optional add-ons left on this cart.", "status-msg");
+        }
+      }
+
+      function freezeCart() {
+        const p = getCartPayload();
+        frozenCarts[currentKey] = true;
+        const v = getVault();
+        v.frozen = (v.frozen || 0) + p.total;
+        saveVault(v);
+        renderCheckout();
+        showBox("action-status", `${p.merchant} cart frozen for 2h · ${formatInr(p.total)} logged to Savings Vault.`, "status-msg status-ok-msg");
+      }
+
+      async function submitDefenseAudio(blob) {
+        const micBtn = document.getElementById("mic-btn");
+        const micLabel = document.getElementById("mic-label");
+        const verdictBox = document.getElementById("verdict-box");
+        micBtn.disabled = true;
+        micLabel.textContent = "Saaras v4 + 105B judging…";
+
+        const p = getCartPayload();
+        const fd = new FormData();
+        fd.append("audio", blob, "defense.webm");
+        fd.append("merchant", p.merchant);
+        fd.append("total", String(p.total));
+        fd.append("junk_total", String(p.junk_total));
+        fd.append("language_code", p.language_code);
+        fd.append("hour_local", String(p.hour_local));
+
+        try {
+          const resp = await fetch(`${getApiBase()}/api/rebuttal`, { method: "POST", body: fd });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+          const vd = data.verdict || {};
+          const allow = String(vd.decision).toUpperCase() === "ALLOW";
+          verdictBox.className = `verdict-box ${allow ? "verdict-allow" : "verdict-freeze"}`;
+          verdictBox.innerHTML = `
+            <div style="font-weight:800;color:${allow ? "#34d399" : "#f87171"};">${allow ? "ALLOW" : "FREEZE"} · ${escapeHtml(vd.verdict_title || "")}</div>
+            <div style="margin:5px 0;color:#96a0b2;font-style:italic;">“${escapeHtml(data.transcript || "No speech detected")}”</div>
+            <div>${escapeHtml(vd.voice_reply || vd.reason || "")}</div>
+          `;
+          verdictBox.classList.remove("hidden");
+          if (data.audio?.audio_base64) playAudio(data.audio);
+        } catch (err) {
+          verdictBox.className = "verdict-box verdict-freeze";
+          verdictBox.textContent = `Voice defense failed: ${err.message}`;
+          verdictBox.classList.remove("hidden");
+        } finally {
+          micBtn.disabled = false;
+          micLabel.textContent = "Speak Your Defense (Click to Record)";
+        }
+      }
+
+      async function toggleMic() {
+        const micLabel = document.getElementById("mic-label");
+        if (isRecording && mediaRecorder) {
+          clearTimeout(recordTimer);
+          mediaRecorder.stop();
+          isRecording = false;
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          chunks = [];
+          mediaRecorder = new MediaRecorder(stream);
+          mediaRecorder.ondataavailable = (e) => {
+            if (e.data && e.data.size > 0) chunks.push(e.data);
+          };
+          mediaRecorder.onstop = () => {
+            stream.getTracks().forEach((t) => t.stop());
+            submitDefenseAudio(new Blob(chunks, { type: "audio/webm" }));
+          };
+          mediaRecorder.start();
+          isRecording = true;
+          micLabel.textContent = "Listening… Click to Stop & Judge";
+          recordTimer = setTimeout(() => {
+            if (isRecording && mediaRecorder && mediaRecorder.state === "recording") {
+              mediaRecorder.stop();
+              isRecording = false;
+            }
+          }, 10000);
+        } catch (err) {
+          const verdictBox = document.getElementById("verdict-box");
+          verdictBox.className = "verdict-box verdict-freeze";
+          verdictBox.textContent = `Microphone permission needed: ${err.message}`;
+          verdictBox.classList.remove("hidden");
+        }
+      }
+
+      // Bindings
+      document.getElementById("audit-btn").addEventListener("click", runAudit);
+      document.getElementById("play-btn").addEventListener("click", () => playAudio(lastAudio));
+      document.getElementById("strip-btn").addEventListener("click", stripJunk);
+      document.getElementById("freeze-btn").addEventListener("click", freezeCart);
+      document.getElementById("translate-btn").addEventListener("click", translateBreakdown);
+      document.getElementById("mic-btn").addEventListener("click", toggleMic);
+      document.getElementById("config-btn").addEventListener("click", () => {
+        document.getElementById("api-drawer").classList.toggle("open");
+      });
+      document.getElementById("api-save-btn").addEventListener("click", () => {
+        const val = document.getElementById("api-base-input").value.trim();
+        if (val) localStorage.setItem(STORAGE_API, val);
+        else localStorage.removeItem(STORAGE_API);
+        checkHealth();
+      });
+
+      // Boot
+      document.getElementById("api-base-input").value = localStorage.getItem(STORAGE_API) || "";
+      saveVault(getVault());
       renderTabs();
       renderCheckout();
+      checkHealth();
     </script>
   </body>
 </html>

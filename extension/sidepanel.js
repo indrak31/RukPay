@@ -21,6 +21,9 @@ const interceptCountEl = document.getElementById("intercept-count");
 const activeCartEl = document.getElementById("active-cart");
 const replayRowEl = document.getElementById("replay-row");
 const replayBtn = document.getElementById("replay-alert-btn");
+const translateBtn = document.getElementById("translate-btn");
+const translateLabelEl = document.getElementById("translate-label");
+const translatedBoxEl = document.getElementById("translated-box");
 const rebuttalEl = document.getElementById("rebuttal-result");
 
 const radarEl = document.getElementById("radar-stats");
@@ -367,11 +370,14 @@ function renderState(state, summary) {
       </div>
       <p class="receipt-quote">“${escapeHtml(a.voice_script || a.headline || "Checkout scanned.")}”</p>
     `;
-    replayRowEl.classList.toggle("hidden", !last.audio?.audio_base64);
+    replayRowEl.classList.remove("hidden");
+    replayBtn.classList.toggle("hidden", !last.audio?.audio_base64);
+    translatedBoxEl.classList.add("hidden");
   } else {
     activeCartEl.classList.remove("is-active");
     activeCartEl.innerHTML = buildIdleHtml(theme);
     replayRowEl.classList.add("hidden");
+    translatedBoxEl.classList.add("hidden");
   }
 
   // Activity — Danger Radar
@@ -612,6 +618,47 @@ apiTestBtn.addEventListener("click", () => {
 replayBtn.addEventListener("click", () => {
   const a = currentState?.lastIntercept?.audio;
   if (a?.audio_base64) playBase64Audio(a.audio_base64, a.mime_type);
+});
+
+translateBtn?.addEventListener("click", () => {
+  const last = currentState?.lastIntercept;
+  if (!last) return;
+  const feesSummary = (last.fees || [])
+    .slice(0, 6)
+    .map((f) => `${f.label}: Rs ${Math.round(Number(f.amount || 0))}`)
+    .join(". ");
+  const patternsSummary = (last.dark_patterns || last.analysis?.tactics_detected || []).slice(0, 4).join(", ");
+  const sourceText = [
+    `${last.merchant || "Checkout"} total is Rs ${Math.round(last.total || 0)}, including Rs ${Math.round(last.junk_total || 0)} in extra fees.`,
+    feesSummary ? `Fees: ${feesSummary}.` : "",
+    patternsSummary ? `Dark patterns: ${patternsSummary}.` : ""
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const targetLang = langSelect.value || "hi-IN";
+  translateBtn.disabled = true;
+  translateLabelEl.textContent = "Translating…";
+  translatedBoxEl.classList.add("hidden");
+
+  chrome.runtime.sendMessage(
+    {
+      type: "TRANSLATE_TEXT",
+      text: sourceText,
+      sourceLanguageCode: "en-IN",
+      targetLanguageCode: targetLang
+    },
+    (resp) => {
+      translateBtn.disabled = false;
+      translateLabelEl.textContent = "Translate breakdown";
+      if (!resp?.ok || !resp.data?.translated_text) {
+        translatedBoxEl.innerHTML = `<div class="translated-meta">Translation failed</div><div>${escapeHtml(resp?.error || "Could not reach backend.")}</div>`;
+      } else {
+        translatedBoxEl.innerHTML = `<div class="translated-meta">${escapeHtml(resp.data.model || "sarvam-translate")} · ${escapeHtml(targetLang)}</div><div>${escapeHtml(resp.data.translated_text)}</div>`;
+      }
+      translatedBoxEl.classList.remove("hidden");
+    }
+  );
 });
 
 resetBtn.addEventListener("click", () => {

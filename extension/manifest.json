@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "RukPay — Checkout Intercept",
-  "version": "0.1.0",
-  "description": "Live Indian checkout dark-pattern shield with Sarvam AI voice reality checks (105B + Bulbul + Saaras). Zero uploads.",
+  "version": "0.2.0",
+  "description": "Live Indian checkout dark-pattern shield with Sarvam AI (105B + Bulbul + Saaras + Translate) in 10 Indian languages.",
   "permissions": [
     "storage",
     "sidePanel",

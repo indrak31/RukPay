@@ -170,6 +170,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
+      if (message.type === "TRANSLATE_TEXT") {
+        const resp = await fetch(`${state.apiBase}/api/translate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: String(message.text || ""),
+            source_language_code: message.sourceLanguageCode || "en-IN",
+            target_language_code: message.targetLanguageCode || state.languageCode,
+            mode: message.mode || "formal"
+          })
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          throw new Error(data.detail || `Backend returned ${resp.status}`);
+        }
+        sendResponse({ ok: true, data });
+        return;
+      }
+
       if (message.type === "RECORD_SAVING") {
         const { kind, amount, merchant, note } = message;
         const amt = Math.max(0, Math.round(Number(amount) || 0));

@@ -1,17 +1,21 @@
 """
 RukPay (Checkout Intercept) — FastAPI Backend
 Live dark-pattern analysis, Sarvam 105B risk judging, Bulbul voice alerts,
-and Saaras live voice rebuttal evaluation. Zero uploads required.
+Saaras live voice rebuttal evaluation, and Sarvam Translate / Mayura breakdown
+translation. Serves the zero-install Live Web Demo directly at "/".
 """
 
 from __future__ import annotations
 
 import os
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from sarvam_client import (
@@ -21,12 +25,21 @@ from sarvam_client import (
     judge_rebuttal_with_105b,
     synthesize_speech_bulbul,
     transcribe_speech_saaras,
+    translate_with_sarvam,
 )
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+SIMULATOR_DIR = BASE_DIR / "simulator"
+ASSETS_DIR = BASE_DIR / "assets"
+FONTS_DIR = BASE_DIR / "extension" / "fonts"
 
 app = FastAPI(
     title="RukPay — Checkout Intercept API",
-    version="0.1.0",
-    description="Real-time Indian checkout dark-pattern shield powered by Sarvam AI (105B + Bulbul + Saaras).",
+    version="0.2.0",
+    description=(
+        "Real-time Indian checkout dark-pattern shield powered by Sarvam AI "
+        "(105B + Bulbul + Saaras + Sarvam Translate / Mayura)."
+    ),
 )
 
 # Allow Chrome Extension + local simulator + deployed dashboard
@@ -37,6 +50,11 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+if ASSETS_DIR.is_dir():
+    app.mount("/assets", StaticFiles(directory=str(ASSETS_DIR)), name="assets")
+if FONTS_DIR.is_dir():
+    app.mount("/fonts", StaticFiles(directory=str(FONTS_DIR)), name="fonts")
 
 
 class CartItem(BaseModel):
@@ -70,6 +88,22 @@ class TTSRequest(BaseModel):
     language_code: str = "en-IN"
 
 
+class TranslateRequest(BaseModel):
+    text: str
+    target_language_code: str = "hi-IN"
+    source_language_code: str = "en-IN"
+    mode: str = "formal"
+    model: Optional[str] = None
+
+
+@app.get("/", include_in_schema=False)
+async def serve_demo() -> FileResponse:
+    index_path = SIMULATOR_DIR / "index.html"
+    if not index_path.is_file():
+        raise HTTPException(status_code=404, detail="Live web demo (simulator/index.html) not found.")
+    return FileResponse(str(index_path))
+
+
 @app.get("/health")
 async def health() -> Dict[str, Any]:
     key = os.getenv("SARVAM_API_KEY", "").strip()
@@ -85,6 +119,7 @@ async def health() -> Dict[str, Any]:
             "reasoning": os.getenv("SARVAM_CHAT_MODEL", "sarvam-105b"),
             "tts": os.getenv("SARVAM_TTS_MODEL", "bulbul:v4-flash"),
             "stt": os.getenv("SARVAM_STT_MODEL", "saaras:v4"),
+            "translate": os.getenv("SARVAM_TRANSLATE_MODEL", "sarvam-translate:v1"),
         },
         "supported_languages": {k: v["label"] for k, v in LANGUAGE_CONFIG.items()},
         "timestamp": datetime.now().isoformat(),
@@ -154,6 +189,26 @@ async def tts_endpoint(req: TTSRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Bulbul TTS error: {exc}") from exc
+
+
+@app.post("/api/translate")
+async def translate_endpoint(req: TranslateRequest) -> Dict[str, Any]:
+    if not req.text.strip():
+        raise HTTPException(status_code=400, detail="Text cannot be empty")
+    try:
+        return await translate_with_sarvam(
+            text=req.text,
+            target_language_code=req.target_language_code,
+            source_language_code=req.source_language_code,
+            mode=req.mode,
+            model=req.model,
+        )
+    except SarvamConfigError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Sarvam Translate error: {exc}") from exc
 
 
 @app.post("/api/rebuttal")
