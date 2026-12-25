@@ -693,11 +693,31 @@ async function toggleRecording() {
     }, 10000);
   } catch (err) {
     cleanupMicStream();
+    const isPermIssue =
+      err?.name === "NotAllowedError" ||
+      err?.name === "PermissionDeniedError" ||
+      /permission|dismissed|denied/i.test(String(err?.message || ""));
     rebuttalEl.className = "verdict freeze";
-    rebuttalEl.innerHTML = `
-      <div class="verdict-title">${RETRY_SVG}<span>Mic unavailable</span></div>
-      <p class="verdict-body">Allow mic access or use the typed box above. (${escapeHtml(err.message)})</p>
-    `;
+    if (isPermIssue) {
+      rebuttalEl.innerHTML = `
+        <div class="verdict-title">${RETRY_SVG}<span>Microphone permission needed</span></div>
+        <p class="verdict-body">Chrome side panels can’t show the mic prompt directly. Allow it once in a tab, or use the typed box below.</p>
+        <button id="enable-mic-btn" type="button" class="text-action" style="margin-top:8px;">Enable microphone →</button>
+      `;
+      rebuttalEl.querySelector("#enable-mic-btn")?.addEventListener("click", () => {
+        const url = chrome.runtime.getURL("mic-permission.html");
+        if (chrome.tabs?.create) {
+          chrome.tabs.create({ url });
+        } else {
+          window.open(url, "_blank", "noopener");
+        }
+      });
+    } else {
+      rebuttalEl.innerHTML = `
+        <div class="verdict-title">${RETRY_SVG}<span>Mic unavailable</span></div>
+        <p class="verdict-body">Check your microphone or use the typed box below. (${escapeHtml(err?.message || err)})</p>
+      `;
+    }
     rebuttalEl.classList.remove("hidden");
     setMicIdle();
   }
@@ -819,7 +839,17 @@ typedDefenseInput.addEventListener("keydown", (e) => {
 });
 
 if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
-  chrome.storage.onChanged.addListener(() => refresh());
+  chrome.storage.onChanged.addListener((changes) => {
+    if (changes.micGrantedAt) {
+      rebuttalEl.className = "verdict allow";
+      rebuttalEl.innerHTML = `
+        <div class="verdict-title">${ALLOW_SVG}<span>Microphone enabled</span></div>
+        <p class="verdict-body">Tap “Hold or tap to speak” below to defend your cart by voice.</p>
+      `;
+      rebuttalEl.classList.remove("hidden");
+    }
+    refresh();
+  });
 }
 activeCartEl.innerHTML = buildIdleHtml("light");
 syncSnow();
