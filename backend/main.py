@@ -73,11 +73,14 @@ class TTSRequest(BaseModel):
 @app.get("/health")
 async def health() -> Dict[str, Any]:
     key = os.getenv("SARVAM_API_KEY", "").strip()
+    fallback_key = os.getenv("SARVAM_API_KEY_FALLBACK", "").strip()
     configured = bool(key and key != "your_indus_api_key_here")
+    fallback_configured = bool(fallback_key and fallback_key != "your_indus_api_key_here")
     return {
         "status": "ok",
         "service": "rukpay-checkout-intercept",
         "sarvam_key_configured": configured,
+        "fallback_key_configured": fallback_configured,
         "models": {
             "reasoning": os.getenv("SARVAM_CHAT_MODEL", "sarvam-105b"),
             "tts": os.getenv("SARVAM_TTS_MODEL", "bulbul:v4-flash"),

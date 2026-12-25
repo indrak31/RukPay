@@ -36,6 +36,24 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "icons/icon48.png"
+      ],
+      "matches": [
+        "https://*.swiggy.com/*",
+        "https://*.zomato.com/*",
+        "https://*.amazon.in/*",
+        "https://*.flipkart.com/*",
+        "https://*.blinkit.com/*",
+        "https://*.zeptonow.com/*",
+        "https://*.myntra.com/*",
+        "http://localhost:*/*",
+        "http://127.0.0.1:*/*"
+      ]
+    }
+  ],
   "content_scripts": [
     {
       "matches": [

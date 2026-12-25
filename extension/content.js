@@ -213,12 +213,13 @@
 
   function ensureOverlay() {
     if (currentOverlay && document.body.contains(currentOverlay)) return currentOverlay;
+    const logoUrl = chrome.runtime.getURL("icons/icon48.png");
     const el = document.createElement("aside");
     el.id = "rukpay-overlay";
     el.innerHTML = `
       <div class="rp-head">
         <div class="rp-brand">
-          <span class="rp-dot"></span>
+          <img class="rp-logo" src="${logoUrl}" alt="RukPay" />
           <span>RukPay</span>
           <span class="rp-pill">LIVE X-RAY</span>
         </div>

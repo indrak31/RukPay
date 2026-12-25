@@ -9,6 +9,7 @@ Uses three Sarvam AI products natively:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from typing import Any, Dict, List, Optional
@@ -18,7 +19,10 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+logger = logging.getLogger(__name__)
 SARVAM_BASE = "https://api.sarvam.ai"
+_FALLBACK_STATUS_CODES = {402, 429}
+_PLACEHOLDER_KEYS = {"", "your_indus_api_key_here"}
 
 LANGUAGE_CONFIG: Dict[str, Dict[str, str]] = {
     "en-IN": {
@@ -64,14 +68,59 @@ class SarvamConfigError(RuntimeError):
     """Raised when SARVAM_API_KEY is missing or placeholder."""
 
 
-def _get_api_key() -> str:
-    key = os.getenv("SARVAM_API_KEY", "").strip()
-    if not key or key == "your_indus_api_key_here":
+def _get_api_keys() -> List[str]:
+    candidates = [
+        os.getenv("SARVAM_API_KEY", "").strip(),
+        os.getenv("SARVAM_API_KEY_FALLBACK", "").strip(),
+    ]
+    keys: List[str] = []
+    for key in candidates:
+        if key and key not in _PLACEHOLDER_KEYS and key not in keys:
+            keys.append(key)
+    if not keys:
         raise SarvamConfigError(
             "SARVAM_API_KEY is not configured. Copy backend/.env.example to backend/.env "
             "and add your key from https://indus.sarvam.ai/key-management"
         )
-    return key
+    return keys
+
+
+def _get_api_key() -> str:
+    return _get_api_keys()[0]
+
+
+async def _post_with_key_fallback(
+    client: httpx.AsyncClient,
+    url: str,
+    *,
+    json_payload: Optional[Dict[str, Any]] = None,
+    files: Optional[Dict[str, Any]] = None,
+    data: Optional[Dict[str, Any]] = None,
+) -> httpx.Response:
+    """POST to Sarvam API; fail over to SARVAM_API_KEY_FALLBACK on 402/429."""
+    keys = _get_api_keys()
+    resp: Optional[httpx.Response] = None
+    for idx, api_key in enumerate(keys):
+        headers = {"api-subscription-key": api_key}
+        if json_payload is not None:
+            headers["Content-Type"] = "application/json"
+        resp = await client.post(
+            url,
+            headers=headers,
+            json=json_payload,
+            files=files,
+            data=data,
+        )
+        if resp.status_code in _FALLBACK_STATUS_CODES and idx + 1 < len(keys):
+            logger.warning(
+                "Sarvam primary key returned HTTP %s on %s; retrying with fallback key.",
+                resp.status_code,
+                url,
+            )
+            continue
+        return resp
+    assert resp is not None
+    return resp
 
 
 def _extract_json_block(text: str) -> Optional[Dict[str, Any]]:
@@ -110,38 +159,39 @@ def _extract_json_block(text: str) -> Optional[Dict[str, Any]]:
 async def chat_completion(
     messages: List[Dict[str, str]],
     temperature: float = 0.4,
-    max_tokens: int = 500,
+    max_tokens: int = 600,
     model: Optional[str] = None,
+    reasoning_effort: Optional[str] = "none",
 ) -> str:
-    api_key = _get_api_key()
     target_model = model or os.getenv("SARVAM_CHAT_MODEL", "sarvam-105b")
-    headers = {
-        "api-subscription-key": api_key,
-        "Content-Type": "application/json",
-    }
-    payload = {
+    payload: Dict[str, Any] = {
         "model": target_model,
         "messages": messages,
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    effort = os.getenv("SARVAM_REASONING_EFFORT", reasoning_effort or "").strip()
+    if effort:
+        payload["reasoning_effort"] = effort
 
     async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.post(
+        resp = await _post_with_key_fallback(
+            client,
             f"{SARVAM_BASE}/v2/chat/completions",
-            headers=headers,
-            json=payload,
+            json_payload=payload,
         )
         if resp.status_code == 404:
             # Fallback to v1 endpoint if needed
-            resp = await client.post(
+            resp = await _post_with_key_fallback(
+                client,
                 f"{SARVAM_BASE}/v1/chat/completions",
-                headers=headers,
-                json=payload,
+                json_payload=payload,
             )
         resp.raise_for_status()
         data = resp.json()
-        return data["choices"][0]["message"]["content"].strip()
+        message = data["choices"][0].get("message") or {}
+        content = message.get("content")
+        return (content if isinstance(content, str) else "").strip()
 
 
 async def analyze_checkout_with_105b(
@@ -195,7 +245,7 @@ async def analyze_checkout_with_105b(
             {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
         ],
         temperature=0.35,
-        max_tokens=420,
+        max_tokens=600,
     )
     parsed = _extract_json_block(raw)
     if not parsed:
@@ -252,7 +302,7 @@ async def judge_rebuttal_with_105b(
             {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
         ],
         temperature=0.45,
-        max_tokens=300,
+        max_tokens=450,
     )
     parsed = _extract_json_block(raw)
     if not parsed:
@@ -275,17 +325,12 @@ async def synthesize_speech_bulbul(
     text: str,
     language_code: str = "en-IN",
 ) -> Dict[str, Any]:
-    api_key = _get_api_key()
     lang_info = LANGUAGE_CONFIG.get(language_code, LANGUAGE_CONFIG["en-IN"])
     primary_model = os.getenv("SARVAM_TTS_MODEL", "bulbul:v4-flash")
     fallback_model = os.getenv("SARVAM_TTS_FALLBACK_MODEL", "bulbul:v3")
 
     # Clean markdown/emojis so speech sounds crisp
     cleaned = re.sub(r"[*_`#]", "", text).strip()[:500]
-    headers = {
-        "api-subscription-key": api_key,
-        "Content-Type": "application/json",
-    }
 
     attempts = [
         {"model": primary_model, "speaker": lang_info["v4_speaker"]},
@@ -301,10 +346,10 @@ async def synthesize_speech_bulbul(
                 "model": attempt["model"],
                 "speaker": attempt["speaker"],
             }
-            resp = await client.post(
+            resp = await _post_with_key_fallback(
+                client,
                 f"{SARVAM_BASE}/text-to-speech",
-                headers=headers,
-                json=payload,
+                json_payload=payload,
             )
             if resp.status_code == 200:
                 data = resp.json()
@@ -329,11 +374,7 @@ async def transcribe_speech_saaras(
     language_code: str = "unknown",
     mode: str = "codemix",
 ) -> Dict[str, Any]:
-    api_key = _get_api_key()
     stt_model = os.getenv("SARVAM_STT_MODEL", "saaras:v4")
-    headers = {
-        "api-subscription-key": api_key,
-    }
     files = {
         "file": (filename, audio_bytes, content_type or "audio/webm"),
     }
@@ -343,10 +384,10 @@ async def transcribe_speech_saaras(
         "mode": mode,
     }
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.post(
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
+        resp = await _post_with_key_fallback(
+            client,
             f"{SARVAM_BASE}/speech-to-text",
-            headers=headers,
             files=files,
             data=data,
         )

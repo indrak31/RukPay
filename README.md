@@ -1,3 +1,7 @@
+<p align="left">
+  <img src="assets/rukpay-logo.png" alt="RukPay Logo" width="84" />
+</p>
+
 # RukPay — Live Checkout Intercept
 
 **Track:** Resolution 03 — Save More Money *(Sarvam AI Year-End Hackathon, Dec 25–30, 2026)*  
