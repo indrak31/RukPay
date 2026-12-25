@@ -28,17 +28,17 @@ A real-time Indian checkout review & voice companion built with **Sarvam AI** (`
 
 | Zero-Install Live Web Demo (`/`) | Chrome Extension — Side Panel |
 | :---: | :---: |
-| <img src="assets/screenshots/web-demo.png" alt="RukPay Live Web Demo showing simulated Swiggy checkout and X-Ray panel" width="600" /> | <img src="assets/screenshots/sidepanel-active.png" alt="RukPay Chrome Extension Side Panel" width="235" /> |
+| <img src="assets/screenshots/web-demo.png" alt="RukPay Live Web Demo showing simulated Swiggy checkout and X-Ray panel" width="600" /> | <img src="assets/screenshots/sidepanel-holiday-light.png" alt="RukPay Chrome Extension Side Panel" width="235" /> |
 
 <details>
-<summary><strong>More views — Bright &amp; Dark themes with seasonal Holiday Snowfall (Dec 15 – Jan 2)</strong></summary>
+<summary><strong>More views — Mobile checkout and dark extension panel</strong></summary>
 <br />
 <p align="center">
-  <img src="assets/screenshots/sidepanel-holiday-light.png" alt="RukPay Side Panel bright theme with snowfall" width="250" />
+  <img src="assets/screenshots/mobile-demo.png" alt="Mobile checkout playground" width="250" />
   &nbsp;&nbsp;&nbsp;
   <img src="assets/screenshots/sidepanel-holiday-dark.png" alt="RukPay Side Panel dark theme with snowfall" width="250" />
 </p>
-<p align="center"><sub>Screenshots reflect the earlier v0.2.0 layout; re-capture after final visual pass.</sub></p>
+<p align="center"><sub>The dark panel shows a simulated checkout with sample data.</sub></p>
 </details>
 
 ---
@@ -65,6 +65,10 @@ All bill math lives in [`backend/billing.py`](backend/billing.py) (and mirrored 
 | **Swiggy** *(simulator)* | ₹505 | ₹686 | ₹75 | ₹611 | ₹106 |
 | **Amazon** *(simulator)* | ₹2,499 | ₹3,012 | ₹498 | ₹2,514 | ₹15 |
 | **Blinkit** *(simulator)* | ₹185 | ₹294 | ₹30 | ₹264 | ₹79 |
+| **Zomato** *(simulator)* | ₹349 | ₹418 | ₹30 | ₹388 | ₹39 |
+| **Flipkart** *(simulator)* | ₹1,499 | ₹1,717 | ₹199 | ₹1,518 | ₹19 |
+| **Zepto** *(simulator)* | ₹159 | ₹196 | ₹25 | ₹171 | ₹12 |
+| **Myntra** *(simulator)* | ₹699 | ₹768 | ₹49 | ₹719 | ₹20 |
 | **Swiggy** *(separate launch smoke fixture in `test_sarvam.py`)* | ₹465 | ₹646 | ₹75 | ₹571 | ₹106 |
 
 **Budget Pause** (local-only spending limit check):
@@ -141,6 +145,8 @@ copy .env.example .env               # add SARVAM_API_KEY from indus.sarvam.ai
 ```
 
 Open **`http://localhost:8000/`**. Even without an API key, `/`, `/health`, `/api/breakdown`, bill math, removal previews, Budget Pause, and voluntary 2h pauses work locally (`GET /ready` returns `503` until `SARVAM_API_KEY` is configured).
+
+Pick a store logo to switch demo carts. Change quantities or tick an add-on to update the Bill X-Ray chart. **Review add-ons** shows the proposed changes before you confirm. Prices and fees are examples. Merchant icons are cached locally in `extension/stores/` from the stores’ favicons via Google’s favicon service.
 
 ### 2. Install the Chrome Extension
 

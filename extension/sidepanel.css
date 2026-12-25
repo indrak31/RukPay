@@ -388,8 +388,11 @@ html[data-theme="dark"] .holiday-chip {
 
 /* Shield — Hero Savings Ledger */
 .ledger-hero {
-  padding: 14px 18px 13px;
-  border-bottom: 1px solid var(--rule);
+  margin: 14px 14px 0;
+  padding: 17px 32% 17px 14px;
+  border-radius: 18px;
+  background: url(icons/checkout-bot.png) right bottom / 33% auto no-repeat,
+    linear-gradient(110deg, var(--accent-soft), color-mix(in srgb, var(--accent-soft), #ff9d3c 24%));
   flex-shrink: 0;
 }
 
@@ -482,6 +485,8 @@ html[data-theme="dark"] .holiday-chip {
 }
 
 .idle-stores {
+  display: flex;
+  justify-content: space-between;
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px dashed var(--rule-strong);
@@ -490,6 +495,21 @@ html[data-theme="dark"] .holiday-chip {
   color: var(--ink-3);
   line-height: 1.6;
 }
+
+.store-icon {
+  width: 22px;
+  height: 22px;
+  vertical-align: middle;
+  border-radius: 7px;
+  margin-right: 5px;
+}
+.idle-stores .store-icon {
+  width: min(10vw, 36px);
+  height: min(10vw, 36px);
+  border-radius: 10px;
+  margin: 0;
+}
+.hero-meta { flex-wrap: wrap; }
 
 /* Active Intercept Receipt */
 .receipt-head {
@@ -757,7 +777,7 @@ html[data-theme="dark"] .holiday-chip {
 
 .m-bar-row {
   display: grid;
-  grid-template-columns: 74px 1fr 24px;
+  grid-template-columns: 92px 1fr 24px;
   align-items: center;
   gap: 8px;
   font-size: 12.5px;

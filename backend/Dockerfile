@@ -17,6 +17,7 @@ COPY backend/ /app/backend/
 COPY simulator/ /app/simulator/
 COPY assets/ /app/assets/
 COPY extension/fonts/ /app/extension/fonts/
+COPY extension/stores/ /app/extension/stores/
 
 WORKDIR /app/backend
 

@@ -1,7 +1,12 @@
 const Ledger = globalThis.RukPayLedger;
 
 const brandLogoEl = document.getElementById("brand-logo");
-const idleMascotEl = document.getElementById("idle-mascot");
+const stores = ["Swiggy", "Zomato", "Amazon", "Flipkart", "Zepto", "Myntra", "Blinkit"];
+
+function storeIcon(name) {
+  if (!stores.includes(name)) return "";
+  return `<img class="store-icon" src="stores/${name.toLowerCase()}.png" alt="${name}" title="${name}">`;
+}
 const connBadge = document.getElementById("conn-badge");
 const connLabel = document.getElementById("conn-label");
 const backendDetailEl = document.getElementById("backend-detail");
@@ -194,7 +199,7 @@ function applyTheme(theme) {
   const mode = theme === "dark" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", mode);
   if (brandLogoEl) brandLogoEl.src = getLogoPath(48, mode);
-  const idleImg = document.getElementById("idle-mascot") || idleMascotEl;
+  const idleImg = document.getElementById("idle-mascot");
   if (idleImg) idleImg.src = getMascotPath(mode);
   themeLightBtn?.classList.toggle("is-active", mode === "light");
   themeDarkBtn?.classList.toggle("is-active", mode === "dark");
@@ -227,12 +232,12 @@ function buildIdleHtml(theme) {
           <ellipse cx="34" cy="29" rx="19" ry="5.2" transform="rotate(-9 34 29)" fill="#f8fafc" stroke="#d4d9e1" stroke-width="1.4" />
         </svg>
       </div>
-      <h2 class="idle-title">No active cart scanned</h2>
+      <h2 class="idle-title">Ready to check your cart?</h2>
       <p class="idle-desc">
-        Open a supported checkout or the local demo at <code>localhost:8000</code> and scan it to review charges before paying.
+        Open a supported checkout or try the demo at <code>localhost:8000</code> to review fees before you pay.
       </p>
       <p class="idle-stores">
-        Swiggy · Zomato · Amazon · Flipkart · Blinkit · Zepto · Myntra
+        ${stores.map(storeIcon).join("")}
       </p>
     </div>
   `;
@@ -402,7 +407,7 @@ function renderState(state, summary, totals) {
     activeCartEl.classList.add("is-active");
     activeCartEl.innerHTML = `
       <div class="receipt-head">
-        <span class="receipt-merchant">${escapeHtml(last.merchant)} ${last.source === "simulator" ? `<span style="font-size:11px;font-weight:500;color:var(--ink-3);">· Demo</span>` : ""}</span>
+        <span class="receipt-merchant">${storeIcon(last.merchant)}${escapeHtml(last.merchant)} ${last.source === "simulator" ? `<span style="font-size:11px;font-weight:500;color:var(--ink-3);">· Demo</span>` : ""}</span>
         <span class="${riskClass}">${risk}/100 · ${escapeHtml(level)}</span>
       </div>
       <div class="receipt-total-row">
@@ -446,7 +451,7 @@ function renderState(state, summary, totals) {
       .map(
         ([m, c]) => `
         <div class="m-bar-row">
-          <span>${escapeHtml(m)}</span>
+          <span>${storeIcon(m)}${escapeHtml(m)}</span>
           <div class="m-bar-track"><div class="m-bar-fill" style="width:${Math.round((c / maxCount) * 100)}%"></div></div>
           <span class="m-bar-count">${c}</span>
         </div>`
@@ -816,6 +821,7 @@ typedDefenseInput.addEventListener("keydown", (e) => {
 if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
   chrome.storage.onChanged.addListener(() => refresh());
 }
+activeCartEl.innerHTML = buildIdleHtml("light");
 syncSnow();
 refresh();
 

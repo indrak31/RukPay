@@ -42,6 +42,7 @@ from sarvam_client import (
 BASE_DIR = Path(__file__).resolve().parent.parent
 SIMULATOR_DIR = BASE_DIR / "simulator"
 ASSETS_DIR = BASE_DIR / "assets"
+STORES_DIR = BASE_DIR / "extension" / "stores"
 FONTS_DIR = BASE_DIR / "extension" / "fonts"
 
 MAX_AUDIO_BYTES = int(os.getenv("RUKPAY_MAX_AUDIO_BYTES", str(8 * 1024 * 1024)))
@@ -96,6 +97,8 @@ app.add_middleware(
 
 if ASSETS_DIR.is_dir():
     app.mount("/assets", StaticFiles(directory=str(ASSETS_DIR)), name="assets")
+if STORES_DIR.is_dir():
+    app.mount("/stores", StaticFiles(directory=str(STORES_DIR)), name="stores")
 if FONTS_DIR.is_dir():
     app.mount("/fonts", StaticFiles(directory=str(FONTS_DIR)), name="fonts")
 
