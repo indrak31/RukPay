@@ -7,13 +7,26 @@
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
+    <div id="splash-screen" class="splash-overlay" role="presentation" aria-label="RukPay launch animation">
+      <video
+        id="splash-video"
+        class="splash-video"
+        src="rukpay-splash.mp4"
+        autoplay
+        muted
+        playsinline
+        preload="auto"
+      ></video>
+      <button id="splash-skip" class="splash-skip" type="button" aria-label="Skip intro">Skip</button>
+    </div>
+
     <div class="app">
       <canvas id="snow-canvas" class="snow-canvas" aria-hidden="true"></canvas>
       <!-- Top Bar -->
       <header class="topbar">
         <div class="brand">
           <img id="brand-logo" class="brand-logo" src="icons/icon48-light.png" alt="RukPay" />
-          <span class="brand-name">RukPay</span>
+          <span class="brand-name">Ruk<span class="brand-pay">Pay</span></span>
         </div>
         <div class="topbar-right">
           <span id="conn-badge" class="status-inline status-idle" role="status">

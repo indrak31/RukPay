@@ -689,3 +689,52 @@ if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
 }
 syncSnow();
 refresh();
+
+// Launch Splash Screen — plays rukpay-splash.mp4 then fades out smoothly
+(function initSplash() {
+  const splash = document.getElementById("splash-screen");
+  const video = document.getElementById("splash-video");
+  const skipBtn = document.getElementById("splash-skip");
+  if (!splash) return;
+
+  if (reducedMotion || !video) {
+    splash.remove();
+    return;
+  }
+
+  let dismissed = false;
+  let holdTimer = null;
+  let safetyTimer = null;
+
+  function dismiss(immediate = false) {
+    if (dismissed) return;
+    dismissed = true;
+    clearTimeout(holdTimer);
+    clearTimeout(safetyTimer);
+    document.removeEventListener("keydown", onKey);
+    if (immediate) {
+      splash.remove();
+      return;
+    }
+    splash.classList.add("is-fading");
+    setTimeout(() => splash.remove(), 600);
+  }
+
+  function onKey(e) {
+    if (e.key === "Escape" || e.key === "Enter" || e.key === " ") dismiss();
+  }
+
+  video.addEventListener("ended", () => {
+    holdTimer = setTimeout(() => dismiss(), 200);
+  });
+  video.addEventListener("error", () => dismiss(true));
+  splash.addEventListener("click", () => dismiss());
+  skipBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    dismiss();
+  });
+  document.addEventListener("keydown", onKey);
+
+  safetyTimer = setTimeout(() => dismiss(), 4500);
+  video.play().catch(() => dismiss(true));
+})();

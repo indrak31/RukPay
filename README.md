@@ -1,12 +1,10 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/rukpay-logo.png" />
-  <source media="(prefers-color-scheme: light)" srcset="assets/rukpay-logo-light.png" />
-  <img alt="RukPay mascot logo" src="assets/rukpay-logo-light.png" width="96" />
+  <source media="(prefers-color-scheme: dark)" srcset="assets/rukpay-wordmark-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/rukpay-wordmark-light.png" />
+  <img alt="RukPay logo" src="assets/rukpay-wordmark-light.png" width="320" />
 </picture>
-
-# RukPay
 
 ### **Stop paying hidden checkout fees before you tap Pay.**
 
@@ -235,10 +233,12 @@ RukPay/
 ├── simulator/
 │   └── index.html           # Zero-install Live Web Demo (extension-compatible data-rukpay-* DOM)
 ├── assets/
-│   ├── rukpay-logo.png      # Dark-theme master logo
-│   ├── rukpay-logo-light.png# Bright-theme master logo
-│   ├── rukpay-wordmark.svg  # Wordmark asset
-│   └── screenshots/         # Rendered UI previews
+│   ├── rukpay-logo.png          # Dark-theme square mascot icon (512×512)
+│   ├── rukpay-logo-light.png    # Bright-theme square mascot icon (512×512)
+│   ├── rukpay-wordmark-dark.png # Dark-theme horizontal logo lockup (transparent)
+│   ├── rukpay-wordmark-light.png# Bright-theme horizontal logo lockup (transparent)
+│   ├── rukpay-wordmark.svg      # Horizontal logo SVG asset
+│   └── screenshots/             # Rendered UI previews
 └── render.yaml              # One-click Render deployment blueprint
 ```
 

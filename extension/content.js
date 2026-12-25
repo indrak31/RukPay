@@ -317,7 +317,7 @@
       <div class="rp-head">
         <div class="rp-brand">
           <img class="rp-logo" src="${logoUrl}" alt="RukPay" />
-          <span>RukPay</span>
+          <span>Ruk<span class="rp-pay">Pay</span></span>
           <span class="rp-pill">Checkout guard</span>
         </div>
         <button type="button" class="rp-close" id="rp-close-btn" title="Dismiss" aria-label="Dismiss">
