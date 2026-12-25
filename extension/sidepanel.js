@@ -437,6 +437,7 @@ function renderState(state, summary) {
 function refresh() {
   if (typeof chrome === "undefined" || !chrome.runtime?.sendMessage) return;
   chrome.runtime.sendMessage({ type: "GET_STATE" }, (resp) => {
+    if (chrome.runtime.lastError) return;
     if (resp?.ok) renderState(resp.state, resp.summary);
   });
 }
@@ -651,7 +652,9 @@ translateBtn?.addEventListener("click", () => {
     (resp) => {
       translateBtn.disabled = false;
       translateLabelEl.textContent = "Translate breakdown";
-      if (!resp?.ok || !resp.data?.translated_text) {
+      if (chrome.runtime.lastError) {
+        translatedBoxEl.innerHTML = `<div class="translated-meta">Extension reloaded</div><div>Reload the side panel and try again.</div>`;
+      } else if (!resp?.ok || !resp.data?.translated_text) {
         translatedBoxEl.innerHTML = `<div class="translated-meta">Translation failed</div><div>${escapeHtml(resp?.error || "Could not reach backend.")}</div>`;
       } else {
         translatedBoxEl.innerHTML = `<div class="translated-meta">${escapeHtml(resp.data.model || "sarvam-translate")} · ${escapeHtml(targetLang)}</div><div>${escapeHtml(resp.data.translated_text)}</div>`;

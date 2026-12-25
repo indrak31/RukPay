@@ -150,7 +150,8 @@ async def _post_with_key_fallback(
             )
             continue
         return resp
-    assert resp is not None
+    if resp is None:
+        raise SarvamConfigError("No Sarvam API keys configured.")
     return resp
 
 

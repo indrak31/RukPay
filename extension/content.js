@@ -320,7 +320,7 @@
           <span>RukPay</span>
           <span class="rp-pill">Checkout guard</span>
         </div>
-        <button class="rp-close" id="rp-close-btn" title="Dismiss" aria-label="Dismiss">
+        <button type="button" class="rp-close" id="rp-close-btn" title="Dismiss" aria-label="Dismiss">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
             <path d="M18 6 6 18M6 6l12 12" />
           </svg>
@@ -418,15 +418,15 @@
       ${tacticsHtml ? `<div class="rp-tags">${tacticsHtml}</div>` : ""}
 
       <div class="rp-actions">
-        <button id="rp-strip-btn" class="rp-btn rp-btn-ghost">
+        <button type="button" id="rp-strip-btn" class="rp-btn rp-btn-ghost">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
           <span>Strip</span>
         </button>
-        <button id="rp-freeze-btn" class="rp-btn rp-btn-warn">
+        <button type="button" id="rp-freeze-btn" class="rp-btn rp-btn-warn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
           <span>Freeze 2h</span>
         </button>
-        <button id="rp-voice-btn" class="rp-btn rp-btn-primary">
+        <button type="button" id="rp-voice-btn" class="rp-btn rp-btn-primary">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
           <span>Speak Back</span>
         </button>
@@ -434,13 +434,13 @@
       <div class="rp-aux-row">
         ${
           data.audio?.audio_base64
-            ? `<button id="rp-play-btn" class="rp-play">
+            ? `<button type="button" id="rp-play-btn" class="rp-play">
                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
                  <span>Play alert</span>
                </button>`
             : `<span></span>`
         }
-        <button id="rp-translate-btn" class="rp-play rp-translate-btn">
+        <button type="button" id="rp-translate-btn" class="rp-play rp-translate-btn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
           <span>Translate breakdown</span>
         </button>
@@ -483,7 +483,9 @@
           (resp) => {
             translateBtn.disabled = false;
             translateBtn.querySelector("span").textContent = "Translate breakdown";
-            if (!resp?.ok || !resp.data?.translated_text) {
+            if (chrome.runtime.lastError) {
+              translatedBox.innerHTML = `<div class="rp-translated-meta">Extension reloaded</div><div>Refresh this tab and try again.</div>`;
+            } else if (!resp?.ok || !resp.data?.translated_text) {
               translatedBox.innerHTML = `<div class="rp-translated-meta">Translation failed</div><div>${escapeHtml(resp?.error || "Could not reach backend.")}</div>`;
             } else {
               translatedBox.innerHTML = `<div class="rp-translated-meta">${escapeHtml(resp.data.model || "sarvam-translate")} · ${escapeHtml(resp.data.target_language_code || "")}</div><div>${escapeHtml(resp.data.translated_text)}</div>`;
@@ -548,7 +550,7 @@
       <div class="rp-err-title">Backend not ready</div>
       <div class="rp-err-msg">${escapeHtml(errMsg)}</div>
       <div class="rp-muted" style="margin-top:8px;">Start FastAPI at <code>localhost:8000</code> with your Sarvam API key in <code>backend/.env</code>.</div>
-      <button id="rp-retry-btn" class="rp-btn rp-btn-ghost" style="margin-top:10px;width:100%;">Retry Scan</button>
+      <button type="button" id="rp-retry-btn" class="rp-btn rp-btn-ghost" style="margin-top:10px;width:100%;">Retry Scan</button>
     `;
     body.querySelector("#rp-retry-btn").addEventListener("click", () => {
       lastSignature = "";

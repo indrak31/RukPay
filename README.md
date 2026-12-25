@@ -14,11 +14,11 @@ A real-time Indian checkout guardian & voice companion powered by **all 4 Sarvam
 
 [![Sarvam AI 4/4 Products](https://img.shields.io/badge/Sarvam_AI-4%2F4_Products_Live-c73a18?style=flat-square)](https://indus.sarvam.ai)
 [![Languages](https://img.shields.io/badge/Languages-10_Indian_%2B_EN-047857?style=flat-square)](#supported-languages)
-[![Chrome MV3](https://img.shields.io/badge/Extension-Manifest_V3_v0.2.0-11151d?style=flat-square)](#install-the-chrome-extension)
+[![Chrome MV3](https://img.shields.io/badge/Extension-Manifest_V3_v0.2.0-11151d?style=flat-square)](#2-install-the-chrome-extension)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI_%2B_Docker-0284c7?style=flat-square)](#one-click-deploy)
 [![Hackathon](https://img.shields.io/badge/Sarvam_Year--End_Hackathon-Resolution_03-b45309?style=flat-square)](https://github.com/indrak31/RukPay)
 
-[**Try Zero-Install Demo**](#quick-start-local--2-minutes) · [**Architecture**](#architecture) · [**11 Languages**](#supported-languages) · [**API Reference**](#api-reference) · [**Deploy on Render**](#one-click-deploy)
+[**Try Zero-Install Demo**](#quick-start) · [**Architecture**](#architecture) · [**11 Languages**](#supported-languages) · [**API Reference**](#api-reference) · [**Deploy on Render**](#one-click-deploy)
 
 </div>
 
@@ -130,9 +130,9 @@ All **11 `bulbul:v4-flash` personas** below were verified live (`HTTP 200`) agai
 
 ---
 
-## Quick Start (Local — ~2 Minutes)
+## Quick Start
 
-### 1. Boot the Backend + Live Web Demo
+### 1. Boot the Backend and Live Web Demo
 ```powershell
 git clone https://github.com/indrak31/RukPay.git
 cd RukPay\backend
@@ -145,7 +145,9 @@ python main.py              # serves API + Live Web Demo at http://localhost:800
 ```
 Open **`http://localhost:8000/`** — test every single Sarvam AI feature immediately with **zero install**.
 
-### 2. Install the Chrome Extension *(Optional — for real storefronts)*
+### 2. Install the Chrome Extension
+
+*Optional — for intercepting live Swiggy, Zomato, Amazon, Flipkart, Blinkit, Zepto, and Myntra checkouts:*
 1. Navigate to `chrome://extensions` in Chrome.
 2. Toggle **Developer mode** (top right).
 3. Click **Load unpacked** and select `RukPay/extension/`.

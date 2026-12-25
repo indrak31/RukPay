@@ -1134,6 +1134,10 @@
         const saved = (localStorage.getItem(STORAGE_API) || "").trim();
         if (saved) return saved.replace(/\/+$/, "");
         if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+          const isLocalHost = /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
+          if (isLocalHost && window.location.port && window.location.port !== "8000") {
+            return `http://${window.location.hostname}:8000`;
+          }
           return window.location.origin;
         }
         return "http://localhost:8000";
@@ -1225,7 +1229,7 @@
         tabs.innerHTML = Object.keys(scenarios)
           .map(
             (key) =>
-              `<button class="tab ${key === currentKey ? "active" : ""}" role="tab" aria-selected="${key === currentKey}" data-key="${key}">${key}</button>`
+              `<button type="button" class="tab ${key === currentKey ? "active" : ""}" role="tab" aria-selected="${key === currentKey}" data-key="${key}">${key}</button>`
           )
           .join("");
         tabs.querySelectorAll("button").forEach((btn) => {

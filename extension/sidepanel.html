@@ -30,9 +30,9 @@
       </header>
 
       <!-- Minimal Underline View Tabs -->
-      <nav class="tabs" aria-label="Views">
-        <button id="tab-shield" class="tab is-active" type="button" aria-selected="true">Shield</button>
-        <button id="tab-activity" class="tab" type="button" aria-selected="false">
+      <nav class="tabs" role="tablist" aria-label="Views">
+        <button id="tab-shield" class="tab is-active" type="button" role="tab" aria-selected="true" aria-controls="view-shield">Shield</button>
+        <button id="tab-activity" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-activity">
           <span>Activity</span>
           <span id="activity-count" class="tab-count hidden">0</span>
         </button>
