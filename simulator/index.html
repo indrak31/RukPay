@@ -3,14 +3,123 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>RukPay — Live Checkout Intercept Demo</title>
+    <title>RukPay — Pause before you pay</title>
     <link rel="icon" type="image/png" href="/assets/rukpay-logo.png" />
     <link rel="stylesheet" href="/assets/playground.css" />
+    <link rel="stylesheet" href="/branding/intro.css">
+    <script defer src="/branding/intro.js"></script>
+    <script>
+      const appearance = matchMedia("(prefers-color-scheme: dark)");
+      function applyAppearance(mode) {
+        document.documentElement.dataset.theme = mode;
+        document.querySelector('link[rel="icon"]').href = "/assets/rukpay-logo" + (mode === "dark" ? "" : "-light") + ".png";
+        document.querySelectorAll(".home-head img,.brand-logo").forEach(img => img.src = "/assets/rukpay-wordmark-" + mode + ".png");
+        document.querySelectorAll(".appearance").forEach(btn => {
+          btn.setAttribute("aria-label", "Switch to " + (mode === "dark" ? "light" : "dark") + " mode");
+          btn.textContent = mode === "dark" ? "☀" : "☾";
+        });
+      }
+      const syncAppearance = () => applyAppearance(localStorage.getItem("rukpay.theme") || (appearance.matches ? "dark" : "light"));
+      syncAppearance();
+      appearance.addEventListener("change", syncAppearance);
+      window.addEventListener("storage", syncAppearance);
+    </script>
   </head>
   <body>
-    <div class="page">
+    <div id="site">
+      <main id="home" aria-label="RukPay for Chrome">
+        <div class="home-head">
+          <img src="/assets/rukpay-wordmark-light.png" alt="RukPay" />
+          <button class="appearance" type="button"></button>
+          <a href="https://github.com/indrak31/RukPay" target="_blank" rel="noopener">GitHub</a>
+        </div>
+        <div class="landing">
+          <div class="intro">
+            <div class="eyebrow">Chrome extension</div>
+            <h1>Pause before<br>you pay<span>.</span></h1>
+            <p>Check the fees on your store’s checkout page. Compare the total with your budget or ask for an explanation in your language.</p>
+            <div class="choices"><a href="#demo">Try a sample bill <span>→</span></a><button type="button" id="install">Set up Chrome</button></div>
+          </div>
+          <img class="home-bot" src="/assets/checkout-bot.png" alt="">
+        </div>
+        <div class="shop-intro"><h2>Shop directly at your store</h2><p>Open a cart, then use RukPay in the Chrome side panel. Some layouts show only the bill total.</p></div>
+        <div id="links"></div>
+
+        <section class="site-section" aria-label="How RukPay works">
+          <h2>How it works</h2>
+          <p class="section-sub">RukPay never replaces your store. It reads the visible bill in your Chrome side panel so you pause with real numbers.</p>
+          <div class="how-grid">
+            <article class="feature-card">
+              <span class="step-num">Step 1</span>
+              <h3>Detect &amp; X-Ray</h3>
+              <p>Spot platform fees, surge charges, handling fees, taxes, discounts, and pre-selected optional add-ons with exact integer-paise math.</p>
+            </article>
+            <article class="feature-card">
+              <span class="step-num">Step 2</span>
+              <h3>Hear it in your language</h3>
+              <p>Explain the bill using Sarvam 105B, translate safely with Sarvam Translate (numbers verified), or listen via Bulbul TTS in 11 locales.</p>
+            </article>
+            <article class="feature-card">
+              <span class="step-num">Step 3</span>
+              <h3>Pause or defend</h3>
+              <p>Check your Smart Budget, set a voluntary 15m–24h cooldown reminder, or explain your purchase by voice (Saaras v4) or text.</p>
+            </article>
+          </div>
+        </section>
+
+        <section class="site-section" aria-label="Sarvam AI integration">
+          <h2>Powered by Sarvam AI</h2>
+          <p class="section-sub">Every financial calculation happens deterministically in code. Sarvam AI handles explanation, speech, translation, and receipt parsing.</p>
+          <div class="sarvam-table-wrap">
+            <table class="sarvam-table">
+              <thead><tr><th>Product</th><th>Model / API</th><th>RukPay Feature</th></tr></thead>
+              <tbody>
+                <tr><td><strong>Sarvam 105B</strong></td><td><code>sarvam-105b</code></td><td>Bill explanation, Defend Your Cart, Ask RukPay</td></tr>
+                <tr><td><strong>Bulbul TTS</strong></td><td><code>bulbul:v4-flash</code> (fallback <code>v3</code>)</td><td>Spoken checkout alerts &amp; multilingual replies</td></tr>
+                <tr><td><strong>Saaras STT</strong></td><td><code>saaras:v4</code> (codemix)</td><td>Voice defense &amp; Hinglish speech input</td></tr>
+                <tr><td><strong>Sarvam Translate / Mayura</strong></td><td><code>sarvam-translate:v1</code> (fallback <code>mayura:v1</code>)</td><td>Fee breakdown translation with amount lock</td></tr>
+                <tr><td><strong>Document AI (Sarvam Vision)</strong></td><td><code>doc-ai/v1/job/parse</code></td><td>Scan Any Bill (receipts, screenshots, PDFs)</td></tr>
+                <tr><td><strong>Voice Agents (Samvaad)</strong></td><td><code>apps.sarvam.ai</code></td><td>Optional workspace-gated voice agent hook</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="site-section" aria-label="Supported Indian languages">
+          <h2>11 Indian locales</h2>
+          <p class="section-sub">Configured across AI explanations, translation, voice alerts, and speech recognition. See the repo language matrix for mocked vs live status.</p>
+          <div class="lang-chips">
+            <span class="lang-chip">Hindi / Hinglish</span>
+            <span class="lang-chip">Marathi</span>
+            <span class="lang-chip">Tamil</span>
+            <span class="lang-chip">Telugu</span>
+            <span class="lang-chip">Bengali</span>
+            <span class="lang-chip">Gujarati</span>
+            <span class="lang-chip">Kannada</span>
+            <span class="lang-chip">Malayalam</span>
+            <span class="lang-chip">Punjabi</span>
+            <span class="lang-chip">Odia</span>
+            <span class="lang-chip">English (India)</span>
+          </div>
+        </section>
+
+        <section class="site-section faq-list" aria-label="Frequently asked questions">
+          <h2>Privacy &amp; FAQ</h2>
+          <details open><summary>Does RukPay ever touch my card, UPI PIN, OTP, or address?</summary><p>Never. RukPay reads only visible cart/checkout summary rows locally in Chrome. It never collects payment credentials, cookies, passwords, or addresses, and never clicks merchant payment buttons.</p></details>
+          <details><summary>Is this published on the Chrome Web Store?</summary><p>Not yet. You can load the unpacked Manifest V3 extension directly from the repository in under two minutes using the “Set up Chrome” guide above.</p></details>
+          <details><summary>Does a voluntary pause guarantee savings?</summary><p>No. A cooldown pause is a local reminder only — RukPay keeps paused cart values strictly separate from verified savings.</p></details>
+        </section>
+
+        <footer class="site-footer">
+          <span>RukPay v0.4.0 · Pause before you pay.</span>
+          <span>Sarvam AI Year-End Hackathon 2026 · Save More Money</span>
+        </footer>
+
+        <dialog id="install-guide"><h2>Set up RukPay</h2><ol><li>Extract the RukPay project ZIP. Use the version that matches this page.</li><li>Open <code>chrome://extensions</code> on desktop and enable Developer mode.</li><li>Choose <b>Load unpacked</b> and select the <code>extension</code> folder.</li><li>Open a store checkout and click RukPay. For voice and AI, follow the <a href="https://github.com/indrak31/RukPay#quick-start" target="_blank" rel="noopener">backend setup guide</a>.</li></ol><form method="dialog"><button>Done</button></form></dialog>
+      </main>
+    <div class="page" hidden>
       <header class="header">
-        <img class="brand-logo" src="/assets/rukpay-wordmark-light.png" alt="RukPay" />
+        <a href="#home" aria-label="RukPay home"><img class="brand-logo" src="/assets/rukpay-wordmark-light.png" alt="RukPay" /></a>
         <div class="header-right">
           <span id="health-pill" class="status-pill">
             <span class="status-dot" aria-hidden="true"></span>
@@ -30,6 +139,7 @@
             <option value="od-IN">Odia</option>
             <option value="en-IN">English (India)</option>
           </select>
+          <button class="appearance" type="button"></button>
           <button id="config-btn" class="config-toggle" type="button" aria-label="API settings" title="API settings" aria-expanded="false" aria-controls="api-drawer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h9m4 0h5M8 4v6h4V4zM12 14v6h4v-6z"/></svg></button>
         </div>
       </header>
@@ -42,8 +152,8 @@
 
       <section class="intro-row">
         <div class="intro-copy">
-          <div class="eyebrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3Q10 12 2 13Q10 14 10 22Q11 14 19 13Q11 12 10 3ZM19 2v6M16 5h6"/></svg> Interactive demo</div>
-          <h1>Checkout playground<span>.</span></h1>
+          <div class="eyebrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3Q10 12 2 13Q10 14 10 22Q11 14 19 13Q11 12 10 3ZM19 2v6M16 5h6"/></svg> Sample data</div>
+          <h1>Sample checkout<span>.</span></h1>
           <p>Spot extra fees and see what you could save before you pay.</p>
         </div>
         <img class="bot" src="/assets/checkout-bot.png" alt="" />
@@ -65,7 +175,7 @@
         <section class="panel xray" aria-label="Bill X-Ray">
           <div class="panel-head">
             <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3m0 8v3q0 2-2 2h-3m-8 0H5q-2 0-2-2v-3M3 12h18"/></svg> Bill X-Ray</h2>
-            <span class="live">Live</span>
+            <span class="live">Demo</span>
           </div>
           <div class="xray-body">
             <div class="chart">
@@ -79,7 +189,17 @@
             <button id="strip-btn" class="btn btn-primary btn-full" type="button">Review add-ons <span>→</span></button>
             <div id="confirm-box" class="confirm-strip hidden" role="dialog" aria-label="Confirm action"></div>
             <div id="action-status" class="status-msg hidden" role="status"></div>
-            <button id="freeze-btn" class="btn btn-secondary btn-full" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M10 9v6m4-6v6"/></svg> Start 2h pause</button>
+            <div class="pause-row-inline">
+              <label for="pause-dur-select" class="hidden">Pause duration</label>
+              <select id="pause-dur-select" aria-label="Pause duration">
+                <option value="900000">15m</option>
+                <option value="1800000">30m</option>
+                <option value="3600000">1h</option>
+                <option value="7200000" selected>2h</option>
+                <option value="86400000">24h</option>
+              </select>
+              <button id="freeze-btn" class="btn btn-secondary btn-full" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M10 9v6m4-6v6"/></svg> Start pause</button>
+            </div>
             <div id="active-pauses-panel" class="pause-panel hidden" aria-label="Active voluntary pauses"></div>
             <hr class="divider" />
             <div class="mini-section-head"><h3>AI checkout review</h3><span class="mini-meta">Sarvam AI</span></div>
@@ -102,6 +222,7 @@
                 </svg>
                 <span>Play Voice Alert</span>
               </button>
+              <button id="stop-audio-btn" class="btn btn-secondary" type="button" disabled>Stop</button>
             </div>
 
             <!-- Budget Pause (local spending limit) -->
@@ -156,17 +277,65 @@
               </svg>
               <span id="mic-label">Record your reason</span>
             </button>
+            <button id="cancel-mic" type="button" class="btn btn-full" hidden>Cancel recording</button>
             <div id="verdict-box" class="verdict-box hidden" role="status"></div>
+
+            <hr class="divider" />
+            <div class="mini-section-head">
+              <span class="mini-title">Ask RukPay</span>
+              <span class="mini-meta">Grounded in demo cart</span>
+            </div>
+            <div class="typed-row">
+              <label for="ask-demo-input" class="hidden">Ask RukPay a question</label>
+              <input id="ask-demo-input" class="typed-input" type="text" maxlength="400" placeholder="Why is my bill so expensive?" />
+              <button id="ask-demo-btn" class="btn btn-secondary" type="button" style="height:36px;">Ask</button>
+            </div>
+            <div id="ask-demo-out" class="status-msg hidden" role="status"></div>
           </div>
         </section>
       </main>
+
+      <section class="site-section" style="margin-top:18px;" aria-label="Scan any bill">
+        <div class="demo-extra-card">
+          <h3>Scan Any Bill (Document AI)</h3>
+          <p class="section-sub" style="margin-bottom:10px;">Upload a receipt screenshot or PDF (PNG, JPEG, WEBP, PDF · max 10 MB). Sent only with your explicit consent and never retained.</p>
+          <div class="demo-tools-row" style="align-items:center;">
+            <input id="demo-bill-file" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" />
+            <label style="font-size:12.5px;display:flex;align-items:center;gap:6px;"><input id="demo-bill-consent" type="checkbox" /> Consent to parse via Sarvam Document AI</label>
+            <button id="demo-bill-scan-btn" class="btn btn-primary" type="button" disabled style="height:36px;">Extract Bill</button>
+          </div>
+          <div id="demo-bill-out" class="status-msg hidden" role="status" style="margin-top:10px;"></div>
+        </div>
+      </section>
 
       <footer class="footer-note">
         Simulated carts and fees for demonstration only. All store logos belong to their respective owners.
       </footer>
     </div>
 
+    </div>
     <script>
+      syncAppearance();
+      document.querySelectorAll(".appearance").forEach(btn => btn.onclick = () => {
+        localStorage.setItem("rukpay.theme", document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+        syncAppearance();
+      });
+      const home=document.querySelector('#home'), demo=document.querySelector('.page');
+      const destinations={Swiggy:'www.swiggy.com',Zomato:'www.zomato.com',Amazon:'www.amazon.in',Flipkart:'www.flipkart.com',Zepto:'www.zepto.com',Myntra:'www.myntra.com',Blinkit:'blinkit.com'};
+      for(const [name,host] of Object.entries(destinations)){
+        const link=document.createElement("a");
+        link.href="https://"+host+"/";link.rel="noopener noreferrer";link.target="_blank";
+        const icon=new Image(30,30);icon.src="/stores/"+name.toLowerCase()+".png";icon.alt="";
+        link.append(icon,name);document.getElementById('links').append(link);
+      }
+      document.querySelector('#install').onclick=()=>document.querySelector('#install-guide').showModal();
+      function routeHome(){
+        const isDemo=location.hash==='#demo';
+        home.hidden=isDemo;demo.hidden=!isDemo;
+        document.title=isDemo?'RukPay — Sample checkout':'RukPay — Pause before you pay';
+        window.scrollTo(0,0);
+      }
+      routeHome();window.addEventListener("hashchange",routeHome);
       const PAUSE_DURATION_MS = 2 * 60 * 60 * 1000;
       const STORAGE_API = "rukpay_demo_api_base";
       const STORAGE_LEDGER = "rukpay_demo_ledger_v2";
@@ -242,6 +411,15 @@
       let recordTimer = null;
       let pauseTickTimer = null;
       let lastAuditSeq = 0;
+      let revision = 0, playingAudio;
+      function cancelMic() {
+        if (mediaRecorder) mediaRecorder.onstop = null;
+        cleanupMic();
+        document.getElementById("mic-label").textContent = "Record your reason";
+      }
+      document.getElementById("cancel-mic").onclick = cancelMic;
+      window.addEventListener("hashchange", renderCheckout);
+      document.getElementById("lang-select").addEventListener("change", renderCheckout);
 
       function toPaise(rupees) {
         const n = Number(rupees);
@@ -388,7 +566,9 @@
           }
         }
 
-        const totalBeforePaise = itemsSubtotalPaise + requiredPaise + defaultOptPaise + userOptPaise;
+        let discountPaise = s.couponApplied ? 5000 : 0;
+        const rawBefore = itemsSubtotalPaise + requiredPaise + defaultOptPaise + userOptPaise;
+        const totalBeforePaise = Math.max(0, rawBefore - discountPaise);
         const remainingPaise = requiredPaise + userOptPaise;
         const totalAfterPaise = Math.max(0, totalBeforePaise - defaultOptPaise);
 
@@ -433,6 +613,7 @@
           budget,
           subtotal: itemsSubtotalPaise / 100,
           subtotal_paise: itemsSubtotalPaise,
+          discounts_paise: discountPaise,
           total: totalBeforePaise / 100,
           total_paise: totalBeforePaise,
           budget_limit: limitPaise != null ? limitPaise / 100 : null
@@ -576,13 +757,19 @@
         const draftName = root.querySelector("#custom-item-name");
         const keepDraft = draftName && root.dataset.rukpayMerchant === currentKey && root.querySelector("details").open;
         // Invalidate pending audits and confirmations when the cart changes.
+        revision++;
+        playingAudio?.pause();
+        cancelMic();
+        document.getElementById("typed-defense-input").value = "";
         lastAuditSeq++;
         lastAudio = null;
         document.getElementById("play-btn").disabled = true;
         document.getElementById("audit-btn").disabled = false;
         document.querySelector("#audit-btn span").textContent = "Run X-Ray Audit";
         for (const id of ["confirm-box", "action-status", "risk-box", "translated-box", "verdict-box"]) hideBox(id);
-        for (const id of ["audit-headline", "audit-quote", "tactics-list"]) document.getElementById(id).textContent = "";
+        document.getElementById("audit-headline").textContent = "Review charges locally or run Sarvam 105B";
+        document.getElementById("audit-quote").textContent = "Numbers are calculated locally in paise. Run X-Ray Audit or Translate Breakdown when ready.";
+        document.getElementById("tactics-list").textContent = "";
         const b = computeLocalBreakdown();
         root.setAttribute("data-rukpay-merchant", s.merchant);
         root.setAttribute("data-rukpay-hour", String(b.hour_local));
@@ -598,11 +785,12 @@
               </div>
               <div class="item-right">
                 <div class="qty-ctrl">
-                  <button type="button" data-qty-idx="${idx}" data-delta="-1" aria-label="Decrease quantity">−</button>
+                  <button type="button" data-qty-idx="${idx}" data-delta="-1" ${s.items.length===1&&it.qty===1?"disabled":""} aria-label="Decrease quantity">−</button>
                   <span>${it.qty}</span>
-                  <button type="button" data-qty-idx="${idx}" data-delta="1" aria-label="Increase quantity">+</button>
+                  <button type="button" data-qty-idx="${idx}" data-delta="1" ${it.qty>=99?"disabled":""} aria-label="Increase quantity">+</button>
                 </div>
                 <strong>${formatPaise(toPaise(it.price) * it.qty)}</strong>
+                ${s.items.length > 1 ? `<button type="button" class="remove-item-btn" data-remove-idx="${idx}" aria-label="Remove ${escapeHtml(it.name)}">✕</button>` : ""}
               </div>
             </div>`
           )
@@ -650,11 +838,17 @@
           <h3>Fees &amp; add-ons</h3>
           ${feesHtml}
 
+          <div class="coupon-row">
+            <span>Sample coupon: <strong>SAVE50</strong> (−₹50)</span>
+            <button type="button" id="toggle-coupon-btn" class="btn btn-secondary" style="height:30px;padding:0 10px;font-size:12px;">${s.couponApplied ? "Remove" : "Apply"}</button>
+          </div>
+
           <div class="total-block">
             <div class="subtotal-row">
               <span>Items subtotal</span>
               <span id="sim-subtotal">${formatPaise(b.itemsSubtotalPaise)}</span>
             </div>
+            ${b.discounts_paise > 0 ? `<div class="subtotal-row"><span>Coupon SAVE50</span><span>−${formatPaise(b.discounts_paise)}</span></div>` : ""}
             <div class="total-row">
               <span>To Pay</span>
               <span data-rukpay-total>${formatPaise(b.totalBeforePaise)}</span>
@@ -695,6 +889,7 @@
             const idx = Number(btn.dataset.qtyIdx);
             const delta = Number(btn.dataset.delta);
             const next = s.items[idx].qty + delta;
+            if(next>99)return;
             if (next <= 0 && s.items.length > 1) s.items.splice(idx, 1);
             else s.items[idx].qty = Math.max(1, next);
             renderCheckout();
@@ -702,10 +897,27 @@
           });
         });
 
+        root.querySelectorAll("[data-remove-idx]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.removeIdx);
+            if (s.items.length > 1) s.items.splice(idx, 1);
+            renderCheckout();
+            window.dispatchEvent(new CustomEvent("rukpay:rescan"));
+          });
+        });
+
+        root.querySelector("#toggle-coupon-btn")?.addEventListener("click", () => {
+          s.couponApplied = !s.couponApplied;
+          renderCheckout();
+          window.dispatchEvent(new CustomEvent("rukpay:rescan"));
+        });
+
         root.querySelector("#add-item-btn").addEventListener("click", () => {
           const name = root.querySelector("#custom-item-name").value.trim();
           const price = parseFloat(root.querySelector("#custom-item-price").value || "0");
-          if (!name || !Number.isFinite(price) || price <= 0) return;
+          if (!name || !Number.isFinite(price) || price < .01 || price > 1000000 || s.items.length>=50) {
+            showBox("action-status","Enter a name and a valid price (up to ₹10,00,000). Limit 50 lines.","status-msg");return;
+          }
           root.querySelector("#custom-item-name").value = "";
           root.querySelector("#custom-item-price").value = "";
           s.items.push({ name: name.slice(0, 80), price, mrp: 0, qty: 1 });
@@ -726,7 +938,6 @@
 
         root.querySelector("#sim-pay-btn").addEventListener("click", () => {
           document.querySelector(".xray").scrollIntoView({block: "start"});
-          if (document.querySelector("#health-pill.status-ok")) runAudit();
           window.dispatchEvent(new CustomEvent("rukpay:rescan"));
         });
 
@@ -746,7 +957,11 @@
 
       function playAudio(audioObj) {
         if (!audioObj?.audio_base64) return;
-        const audio = new Audio(`data:${audioObj.mime_type || "audio/wav"};base64,${audioObj.audio_base64}`);
+        playingAudio?.pause();
+        const audio = playingAudio = new Audio(`data:${audioObj.mime_type || "audio/wav"};base64,${audioObj.audio_base64}`);
+        const stopBtn = document.getElementById("stop-audio-btn");
+        if (stopBtn) stopBtn.disabled = false;
+        audio.onended = () => { if (stopBtn) stopBtn.disabled = true; };
         audio.play().catch(() => {
           showBox("action-status", "Audio ready — click “Play Voice Alert” to listen.", "status-msg");
         });
@@ -756,7 +971,7 @@
         const pill = document.getElementById("health-pill");
         const txt = document.getElementById("health-text");
         try {
-          const resp = await fetch(`${getApiBase()}/health`);
+          const resp = await fetch(`${getApiBase()}/health`, {signal: AbortSignal.timeout(4500)});
           const data = await resp.json();
           if (resp.ok && data.ready) {
             pill.className = "status-pill status-ok";
@@ -786,7 +1001,7 @@
         const payload = {
           source: "simulator",
           merchant: b.merchant,
-          items: b.items,
+          items: [],
           fees: b.fees,
           subtotal: b.subtotal,
           subtotal_paise: b.subtotal_paise,
@@ -804,6 +1019,7 @@
 
         try {
           const resp = await fetch(`${getApiBase()}/api/intercept`, {
+            signal: AbortSignal.timeout(30000),
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(payload)
@@ -813,8 +1029,9 @@
           if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
 
           const a = data.analysis || {};
-          const score = Number(a.risk_score ?? 0);
-          const lvl = String(a.risk_level || "LOW").toUpperCase();
+          if (!Number.isFinite(a.risk_score) || !a.risk_level) throw Error("No assessment available");
+          const score = a.risk_score;
+          const lvl = String(a.risk_level).toUpperCase();
           const riskBox = document.getElementById("risk-box");
           riskBox.className = `risk-box ${lvl === "CRITICAL" || lvl === "HIGH" ? "risk-high" : lvl === "MEDIUM" ? "risk-med" : "risk-low"}`;
           document.getElementById("risk-score").textContent = `${score}`;
@@ -853,6 +1070,7 @@
       }
 
       async function translateBreakdown() {
+        const version = revision;
         const btn = document.getElementById("translate-btn");
         const box = document.getElementById("translated-box");
         const b = computeLocalBreakdown();
@@ -862,6 +1080,7 @@
         btn.querySelector("span").textContent = "Translating…";
         try {
           const resp = await fetch(`${getApiBase()}/api/translate`, {
+            signal: AbortSignal.timeout(30000),
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -872,15 +1091,15 @@
             })
           });
           const data = await resp.json().catch(() => ({}));
+          if (version !== revision) return;
           if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
           const fb = data.fallback_used ? " · fallback model" : "";
-          const warn = data.amounts_verified === false
-            ? `<div style="margin-top:5px;color:var(--warn);font-size:12px;">Double-check amounts above: some digits changed in translation.</div>`
-            : "";
+          if (!data.amounts_verified) throw Error("The translated amounts changed. Check the original bill.");
           box.className = "translated-box";
-          box.innerHTML = `<div style="font-size:12px;color:#96a0b2;margin-bottom:4px;font-weight:600;">${escapeHtml(data.model)}${fb} · ${escapeHtml(data.target_language_code)}</div><div>${escapeHtml(data.translated_text)}</div>${warn}`;
+          box.innerHTML = `<div style="font-size:12px;color:#96a0b2;margin-bottom:4px;font-weight:600;">${escapeHtml(data.model)}${fb} · ${escapeHtml(data.target_language_code)}</div><div>${escapeHtml(data.translated_text)}</div>`;
           box.classList.remove("hidden");
         } catch (err) {
+          if (version !== revision) return;
           box.className = "translated-box status-err-msg";
           box.textContent = `Translation unavailable: ${err.message}`;
           box.classList.remove("hidden");
@@ -977,16 +1196,18 @@
             return;
           }
           const now = Date.now();
+          const durMs = Number(document.getElementById("pause-dur-select")?.value) || PAUSE_DURATION_MS;
+          const durLabel = document.getElementById("pause-dur-select")?.selectedOptions?.[0]?.textContent || "2h";
           fresh.activePauses.unshift({
             cartId: b.cartId,
             merchant: b.merchant,
             amountPaise: b.totalBeforePaise,
             frozenAt: now,
-            unlockAt: now + PAUSE_DURATION_MS
+            unlockAt: now + durMs
           });
           saveLedger(fresh);
           renderCheckout();
-          showBox("action-status", `Voluntary 2h pause started for ${b.merchant} (${formatPaise(b.totalBeforePaise)}). Tracked separately from savings.`, "status-msg status-ok-msg");
+          showBox("action-status", `Voluntary ${durLabel} pause started for ${b.merchant} (${formatPaise(b.totalBeforePaise)}). Tracked separately from savings.`, "status-msg status-ok-msg");
         });
       }
 
@@ -1022,6 +1243,7 @@
       }
 
       async function submitTypedDefense() {
+        const version = revision;
         const input = document.getElementById("typed-defense-input");
         const btn = document.getElementById("typed-defense-btn");
         const explanation = input.value.trim();
@@ -1031,12 +1253,13 @@
         const b = computeLocalBreakdown();
         try {
           const resp = await fetch(`${getApiBase()}/api/rebuttal/text`, {
+            signal: AbortSignal.timeout(30000),
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               explanation,
               merchant: b.merchant,
-              items: b.items,
+              items: [],
               fees: b.fees,
               subtotal: b.subtotal,
               total: b.total,
@@ -1047,10 +1270,12 @@
             })
           });
           const data = await resp.json().catch(() => ({}));
+          if (version !== revision) return;
           if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
           renderVerdict(data);
           input.value = "";
         } catch (err) {
+          if (version !== revision) return;
           const verdictBox = document.getElementById("verdict-box");
           verdictBox.className = "verdict-box verdict-freeze";
           verdictBox.textContent = `Explanation unavailable: ${err.message}`;
@@ -1063,6 +1288,7 @@
 
       function cleanupMic() {
         clearTimeout(recordTimer);
+        document.getElementById("cancel-mic").hidden = true;
         recordTimer = null;
         if (activeStream) {
           activeStream.getTracks().forEach((t) => t.stop());
@@ -1076,6 +1302,7 @@
       window.addEventListener("beforeunload", cleanupMic);
 
       async function submitDefenseAudio(blob) {
+        const version = revision;
         const micBtn = document.getElementById("mic-btn");
         const micLabel = document.getElementById("mic-label");
         micBtn.disabled = true;
@@ -1090,11 +1317,13 @@
         fd.append("hour_local", String(b.hour_local));
 
         try {
-          const resp = await fetch(`${getApiBase()}/api/rebuttal`, { method: "POST", body: fd });
+          const resp = await fetch(`${getApiBase()}/api/rebuttal`, { signal: AbortSignal.timeout(30000), method: "POST", body: fd });
           const data = await resp.json().catch(() => ({}));
+          if (version !== revision) return;
           if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
           renderVerdict(data);
         } catch (err) {
+          if (version !== revision) return;
           const verdictBox = document.getElementById("verdict-box");
           verdictBox.className = "verdict-box verdict-freeze";
           verdictBox.textContent = `Voice defense unavailable: ${err.message}`;
@@ -1106,6 +1335,7 @@
       }
 
       async function toggleMic() {
+        const version = revision;
         const micLabel = document.getElementById("mic-label");
         if (isRecording && mediaRecorder) {
           clearTimeout(recordTimer);
@@ -1115,6 +1345,7 @@
         }
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          if (version !== revision) { stream.getTracks().forEach(t => t.stop()); return; }
           activeStream = stream;
           chunks = [];
           mediaRecorder = new MediaRecorder(stream);
@@ -1129,6 +1360,7 @@
             micLabel.textContent = "Record your reason";
           };
           mediaRecorder.start();
+          document.getElementById("cancel-mic").hidden = false;
           isRecording = true;
           micLabel.textContent = "Listening… Click to Stop & Judge";
           recordTimer = setTimeout(() => {
@@ -1138,6 +1370,7 @@
             }
           }, 10000);
         } catch (err) {
+          if (version !== revision) return;
           cleanupMic();
           const verdictBox = document.getElementById("verdict-box");
           verdictBox.className = "verdict-box verdict-freeze";
@@ -1149,6 +1382,72 @@
       // Bindings
       document.getElementById("audit-btn").addEventListener("click", runAudit);
       document.getElementById("play-btn").addEventListener("click", () => playAudio(lastAudio));
+      document.getElementById("stop-audio-btn")?.addEventListener("click", () => {
+        if (playingAudio) { playingAudio.pause(); playingAudio.currentTime = 0; }
+        document.getElementById("stop-audio-btn").disabled = true;
+      });
+      document.getElementById("ask-demo-btn")?.addEventListener("click", async () => {
+        const input = document.getElementById("ask-demo-input");
+        const out = document.getElementById("ask-demo-out");
+        const q = input.value.trim();
+        if (q.length < 2) return;
+        out.className = "status-msg";
+        out.textContent = "Asking Sarvam 105B…";
+        out.classList.remove("hidden");
+        const b = computeLocalBreakdown();
+        try {
+          const resp = await fetch(`${getApiBase()}/api/ask`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(25000),
+            body: JSON.stringify({
+              question: q,
+              merchant: b.merchant,
+              fees: b.fees,
+              subtotal_paise: b.subtotal_paise,
+              total_paise: b.total_paise,
+              budget_limit_paise: getBudgetLimitPaise(),
+              language_code: b.language_code,
+            }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+          out.textContent = data.answer;
+        } catch (err) {
+          out.className = "status-msg status-err-msg";
+          out.textContent = `Ask RukPay unavailable: ${err.message}`;
+        }
+      });
+      const dFile = document.getElementById("demo-bill-file");
+      const dConsent = document.getElementById("demo-bill-consent");
+      const dScanBtn = document.getElementById("demo-bill-scan-btn");
+      const syncDemoScan = () => { if (dScanBtn) dScanBtn.disabled = !(dFile?.files?.length && dConsent?.checked); };
+      dFile?.addEventListener("change", syncDemoScan);
+      dConsent?.addEventListener("change", syncDemoScan);
+      dScanBtn?.addEventListener("click", async () => {
+        const out = document.getElementById("demo-bill-out");
+        const f = dFile.files?.[0];
+        if (!f || !dConsent.checked) return;
+        dScanBtn.disabled = true;
+        out.className = "status-msg";
+        out.textContent = "Parsing via Sarvam Document AI…";
+        out.classList.remove("hidden");
+        try {
+          const fd = new FormData();
+          fd.append("file", f);
+          fd.append("consent", "true");
+          fd.append("language_code", document.getElementById("lang-select").value || "en-IN");
+          const resp = await fetch(`${getApiBase()}/api/bill/scan`, { method: "POST", body: fd, signal: AbortSignal.timeout(60000) });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+          out.textContent = `${data.summary_text} (${data.model}; file not retained)`;
+        } catch (err) {
+          out.className = "status-msg status-err-msg";
+          out.textContent = `Document AI unavailable: ${err.message}`;
+        } finally {
+          syncDemoScan();
+        }
+      });
       document.getElementById("strip-btn").addEventListener("click", reviewOptionalAddOns);
       document.getElementById("freeze-btn").addEventListener("click", confirmPauseCart);
       document.getElementById("translate-btn").addEventListener("click", translateBreakdown);
