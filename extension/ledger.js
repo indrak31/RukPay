@@ -14,6 +14,13 @@
   "use strict";
 
   const PAUSE_DURATION_MS = 2 * 60 * 60 * 1000;
+  const PAUSE_PRESETS_MS = {
+    "15m": 15 * 60 * 1000,
+    "30m": 30 * 60 * 1000,
+    "1h": 60 * 60 * 1000,
+    "2h": 2 * 60 * 60 * 1000,
+    "24h": 24 * 60 * 60 * 1000,
+  };
 
   function toIntPaise(val) {
     const n = Number(val);
@@ -237,14 +244,19 @@
     if (existing) {
       return { vault: syncMirrors(vault), started: false, reason: "already_paused", pause: existing };
     }
+    const rawDur = Number(entry.durationMs);
+    const durationMs = Number.isFinite(rawDur) && rawDur >= 60_000 && rawDur <= 48 * 60 * 60 * 1000
+      ? Math.round(rawDur)
+      : PAUSE_DURATION_MS;
     const pause = {
       cartId,
       merchant: String(entry.merchant || "Checkout"),
       amountPaise,
-      note: String(entry.note || "Voluntary 2-hour pause (not counted as savings)"),
+      note: String(entry.note || "Voluntary pause (not counted as savings)"),
       source: entry.source === "simulator" ? "simulator" : "live_merchant",
       frozenAt: now,
-      unlockAt: now + PAUSE_DURATION_MS
+      durationMs,
+      unlockAt: now + durationMs
     };
     vault.activePauses = [pause, ...(vault.activePauses || [])].slice(0, 25);
     vault.events.unshift({
@@ -294,6 +306,7 @@
 
   const api = {
     PAUSE_DURATION_MS,
+    PAUSE_PRESETS_MS,
     toIntPaise,
     rupeesToPaise,
     emptyLedger,
