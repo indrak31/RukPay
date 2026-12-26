@@ -25,3 +25,15 @@ services:
         value: sarvam-translate:v1
       - key: SARVAM_TRANSLATE_FALLBACK_MODEL
         value: mayura:v1
+      - key: SARVAM_COWORK_AGENT_ID
+        sync: false
+      - key: SAMVAAD_API_KEY
+        sync: false
+      - key: SAMVAAD_ORG_ID
+        sync: false
+      - key: SAMVAAD_WORKSPACE_ID
+        sync: false
+      - key: SAMVAAD_APP_ID
+        sync: false
+      - key: RUKPAY_ALLOWED_ORIGINS
+        sync: false
