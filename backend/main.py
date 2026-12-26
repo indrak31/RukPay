@@ -23,7 +23,9 @@ from pydantic import BaseModel, Field
 from billing import (
     build_trusted_summary_text,
     compute_checkout_breakdown,
+    extract_number_tokens,
     paise_to_rupees,
+    parse_bill_text_to_draft,
 )
 from sarvam_client import (
     LANGUAGE_CONFIG,
@@ -32,8 +34,11 @@ from sarvam_client import (
     SarvamQuotaError,
     SarvamUpstreamError,
     analyze_checkout_with_105b,
+    ask_rukpay_with_105b,
+    get_samvaad_status,
     is_sarvam_configured,
     judge_rebuttal_with_105b,
+    parse_document_with_sarvam_doc_ai,
     synthesize_speech_bulbul,
     transcribe_speech_saaras,
     translate_with_sarvam,
@@ -46,8 +51,15 @@ STORES_DIR = BASE_DIR / "extension" / "stores"
 FONTS_DIR = BASE_DIR / "extension" / "fonts"
 
 MAX_AUDIO_BYTES = int(os.getenv("RUKPAY_MAX_AUDIO_BYTES", str(8 * 1024 * 1024)))
+MAX_DOCUMENT_BYTES = int(os.getenv("RUKPAY_MAX_DOCUMENT_BYTES", str(10 * 1024 * 1024)))
 RATE_LIMIT_PER_MIN = int(os.getenv("RUKPAY_RATE_LIMIT_PER_MIN", "60"))
 MAX_CONCURRENT_AI = max(1, int(os.getenv("RUKPAY_MAX_CONCURRENT_AI", "6")))
+ALLOWED_DOCUMENT_TYPES = {
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "application/pdf",
+}
 ALLOWED_AUDIO_TYPES = {
     "audio/webm",
     "audio/wav",
@@ -78,10 +90,10 @@ def _get_allowed_origins() -> List[str]:
 
 app = FastAPI(
     title="RukPay — Checkout Intercept API",
-    version="0.3.0",
+    version="0.4.0",
     description=(
         "Deterministic checkout bill breakdown & Sarvam AI explanation API "
-        "(105B + Bulbul + Saaras + Sarvam Translate / Mayura)."
+        "(105B + Bulbul + Saaras + Sarvam Translate / Mayura + Document AI)."
     ),
 )
 
@@ -95,6 +107,9 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
+BRANDING_DIR = BASE_DIR / "extension" / "branding"
+if BRANDING_DIR.is_dir():
+    app.mount("/branding", StaticFiles(directory=str(BRANDING_DIR)), name="branding")
 if ASSETS_DIR.is_dir():
     app.mount("/assets", StaticFiles(directory=str(ASSETS_DIR)), name="assets")
 if STORES_DIR.is_dir():
@@ -229,6 +244,7 @@ async def serve_demo() -> FileResponse:
 async def health() -> Dict[str, Any]:
     """Basic process liveness plus safe boolean readiness fields."""
     configured, fallback_configured = is_sarvam_configured()
+    samvaad = get_samvaad_status()
     return {
         "status": "ok",
         "ready": configured,
@@ -236,14 +252,43 @@ async def health() -> Dict[str, Any]:
         "version": app.version,
         "sarvam_key_configured": configured,
         "fallback_key_configured": fallback_configured,
+        "capabilities": {
+            "reasoning_105b": configured,
+            "tts_bulbul": configured,
+            "stt_saaras": configured,
+            "translate": configured,
+            "document_ai": configured,
+            "voice_agents_samvaad": samvaad["configured"],
+        },
         "models": {
             "reasoning": os.getenv("SARVAM_CHAT_MODEL", "sarvam-105b"),
             "tts": os.getenv("SARVAM_TTS_MODEL", "bulbul:v4-flash"),
             "stt": os.getenv("SARVAM_STT_MODEL", "saaras:v4"),
             "translate": os.getenv("SARVAM_TRANSLATE_MODEL", "sarvam-translate:v1"),
+            "document_ai": "sarvam-vision (doc-ai/v1)",
         },
         "supported_languages": {k: v["label"] for k, v in LANGUAGE_CONFIG.items()},
         "timestamp": datetime.now().isoformat(),
+    }
+
+
+@app.get("/api/capabilities")
+async def capabilities() -> Dict[str, Any]:
+    """Expose honest integration readiness without secrets."""
+    configured, fallback_configured = is_sarvam_configured()
+    samvaad = get_samvaad_status()
+    return {
+        "version": app.version,
+        "sarvam_configured": configured,
+        "fallback_key_configured": fallback_configured,
+        "products": [
+            {"name": "Sarvam 105B", "model": os.getenv("SARVAM_CHAT_MODEL", "sarvam-105b"), "configured": configured},
+            {"name": "Bulbul TTS", "model": os.getenv("SARVAM_TTS_MODEL", "bulbul:v4-flash"), "configured": configured},
+            {"name": "Saaras STT", "model": os.getenv("SARVAM_STT_MODEL", "saaras:v4"), "configured": configured},
+            {"name": "Sarvam Translate / Mayura", "model": os.getenv("SARVAM_TRANSLATE_MODEL", "sarvam-translate:v1"), "configured": configured},
+            {"name": "Document AI (Sarvam Vision)", "model": "doc-ai/v1/job/parse", "configured": configured},
+            {"name": "Voice Agents (Samvaad)", "model": "apps.sarvam.ai", "configured": samvaad["configured"], "note": samvaad["note"]},
+        ],
     }
 
 
@@ -394,13 +439,17 @@ async def translate_endpoint(req: TranslateRequest, request: Request) -> Dict[st
         raise HTTPException(status_code=400, detail=f"Unsupported target_language_code: {req.target_language_code}")
     async with _ai_semaphore:
         try:
-            return await translate_with_sarvam(
+            result = await translate_with_sarvam(
                 text=text,
                 target_language_code=req.target_language_code,
                 source_language_code=req.source_language_code,
                 mode=req.mode,
                 model=req.model,
             )
+            verified = extract_number_tokens(text) == extract_number_tokens(result.get("translated_text", ""))
+            if not verified or not result.get("amounts_verified"):
+                raise SarvamInvalidOutputError("Translation changed the bill amounts.")
+            return result
         except Exception as exc:
             raise _map_sarvam_error(exc) from exc
 
@@ -550,6 +599,218 @@ async def voice_rebuttal(
             return result
         except Exception as exc:
             raise _map_sarvam_error(exc) from exc
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=2, max_length=500)
+    merchant: Optional[str] = Field(default=None, max_length=60)
+    items: List[CartItem] = Field(default_factory=list, max_length=50)
+    fees: List[FeeItem] = Field(default_factory=list, max_length=50)
+    subtotal_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    total_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    budget_limit_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    daily_remaining_paise: Optional[int] = Field(default=None, ge=-500_000_000, le=500_000_000)
+    language_code: str = Field(default="en-IN", max_length=16)
+    include_audio: bool = False
+    history: List[Dict[str, str]] = Field(default_factory=list, max_length=8)
+
+
+class BillExplainRequest(BaseModel):
+    merchant: str = Field(default="Scanned Bill", max_length=60)
+    items: List[CartItem] = Field(default_factory=list, max_length=50)
+    fees: List[FeeItem] = Field(default_factory=list, max_length=50)
+    subtotal_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    total_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    budget_limit_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    language_code: str = Field(default="en-IN", max_length=16)
+    include_audio: bool = False
+    translate_to: Optional[str] = Field(default=None, max_length=16)
+
+
+@app.post("/api/ask")
+async def ask_rukpay_endpoint(req: AskRequest, request: Request) -> Dict[str, Any]:
+    """Conversational shopping assistant grounded in the active cart (when present)."""
+    _check_rate_limit(request)
+    if req.language_code not in LANGUAGE_CONFIG:
+        raise HTTPException(status_code=400, detail=f"Unsupported language_code: {req.language_code}")
+
+    breakdown: Optional[Dict[str, Any]] = None
+    if req.merchant and (req.total_paise is not None or req.items or req.fees):
+        try:
+            breakdown = compute_checkout_breakdown(
+                merchant=req.merchant,
+                items=[i.model_dump() for i in req.items],
+                fees=[f.model_dump() for f in req.fees],
+                stated_subtotal_paise=req.subtotal_paise,
+                stated_total_paise=req.total_paise,
+                budget_limit_paise=req.budget_limit_paise,
+                default_source="merchant_dom",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    async with _ai_semaphore:
+        try:
+            reply = await ask_rukpay_with_105b(
+                question=req.question,
+                breakdown=breakdown,
+                budget_limit_paise=req.budget_limit_paise,
+                daily_remaining_paise=req.daily_remaining_paise,
+                language_code=req.language_code,
+                history=req.history,
+            )
+        except Exception as exc:
+            raise _map_sarvam_error(exc) from exc
+
+        audio_payload: Optional[Dict[str, Any]] = None
+        audio_error: Optional[str] = None
+        if req.include_audio and reply.get("answer"):
+            try:
+                audio_payload = await synthesize_speech_bulbul(
+                    text=reply["answer"][:480],
+                    language_code=req.language_code,
+                )
+            except Exception as exc:
+                audio_error = str(exc)
+
+    return {
+        **reply,
+        "audio": audio_payload,
+        "audio_error": audio_error,
+    }
+
+
+@app.post("/api/bill/scan")
+async def scan_bill_endpoint(
+    request: Request,
+    file: UploadFile = File(...),
+    consent: bool = Form(False),
+    language_code: str = Form("en-IN"),
+) -> Dict[str, Any]:
+    """
+    Scan Any Bill using Sarvam Document AI (/doc-ai/v1/job/parse).
+    Requires explicit user consent. Validates file type and size.
+    Does not retain uploaded documents on disk.
+    """
+    _check_rate_limit(request)
+    if not consent:
+        raise HTTPException(
+            status_code=400,
+            detail="Explicit consent is required before uploading a bill to Sarvam Document AI.",
+        )
+    if language_code not in LANGUAGE_CONFIG:
+        raise HTTPException(status_code=400, detail=f"Unsupported language_code: {language_code}")
+
+    raw_ct = (file.content_type or "").split(";")[0].strip().lower()
+    if raw_ct not in ALLOWED_DOCUMENT_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported file type. Upload a PNG, JPEG, WEBP image or PDF bill.",
+        )
+
+    doc_bytes = await file.read(MAX_DOCUMENT_BYTES + 1)
+    if not doc_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(doc_bytes) > MAX_DOCUMENT_BYTES:
+        raise HTTPException(status_code=413, detail="Uploaded file exceeds maximum allowed size (10 MB).")
+
+    safe_name = Path(file.filename or "bill.png").name[:80]
+    async with _ai_semaphore:
+        try:
+            doc_res = await parse_document_with_sarvam_doc_ai(
+                doc_bytes,
+                filename=safe_name,
+                content_type=raw_ct,
+                language_code=language_code,
+            )
+        except Exception as exc:
+            raise _map_sarvam_error(exc) from exc
+
+    draft = parse_bill_text_to_draft(doc_res.get("raw_text", ""))
+    return {
+        "model": doc_res.get("model"),
+        "status": doc_res.get("status"),
+        "language_code": language_code,
+        "draft": draft,
+        "summary_text": build_trusted_summary_text(draft["breakdown"]),
+        "raw_preview": doc_res.get("raw_text", "")[:2500],
+        "retained": False,
+    }
+
+
+@app.post("/api/bill/explain")
+async def explain_scanned_bill(req: BillExplainRequest, request: Request) -> Dict[str, Any]:
+    """
+    Recompute exact paise breakdown after user edits a scanned/manual bill,
+    and optionally explain (105B), translate (Sarvam Translate), and speak (Bulbul).
+    """
+    _check_rate_limit(request)
+    if req.language_code not in LANGUAGE_CONFIG:
+        raise HTTPException(status_code=400, detail=f"Unsupported language_code: {req.language_code}")
+
+    try:
+        bd = compute_checkout_breakdown(
+            merchant=req.merchant,
+            items=[i.model_dump() for i in req.items],
+            fees=[f.model_dump() for f in req.fees],
+            stated_subtotal_paise=req.subtotal_paise,
+            stated_total_paise=req.total_paise,
+            budget_limit_paise=req.budget_limit_paise,
+            default_source="api_client",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    summary_text = build_trusted_summary_text(bd)
+    analysis: Optional[Dict[str, Any]] = None
+    translation: Optional[Dict[str, Any]] = None
+    audio_payload: Optional[Dict[str, Any]] = None
+    ai_error: Optional[str] = None
+    audio_error: Optional[str] = None
+
+    async with _ai_semaphore:
+        try:
+            analysis = await analyze_checkout_with_105b(
+                breakdown=bd,
+                hour_local=datetime.now().hour,
+                passive_stats={"checkouts_this_week": 0, "late_night_checkouts": 0},
+                language_code=req.language_code,
+            )
+        except Exception as exc:
+            ai_error = str(exc)
+
+        if req.translate_to and req.translate_to in LANGUAGE_CONFIG and req.translate_to != "en-IN":
+            try:
+                tr = await translate_with_sarvam(
+                    text=summary_text,
+                    source_language_code="en-IN",
+                    target_language_code=req.translate_to,
+                )
+                verified = extract_number_tokens(summary_text) == extract_number_tokens(tr.get("translated_text", ""))
+                if verified and tr.get("amounts_verified"):
+                    translation = tr
+            except Exception:
+                translation = None
+
+        script = (analysis or {}).get("voice_script") or summary_text
+        if req.include_audio and script:
+            try:
+                audio_payload = await synthesize_speech_bulbul(
+                    text=script[:480],
+                    language_code=req.language_code,
+                )
+            except Exception as exc:
+                audio_error = str(exc)
+
+    return {
+        "breakdown": bd,
+        "summary_text": summary_text,
+        "analysis": analysis,
+        "translation": translation,
+        "audio": audio_payload,
+        "ai_error": ai_error,
+        "audio_error": audio_error,
+    }
 
 
 if __name__ == "__main__":
