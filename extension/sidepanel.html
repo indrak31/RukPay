@@ -39,6 +39,7 @@
           <div class="s-row"><span>Backend</span><strong id="st-backend">Checking…</strong></div>
           <div class="s-row"><span>Sarvam AI</span><strong id="st-ai">Checking…</strong></div>
           <div class="s-row"><span>Microphone</span><strong id="st-mic">Ask on use</strong></div>
+          <div class="s-row"><span>Sarvam tools</span><button id="st-tools-btn" type="button" class="link-quiet" data-open-drawer="tools">View 11 tools →</button></div>
         </div>
       </section>
 
@@ -150,8 +151,12 @@
 
         <!-- Compact privacy footer for idle/merchant views -->
         <footer id="shield-footer" class="shield-footer">
-          <span>Local-first reading · No payment access</span>
-          <button type="button" class="link-quiet" data-open-drawer="ask">Ask RukPay</button>
+          <span>Local-first · No payment access</span>
+          <span class="footer-links">
+            <button type="button" class="link-quiet" data-open-drawer="tools">All 11 tools</button>
+            <span class="sep" aria-hidden="true">·</span>
+            <button type="button" class="link-quiet" data-open-drawer="ask">Ask RukPay</button>
+          </span>
         </footer>
       </main>
 
@@ -190,7 +195,11 @@
         <div class="section-block block-footer">
           <label for="plan-intention-input" class="setting-label">Purchase intention note (optional)</label>
           <input id="plan-intention-input" class="field-input" type="text" maxlength="250" style="width:100%;" placeholder="e.g. Weekly groceries for home" />
-          <p class="fine" style="margin:0;">Sent to Sarvam Prism only when you run a Purchase Assessment.</p>
+          <p class="fine" style="margin:0;">Feeds Sarvam Prism when you run a risk check at checkout.</p>
+          <div class="wf-next-row">
+            <button type="button" class="flat-btn" data-go-tab="shield" style="height:34px;flex:1;">Next: Check a cart →</button>
+            <button type="button" class="flat-btn" data-open-drawer="scan" style="height:34px;flex:1;">Scan a bill</button>
+          </div>
         </div>
       </section>
 
@@ -276,13 +285,12 @@
           <div id="lv-context-note" class="fine lv-context-note">Saaras v4 · Sarvam 105B · Bulbul v4-flash</div>
         </div>
 
-        <details class="section-block lv-samvaad-details">
-          <summary class="lv-samvaad-summary">Advanced: Samvaad Voice Agents session</summary>
-          <div class="block-head" style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
-            <h2 class="block-title">Talk to RukPay</h2>
+        <details id="va-details" class="section-block lv-samvaad-details">
+          <summary class="lv-samvaad-summary">
+            <span>Samvaad Voice Agents</span>
             <span id="va-status-pill" class="state-pill warn">Checking…</span>
-          </div>
-          <p class="fine" style="margin-top:0;">Read-only Voice Agents session with isolated bearer auth. Never places orders or modifies your budget.</p>
+          </summary>
+          <p class="fine" style="margin-top:10px;">Read-only Voice Agents session with isolated bearer auth. Never places orders or modifies your budget.</p>
           <label class="consent-row">
             <input id="va-consent" type="checkbox" />
             <span>Share only aggregate cart totals, fees, budget, and weekly summary with this read-only voice session.</span>
@@ -327,7 +335,7 @@
             </div>
           </div>
 
-          <div class="section-block">
+          <div id="cw-section" class="section-block">
             <div class="block-head" style="display:flex;justify-content:space-between;align-items:center;">
               <h2 class="block-title">Cowork spending plan</h2>
               <span id="cw-status-pill" class="state-pill warn">Checking…</span>
@@ -343,7 +351,7 @@
             <div id="cw-output" class="fine" role="status" aria-live="polite"></div>
           </div>
 
-          <div class="section-block block-footer">
+          <div id="cs-section" class="section-block block-footer">
             <div class="block-head" style="width:100%;display:flex;justify-content:space-between;align-items:center;">
               <h2 class="block-title">Content Studio weekly recap</h2>
               <span class="state-pill">Dubbing API</span>
@@ -532,6 +540,16 @@
 
         <div id="bill-scan-status" class="fine" role="status" aria-live="polite"></div>
         <div id="bill-scan-result" class="bill-scan-result hidden"></div>
+      </section>
+
+      <!-- DRAWER: ALL 11 SARVAM TOOLS & WORKFLOW -->
+      <section id="drawer-tools" class="drawer hidden" role="dialog" aria-label="All Sarvam AI tools">
+        <div class="drawer-head">
+          <h2>Sarvam Toolkit</h2>
+          <button type="button" class="tool-btn" data-close-drawer aria-label="Close Sarvam Toolkit">✕</button>
+        </div>
+        <p id="tools-summary" class="fine" style="margin:0 0 10px;">Checking live backend status…</p>
+        <div id="tools-list" class="tk-list"></div>
       </section>
     </div>
 

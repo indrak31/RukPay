@@ -110,6 +110,12 @@ const typedSendBtn = document.getElementById("typed-send-btn");
 // Drawers
 const drawerAsk = document.getElementById("drawer-ask");
 const drawerScan = document.getElementById("drawer-scan");
+const drawerTools = document.getElementById("drawer-tools");
+const toolsListEl = document.getElementById("tools-list");
+const toolsSummaryEl = document.getElementById("tools-summary");
+const stToolsBtn = document.getElementById("st-tools-btn");
+const vaSummaryPill = document.getElementById("va-summary-pill");
+let lastCapabilities = null;
 const askContextPill = document.getElementById("ask-context-pill");
 const askMessages = document.getElementById("ask-messages");
 const askForm = document.getElementById("ask-form");
@@ -430,6 +436,36 @@ function buildQuickActions(includeScan = true) {
   </div>`;
 }
 
+function buildWorkflowRail() {
+  const steps = [
+    { num: "01", title: "Plan & budget", sub: "Dictate list before shopping", tool: "Dictate", action: 'data-go-tab="plan"' },
+    { num: "02", title: "Check cart", sub: "Explain fees, risk & translate", tool: "105B · Prism · Translate", action: 'data-open-drawer="tools"' },
+    { num: "03", title: "Scan & verify", sub: "Read receipt & cross-check math", tool: "Document AI · gemma4", action: 'data-open-drawer="scan"' },
+    { num: "04", title: "Talk live", sub: "Hands-free Hinglish voice coach", tool: "Saaras · Bulbul · Samvaad", action: 'data-go-tab="voice"' },
+    { num: "05", title: "Weekly review", sub: "Spending plan & dubbed recap", tool: "Cowork · Content Studio", action: 'data-go-tab="insights"' },
+  ];
+  return `<section class="wf-rail" aria-label="RukPay workflow">
+    <div class="wf-head">
+      <h2 class="wf-title">How it works</h2>
+      <button type="button" class="link-quiet" data-open-drawer="tools">All 11 tools →</button>
+    </div>
+    <div class="wf-rows">
+      ${steps
+        .map(
+          (s) => `<button type="button" class="wf-row" ${s.action}>
+            <span class="wf-num">${s.num}</span>
+            <span class="wf-body">
+              <span class="wf-row-title">${s.title}</span>
+              <span class="wf-row-sub">${s.sub} · <em>${s.tool}</em></span>
+            </span>
+            <span class="wf-arrow" aria-hidden="true">›</span>
+          </button>`,
+        )
+        .join("")}
+    </div>
+  </section>`;
+}
+
 function buildStoreGrid() {
   return `<h2 class="shop-head">Supported stores</h2>
     <div class="stores">${stores.map((n) => `<a href="${shops[n]}" target="_blank" rel="noopener noreferrer">${storeIcon(n)}<span>${n}</span></a>`).join("")}</div>`;
@@ -453,6 +489,7 @@ function buildIdleHtml() {
     ${renderBudgetPill(budgetPaise)}
     ${buildQuickActions(true)}
     ${buildStoreGrid()}
+    ${buildWorkflowRail()}
     <p class="fine">Bill details are read locally on this device. No payment data is ever collected.</p>
     <a class="sample" href="${escapeHtml(currentState?.apiBase || "http://localhost:8000")}/?overlay=1#demo" target="_blank" rel="noopener noreferrer" ${demoServerAvailable ? "" : "hidden"}>Try a sample checkout</a>
   </div>`;
@@ -473,6 +510,7 @@ function buildMerchantBrowsingHtml(snap) {
     <button class="call" data-scan>Check this tab</button>
     <p class="note" role="status" id="hint">${escapeHtml(snap.hint || "Open your cart drawer or checkout page when ready.")}</p>
     ${buildQuickActions(true)}
+    ${buildWorkflowRail()}
     <div class="quick-actions" style="margin-top:-2px;">
       <button type="button" class="qa-btn" data-go-tab="activity">View activity</button>
       <button type="button" class="qa-btn" data-go-tab="settings">Language &amp; budget</button>
@@ -636,6 +674,9 @@ function receipt(cart) {
       : '<p class="fine">AI bill review needs a visible subtotal and total.</p>'}
     <div id="prism-result" class="prism-box hidden" role="status"></div>
     <div id="ai-result" role="status"></div>
+    <div class="wf-inline-links">
+      <button type="button" class="link-quiet" data-open-drawer="tools">All 11 Sarvam tools →</button>
+    </div>
   </div>`;
 }
 
@@ -1651,22 +1692,159 @@ function cancelRecording() {
   setMicIdle();
 }
 
-// Drawers: Ask RukPay & Scan a Bill
+// Drawers: Ask RukPay, Scan a Bill & Sarvam Toolkit (all 11 tools)
+const SARVAM_TOOLKIT = [
+  {
+    stage: "01 · Plan before shopping",
+    items: [
+      { id: "dictate", name: "Dictate", desc: "Speak or type a Hinglish shopping list & budget", cta: "Open Plan", action: "plan" },
+    ],
+  },
+  {
+    stage: "02 · At checkout",
+    items: [
+      { id: "sarvam_105b", name: "Sarvam 105B", desc: "Plain-English fee breakdown & Ask RukPay Q&A", cta: "Ask / Explain", action: "ask" },
+      { id: "prism", name: "Sarvam Prism", desc: "Purchase risk score & pause recommendation", cta: "Open Shield", action: "shield" },
+      { id: "translate", name: "Translate / Mayura", desc: "Number-locked translation in 10 Indian languages", cta: "Open Shield", action: "shield_translate" },
+    ],
+  },
+  {
+    stage: "03 · Scan & verify receipts",
+    items: [
+      { id: "document_ai", name: "Document AI", desc: "Read screenshots, receipts & PDFs into exact math", cta: "Scan bill", action: "scan" },
+      { id: "token_factory", name: "Token Factory (gemma4)", desc: "Independent vision cross-check against Document AI", cta: "Upload image", action: "scan" },
+    ],
+  },
+  {
+    stage: "04 · Talk live",
+    items: [
+      { id: "saaras", name: "Saaras v4", desc: "Streaming Hinglish & 11-locale voice transcription", cta: "Open Voice", action: "voice" },
+      { id: "bulbul", name: "Bulbul v4-flash", desc: "Spoken alerts & live voice replies (offscreen audio)", cta: "Open Voice", action: "voice" },
+      { id: "voice_agents", name: "Voice Agents (Samvaad)", desc: "Isolated read-only session & 5 verification tools", cta: "Open Samvaad", action: "samvaad" },
+    ],
+  },
+  {
+    stage: "05 · Weekly review",
+    items: [
+      { id: "cowork", name: "Cowork (Managed Agents)", desc: "Minimal 7-day spending plan from aggregate totals", cta: "Open plan", action: "cowork" },
+      { id: "content_studio", name: "Content Studio (Dubbing)", desc: "Free recap script & opt-in dubbed audio job", cta: "Open recap", action: "content_studio" },
+    ],
+  },
+];
+
+function toolStatusMeta(product, offline) {
+  if (offline) return { label: "Offline", cls: "is-off" };
+  if (!product) return { label: "Unknown", cls: "is-warn" };
+  if (product.configured) {
+    return product.status === "CONFIGURED"
+      ? { label: "Configured", cls: "is-ok" }
+      : { label: "Ready", cls: "is-ok" };
+  }
+  return { label: "Needs ID", cls: "is-warn" };
+}
+
+function runToolkitAction(action) {
+  closeAllDrawers();
+  if (action === "plan") {
+    switchView("plan");
+    setTimeout(() => planTextInput?.focus(), 60);
+  } else if (action === "ask") {
+    openOverlayDrawer("ask");
+  } else if (action === "shield" || action === "shield_translate") {
+    switchView("shield");
+    if (action === "shield_translate") {
+      const tBtn = document.getElementById("translate-btn");
+      if (tBtn && !tBtn.closest(".hidden")) {
+        tBtn.scrollIntoView({ behavior: "smooth", block: "center" });
+        tBtn.focus();
+      } else if (hintEl) {
+        hintEl.textContent = "Open any store cart (or sample checkout) to translate its breakdown.";
+      }
+    }
+  } else if (action === "scan") {
+    openOverlayDrawer("scan");
+    setScanTab("upload");
+  } else if (action === "voice") {
+    switchView("voice");
+  } else if (action === "samvaad") {
+    switchView("voice");
+    const det = document.getElementById("va-details");
+    if (det) {
+      det.open = true;
+      setTimeout(() => det.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+    }
+  } else if (action === "cowork" || action === "content_studio") {
+    switchView("insights");
+    setInsightsSubTab("summary");
+    const el = document.getElementById(action === "cowork" ? "cw-section" : "cs-section");
+    if (el) setTimeout(() => el.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  }
+}
+
+function renderToolsDrawer() {
+  if (!toolsListEl) return;
+  toolsListEl.replaceChildren();
+  const products = lastCapabilities?.products || [];
+  const offline = !lastCapabilities;
+  const byId = Object.fromEntries(products.map((p) => [p.id, p]));
+  const readyCount = products.filter((p) => p.configured).length;
+  if (toolsSummaryEl) {
+    toolsSummaryEl.textContent = offline
+      ? "Backend offline — start FastAPI (localhost:8000) or update API URL in Settings."
+      : `${readyCount} of 11 Sarvam tools connected · Read-only, consent-gated.`;
+  }
+  if (stToolsBtn) {
+    stToolsBtn.textContent = offline ? "Offline · View →" : `${readyCount}/11 ready →`;
+  }
+
+  for (const group of SARVAM_TOOLKIT) {
+    const sec = makeEl("div", "tk-group");
+    sec.appendChild(makeEl("div", "tk-stage", group.stage));
+    for (const item of group.items) {
+      const meta = toolStatusMeta(byId[item.id], offline);
+      const row = makeEl("div", "tk-row");
+      const info = makeEl("div", "tk-info");
+      const top = makeEl("div", "tk-name-line");
+      top.appendChild(makeEl("span", "tk-name", item.name));
+      const badge = makeEl("span", `tk-badge ${meta.cls}`);
+      badge.appendChild(makeEl("span", "tk-dot"));
+      badge.appendChild(document.createTextNode(meta.label));
+      top.appendChild(badge);
+      info.appendChild(top);
+      info.appendChild(makeEl("p", "tk-desc", item.desc));
+      const btn = makeEl("button", "tk-btn", item.cta);
+      btn.type = "button";
+      btn.addEventListener("click", () => runToolkitAction(item.action));
+      row.appendChild(info);
+      row.appendChild(btn);
+      sec.appendChild(row);
+    }
+    toolsListEl.appendChild(sec);
+  }
+}
+
 function openOverlayDrawer(name) {
+  statusDrawer?.classList.add("hidden");
+  connBadge?.setAttribute("aria-expanded", "false");
   drawerAsk.classList.toggle("hidden", name !== "ask");
   drawerScan.classList.toggle("hidden", name !== "scan");
+  drawerTools?.classList.toggle("hidden", name !== "tools");
   if (name === "ask") {
     const last = currentState?.lastIntercept;
     askContextPill.textContent = isCartFresh(last)
       ? `Grounded in ${last.merchant} bill (${formatPaise(last.raw?.total ?? last.breakdown?.total_before_paise ?? 0)}).`
       : "No active cart detected — general spending answers only.";
     setTimeout(() => askInput?.focus(), 40);
+  } else if (name === "tools") {
+    renderToolsDrawer();
+    syncServerCapabilities();
   }
 }
 
 function closeAllDrawers() {
   drawerAsk.classList.add("hidden");
   drawerScan.classList.add("hidden");
+  drawerTools?.classList.add("hidden");
 }
 
 function setScanTab(which) {
@@ -1938,13 +2116,20 @@ insightsSubActivity?.addEventListener("click", () => setInsightsSubTab("activity
 async function syncServerCapabilities() {
   try {
     const caps = await ApiClient.capabilities(currentState?.apiBase || "http://localhost:8000");
+    lastCapabilities = caps;
     const va = (caps.products || []).find((p) => p.id === "voice_agents");
     const cw = (caps.products || []).find((p) => p.id === "cowork");
     const vaPill = document.getElementById("va-status-pill");
     const vaNote = document.getElementById("va-access-note");
+    const vaText = va?.configured ? "Configured" : "Needs ID";
+    const vaCls = `state-pill ${va?.configured ? "ok" : "warn"}`;
     if (vaPill) {
-      vaPill.textContent = va?.configured ? "Configured" : "Workspace needed";
-      vaPill.className = `state-pill ${va?.configured ? "ok" : "warn"}`;
+      vaPill.textContent = vaText;
+      vaPill.className = vaCls;
+    }
+    if (vaSummaryPill) {
+      vaSummaryPill.textContent = vaText;
+      vaSummaryPill.className = vaCls;
     }
     if (vaNote && va?.note) vaNote.textContent = va.note;
     const cwPill = document.getElementById("cw-status-pill");
@@ -1952,11 +2137,15 @@ async function syncServerCapabilities() {
       cwPill.textContent = cw?.configured ? "Configured" : "Agent ID needed";
       cwPill.className = `state-pill ${cw?.configured ? "ok" : "warn"}`;
     }
+    renderToolsDrawer();
   } catch {
+    lastCapabilities = null;
     const vaPill = document.getElementById("va-status-pill");
     if (vaPill) { vaPill.textContent = "Server offline"; vaPill.className = "state-pill warn"; }
+    if (vaSummaryPill) { vaSummaryPill.textContent = "Offline"; vaSummaryPill.className = "state-pill warn"; }
     const cwPill = document.getElementById("cw-status-pill");
     if (cwPill) { cwPill.textContent = "Server offline"; cwPill.className = "state-pill warn"; }
+    renderToolsDrawer();
   }
 }
 
@@ -2418,6 +2607,17 @@ audioMuteBtn?.addEventListener("click", () => {
 document.querySelectorAll('#shield-footer [data-open-drawer="ask"]').forEach((btn) => {
   btn.addEventListener("click", () => openOverlayDrawer("ask"));
 });
+document.querySelectorAll('#shield-footer [data-open-drawer="tools"], #status-drawer [data-open-drawer="tools"]').forEach((btn) => {
+  btn.addEventListener("click", () => openOverlayDrawer("tools"));
+});
+document.querySelectorAll('#view-plan [data-open-drawer="scan"]').forEach((btn) => {
+  btn.addEventListener("click", () => { openOverlayDrawer("scan"); setScanTab("upload"); });
+});
+document.querySelectorAll('#view-plan [data-go-tab]').forEach((btn) => {
+  btn.addEventListener("click", () => switchView(btn.dataset.goTab));
+});
+// Populate live 11-tool status pills & count on startup
+setTimeout(() => syncServerCapabilities(), 250);
 
 langSelect.addEventListener("change", () => setLanguage(langSelect.value));
 langSelectSettings.addEventListener("change", () => setLanguage(langSelectSettings.value));
