@@ -42,14 +42,15 @@
         </div>
       </section>
 
-      <!-- Minimal Underline View Tabs -->
+      <!-- Unified 4-Tab Navigation: Shield · Plan · Voice · Insights -->
       <nav class="tabs" role="tablist" aria-label="Views">
         <button id="tab-shield" class="tab is-active" type="button" role="tab" aria-selected="true" aria-controls="view-shield">Shield</button>
-        <button id="tab-activity" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-activity">
-          <span>Activity</span>
+        <button id="tab-plan" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-plan">Plan</button>
+        <button id="tab-voice" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-voice">Voice</button>
+        <button id="tab-insights" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-insights">
+          <span>Insights</span>
           <span id="activity-count" class="tab-count hidden">0</span>
         </button>
-        <button id="tab-insights" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-insights">Insights</button>
       </nav>
 
       <!-- VIEW 1: SHIELD -->
@@ -154,41 +155,146 @@
         </footer>
       </main>
 
-      <!-- VIEW 2: ACTIVITY -->
-      <section id="view-activity" class="view view-scroll hidden" aria-label="Activity and pauses">
+      <!-- VIEW 2: PLAN (DICTATE VOICE SHOPPING LIST) -->
+      <section id="view-plan" class="view view-scroll hidden" aria-label="Shopping planner">
         <div class="section-block">
-          <div class="block-head">
-            <h2 class="block-title">Last 7 days</h2>
+          <div class="block-head" style="display:flex;justify-content:space-between;align-items:center;">
+            <h2 class="block-title">Shopping list (Dictate)</h2>
+            <span class="state-pill">POST /v2/dictate</span>
           </div>
-          <div id="radar-stats" class="radar-empty">
-            No checkouts scanned yet. History stays in local Chrome storage.
+          <p class="fine" style="margin-top:0;">Speak naturally (e.g. “Mujhe doodh, bread, eggs aur rice lena hai. Budget 500 rupees hai.”) or type below.</p>
+          <div class="plan-controls">
+            <button id="dictate-record-btn" class="call" type="button" style="margin-top:6px;">Dictate shopping list</button>
+            <button id="dictate-cancel-btn" class="text-action" type="button" hidden>Cancel recording</button>
           </div>
+          <div class="typed-defense-row" style="margin-top:8px;">
+            <label for="plan-text-input" class="sr-only">Type or edit shopping note</label>
+            <input id="plan-text-input" class="field-input typed-input" type="text" maxlength="500" placeholder="Or type items & budget…" />
+            <button id="plan-parse-btn" class="flat-btn" type="button">Parse</button>
+          </div>
+          <div id="plan-status" class="fine" role="status" aria-live="polite"></div>
+          <div id="plan-budget-proposal" class="state-card hidden" style="margin-top:8px;"></div>
         </div>
 
         <div class="section-block">
-          <div class="block-head">
-            <h2 class="block-title">Active voluntary pauses</h2>
+          <div class="block-head" style="display:flex;justify-content:space-between;align-items:center;">
+            <h2 class="block-title">Saved items</h2>
+            <button id="plan-clear-done-btn" class="link-quiet" type="button">Clear completed</button>
           </div>
-          <p id="activity-values" class="muted-line"></p>
-          <div id="frozen-list" class="frozen-list">
-            <p class="muted-line">No active pauses right now.</p>
+          <div id="plan-items-list" class="plan-list">
+            <p class="muted-line">No shopping items yet. Dictate or type above to plan before shopping.</p>
           </div>
         </div>
 
         <div class="section-block block-footer">
-          <p class="muted-line">Voluntary pauses are reminders only — they never inflate verified savings and expire into history automatically.</p>
-          <button id="reset-btn" class="danger-link" type="button">Clear activity</button>
+          <label for="plan-intention-input" class="setting-label">Purchase intention note (optional)</label>
+          <input id="plan-intention-input" class="field-input" type="text" maxlength="250" style="width:100%;" placeholder="e.g. Weekly groceries for home" />
+          <p class="fine" style="margin:0;">Sent to Sarvam Prism only when you run a Purchase Assessment.</p>
         </div>
       </section>
 
-      <!-- VIEW 3: INSIGHTS -->
-      <section id="view-insights" class="view view-scroll hidden" aria-label="Spending insights">
+      <!-- VIEW 3: VOICE (TALK TO RUKPAY — VOICE AGENTS) -->
+      <section id="view-voice" class="view view-scroll hidden" aria-label="Talk to RukPay voice assistant">
         <div class="section-block">
-          <div class="block-head">
-            <h2 class="block-title">Weekly spending insights</h2>
+          <div class="block-head" style="display:flex;justify-content:space-between;align-items:center;">
+            <h2 class="block-title">Talk to RukPay</h2>
+            <span id="va-status-pill" class="state-pill warn">Checking…</span>
           </div>
-          <div id="insights-content" class="radar-empty">
-            No store checkouts recorded yet. Browse a store cart to build local insights.
+          <p class="fine" style="margin-top:0;">Read-only Voice Agents session with isolated bearer auth. Never places orders or modifies your budget.</p>
+          <label class="consent-row">
+            <input id="va-consent" type="checkbox" />
+            <span>Share only aggregate cart totals, fees, budget, and weekly summary with this read-only voice session.</span>
+          </label>
+          <div class="quick-actions">
+            <button id="va-start-btn" class="flat-btn" type="button" disabled style="height:38px;">Start session</button>
+            <button id="va-end-btn" class="flat-btn" type="button" disabled style="height:38px;">End session</button>
+          </div>
+          <div id="va-session-out" class="fine" role="status" aria-live="polite"></div>
+          <div id="va-tools-panel" class="hidden" style="margin-top:8px;">
+            <div class="xray-group-label">Verify read-only HTTPS tools</div>
+            <div class="quick-prompts">
+              <button type="button" class="chip-btn" data-va-tool="get_current_cart">Cart</button>
+              <button type="button" class="chip-btn" data-va-tool="get_shopping_budget">Budget</button>
+              <button type="button" class="chip-btn" data-va-tool="get_fee_breakdown">Fees</button>
+              <button type="button" class="chip-btn" data-va-tool="get_optional_expenses">Optional</button>
+              <button type="button" class="chip-btn" data-va-tool="get_spending_summary">Summary</button>
+            </div>
+            <pre id="va-tool-result" class="tool-json-out hidden"></pre>
+          </div>
+        </div>
+        <div class="section-block block-footer">
+          <button type="button" class="call" data-open-ask-inline="1" style="margin-top:0;">Open Ask RukPay (Text Q&amp;A)</button>
+          <p id="va-access-note" class="fine" style="margin:6px 0 0;"></p>
+        </div>
+      </section>
+
+      <!-- VIEW 4: INSIGHTS (Activity + Weekly Summary + Cowork + Content Studio) -->
+      <section id="view-insights" class="view view-scroll hidden" aria-label="Insights, activity, and recaps">
+        <div class="segmented" style="width:100%;margin:14px 0 4px;">
+          <button id="insights-sub-summary" class="seg-btn is-active" type="button" style="flex:1;">Summary &amp; AI</button>
+          <button id="insights-sub-activity" class="seg-btn" type="button" style="flex:1;">Activity &amp; pauses</button>
+        </div>
+
+        <div id="insights-pane-summary">
+          <div class="section-block">
+            <div class="block-head">
+              <h2 class="block-title">Weekly spending insights</h2>
+            </div>
+            <div id="insights-content" class="radar-empty">
+              No store checkouts recorded yet. Browse a store cart to build local insights.
+            </div>
+          </div>
+
+          <div class="section-block">
+            <div class="block-head" style="display:flex;justify-content:space-between;align-items:center;">
+              <h2 class="block-title">Cowork spending plan</h2>
+              <span id="cw-status-pill" class="state-pill warn">Checking…</span>
+            </div>
+            <label class="consent-row">
+              <input id="cw-consent" type="checkbox" />
+              <span>Share aggregate 7-day totals (no product names/URLs) with Sarvam Cowork.</span>
+            </label>
+            <div class="quick-actions">
+              <button id="cw-generate-btn" class="flat-btn" type="button" disabled style="height:36px;">Generate weekly plan</button>
+              <button id="cw-cancel-btn" class="flat-btn" type="button" disabled style="height:36px;">Cancel</button>
+            </div>
+            <div id="cw-output" class="fine" role="status" aria-live="polite"></div>
+          </div>
+
+          <div class="section-block block-footer">
+            <div class="block-head" style="width:100%;display:flex;justify-content:space-between;align-items:center;">
+              <h2 class="block-title">Content Studio weekly recap</h2>
+              <span class="state-pill">Dubbing API</span>
+            </div>
+            <div class="quick-actions" style="width:100%;margin:4px 0;">
+              <button id="cs-preview-btn" class="flat-btn" type="button" style="height:36px;">Preview script</button>
+              <button id="cs-generate-btn" class="flat-btn" type="button" disabled style="height:36px;">Generate dubbed recap</button>
+            </div>
+            <label class="consent-row">
+              <input id="cs-consent" type="checkbox" />
+              <span>Opt-in to create a paid Content Studio dubbing job using preset voices (no cloning).</span>
+            </label>
+            <div id="cs-output" class="fine" role="status" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div id="insights-pane-activity" class="hidden">
+          <div class="section-block">
+            <div class="block-head"><h2 class="block-title">Last 7 days</h2></div>
+            <div id="radar-stats" class="radar-empty">
+              No checkouts scanned yet. History stays in local Chrome storage.
+            </div>
+          </div>
+          <div class="section-block">
+            <div class="block-head"><h2 class="block-title">Active voluntary pauses</h2></div>
+            <p id="activity-values" class="muted-line"></p>
+            <div id="frozen-list" class="frozen-list">
+              <p class="muted-line">No active pauses right now.</p>
+            </div>
+          </div>
+          <div class="section-block block-footer">
+            <p class="muted-line">Voluntary pauses are reminders only — they never inflate verified savings and expire into history automatically.</p>
+            <button id="reset-btn" class="danger-link" type="button">Clear activity</button>
           </div>
         </div>
       </section>
@@ -278,8 +384,8 @@
         </div>
 
         <div class="setting-colophon">
-          <span>RukPay v0.4.0</span>
-          <span>105B · Bulbul · Saaras · Translate · Doc AI</span>
+          <span>RukPay v0.5.0</span>
+          <span>11 Sarvam AI Integrations</span>
         </div>
       </section>
 

@@ -1949,3 +1949,80 @@ html[data-theme="dark"] .holiday-chip {
 .tabs {
   gap: 16px;
 }
+
+/* v0.5.0 — Plan (Dictate), Voice Agents, Prism, Token Factory, Cowork, Content Studio */
+.plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.plan-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  font-size: 13px;
+}
+.plan-item label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+.plan-item.done span {
+  text-decoration: line-through;
+  color: var(--ink-3);
+}
+.tool-json-out {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--rule);
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.prism-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  font-size: 12.5px;
+}
+.prism-probs {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0;
+  font-variant-numeric: tabular-nums;
+}
+.prism-prob-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+.verify-table {
+  margin-top: 8px;
+  border-top: 1px dashed var(--rule-strong);
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+}
+.verify-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}

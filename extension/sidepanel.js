@@ -35,16 +35,22 @@ const backendDetailEl = document.getElementById("backend-detail");
 
 // Tabs & views
 const tabShieldBtn = document.getElementById("tab-shield");
-const tabActivityBtn = document.getElementById("tab-activity");
+const tabPlanBtn = document.getElementById("tab-plan");
+const tabVoiceBtn = document.getElementById("tab-voice");
 const tabInsightsBtn = document.getElementById("tab-insights");
 const activityCountEl = document.getElementById("activity-count");
 const settingsToggleBtn = document.getElementById("settings-toggle");
 const settingsCloseBtn = document.getElementById("settings-close");
 
 const viewShield = document.getElementById("view-shield");
-const viewActivity = document.getElementById("view-activity");
+const viewPlan = document.getElementById("view-plan");
+const viewVoice = document.getElementById("view-voice");
 const viewInsights = document.getElementById("view-insights");
 const viewSettings = document.getElementById("view-settings");
+const insightsSubSummary = document.getElementById("insights-sub-summary");
+const insightsSubActivity = document.getElementById("insights-sub-activity");
+const insightsPaneSummary = document.getElementById("insights-pane-summary");
+const insightsPaneActivity = document.getElementById("insights-pane-activity");
 const voiceDock = document.getElementById("voice-dock");
 const shieldFooter = document.getElementById("shield-footer");
 
@@ -338,26 +344,45 @@ function updateStatusDrawer() {
   }
 }
 
+function setInsightsSubTab(which) {
+  const isAct = which === "activity";
+  insightsSubSummary?.classList.toggle("is-active", !isAct);
+  insightsSubActivity?.classList.toggle("is-active", isAct);
+  insightsPaneSummary?.classList.toggle("hidden", isAct);
+  insightsPaneActivity?.classList.toggle("hidden", !isAct);
+}
+
 function switchView(view) {
+  if (view === "activity") {
+    view = "insights";
+    setInsightsSubTab("activity");
+  } else if (view === "insights") {
+    setInsightsSubTab("summary");
+  }
   if (view !== "shield" && isRecording) cancelRecording();
   currentView = view;
   const isSettings = view === "settings";
   if (!isSettings) lastPrimaryTab = view;
   viewShield.classList.toggle("hidden", view !== "shield");
-  viewActivity.classList.toggle("hidden", view !== "activity");
+  viewPlan?.classList.toggle("hidden", view !== "plan");
+  viewVoice?.classList.toggle("hidden", view !== "voice");
   viewInsights.classList.toggle("hidden", view !== "insights");
   viewSettings.classList.toggle("hidden", view !== "settings");
   const showDock = view === "shield" && isCartFresh(currentState?.lastIntercept);
   voiceDock.classList.toggle("hidden", !showDock);
-  shieldFooter.classList.toggle("hidden", showDock);
+  shieldFooter.classList.toggle("hidden", showDock || view !== "shield");
   tabShieldBtn.classList.toggle("is-active", view === "shield");
   tabShieldBtn.setAttribute("aria-selected", String(view === "shield"));
-  tabActivityBtn.classList.toggle("is-active", view === "activity");
-  tabActivityBtn.setAttribute("aria-selected", String(view === "activity"));
+  tabPlanBtn?.classList.toggle("is-active", view === "plan");
+  tabPlanBtn?.setAttribute("aria-selected", String(view === "plan"));
+  tabVoiceBtn?.classList.toggle("is-active", view === "voice");
+  tabVoiceBtn?.setAttribute("aria-selected", String(view === "voice"));
   tabInsightsBtn.classList.toggle("is-active", view === "insights");
   tabInsightsBtn.setAttribute("aria-selected", String(view === "insights"));
   settingsToggleBtn.setAttribute("aria-expanded", String(isSettings));
   if (view === "insights") renderInsights();
+  if (view === "voice" || view === "insights") syncServerCapabilities();
+  if (view === "plan") renderPlanItems();
 }
 
 function billChanges(old, next) {
@@ -591,8 +616,13 @@ function receipt(cart) {
     </div>
 
     ${cart.subtotal != null
-      ? `<button class="call" id="ask">Explain my bill with Sarvam</button><p class="fine">Sends the store, totals and recognised fees to your configured server and Sarvam. Product names stay here.</p>`
+      ? `<div class="quick-actions" style="margin-bottom:6px;">
+          <button class="call" id="ask" style="margin-top:0;min-height:40px;font-size:13px;">Explain with 105B</button>
+          <button class="qa-btn" id="prism-assess-btn" type="button" style="min-height:40px;">Prism check</button>
+        </div>
+        <p class="fine">Sends the store, totals and recognised fees to your configured server and Sarvam. Product names stay here.</p>`
       : '<p class="fine">AI bill review needs a visible subtotal and total.</p>'}
+    <div id="prism-result" class="prism-box hidden" role="status"></div>
     <div id="ai-result" role="status"></div>
   </div>`;
 }
@@ -654,6 +684,52 @@ function setupReceipt(last) {
     updateBudget();
   };
   updateBudget();
+
+  const prismBtn = document.querySelector("#prism-assess-btn");
+  if (prismBtn) {
+    prismBtn.onclick = async () => {
+      const box = document.querySelector("#prism-result");
+      const snap = contextSeq;
+      prismBtn.disabled = true;
+      box.classList.remove("hidden");
+      box.textContent = "Running Sarvam Prism assessment…";
+      try {
+        const res = await ApiClient.prismAssess(currentState.apiBase, {
+          merchant: last.merchant,
+          fees: last.fees.map(({ target: _t, ...fee }) => fee),
+          subtotal_paise: last.raw.subtotal,
+          total_paise: last.raw.total,
+          budget_limit_paise: getEffectiveBudgetPaise(),
+          intention: document.getElementById("plan-intention-input")?.value?.trim() || null,
+          hour_local: new Date().getHours(),
+          data_complete: last.raw.subtotal != null && last.raw.total != null,
+          include_explanation: true,
+          language_code: langSelect.value,
+        });
+        if (snap !== contextSeq || !box.isConnected) return;
+        const a = res.assessment;
+        const probRows = Object.entries(a.probabilities || {})
+          .sort((x, y) => y[1] - x[1])
+          .map(([k, v]) => `<div class="prism-prob-row"><span>${escapeHtml(k.replaceAll("_", " "))}</span><strong>${Math.round(v * 100)}%</strong></div>`)
+          .join("");
+        box.innerHTML = `
+          <div class="state-card-head" style="margin-bottom:4px;">
+            <strong>${escapeHtml(a.decision_label)}</strong>
+            <span class="state-pill">${escapeHtml(a.model)}</span>
+          </div>
+          <div class="fine" style="margin:0 0 4px;">Confidence: ${Math.round(a.confidence * 100)}% · Needs review: ${Math.round(a.needs_review_probability * 100)}% · Cooldown helpful: ${Math.round(a.cooldown_helpful_probability * 100)}%</div>
+          <div class="prism-probs">${probRows}</div>
+          ${res.explanation ? `<p class="fine" style="margin:4px 0 0;color:var(--ink);">${escapeHtml(res.explanation)}</p>` : ""}
+          <p class="fine" style="margin:4px 0 0;">${escapeHtml(a.note)}</p>
+        `;
+      } catch (err) {
+        if (snap !== contextSeq || !box.isConnected) return;
+        box.textContent = `Prism unavailable: ${err.message}`;
+      } finally {
+        prismBtn.disabled = false;
+      }
+    };
+  }
 
   const ask = document.querySelector("#ask");
   if (!ask) return;
@@ -1692,9 +1768,44 @@ function renderScanDraft(draft, sourceLabel) {
     ${uncHtml}
     <p class="fine" style="margin:6px 0 0;">Source: ${escapeHtml(sourceLabel)}</p>
     <button type="button" id="bill-explain-btn" class="flat-btn" style="margin-top:8px;height:34px;width:100%;">Explain with Sarvam AI</button>
+    <button type="button" id="bill-second-opinion-btn" class="flat-btn" style="margin-top:6px;height:34px;width:100%;" ${billFileInput?.files?.[0]?.type?.startsWith("image/") ? "" : "disabled"}>Verify with Token Factory (gemma4)</button>
+    <div id="bill-verify-out" class="verify-table hidden" role="status"></div>
     <div id="bill-explain-out" class="fine" role="status"></div>
   `;
   billScanResult.classList.remove("hidden");
+  document.getElementById("bill-second-opinion-btn")?.addEventListener("click", async () => {
+    const f = billFileInput?.files?.[0];
+    const vOut = document.getElementById("bill-verify-out");
+    if (!f || !billConsent.checked) {
+      vOut.classList.remove("hidden");
+      vOut.textContent = "Attach a PNG/JPEG/WEBP bill screenshot and check consent above.";
+      return;
+    }
+    vOut.classList.remove("hidden");
+    vOut.textContent = "Running independent Token Factory (gemma4) check…";
+    try {
+      const fd = new FormData();
+      fd.append("file", f);
+      fd.append("consent", "true");
+      fd.append("doc_ai_draft_json", JSON.stringify(draft));
+      const res = await ApiClient.verifyBillSecondOpinion(currentState?.apiBase, fd);
+      const cmp = res.comparison;
+      if (!cmp) {
+        vOut.textContent = `Extracted with ${res.model}. No Document AI baseline to diff.`;
+        return;
+      }
+      const rows = cmp.comparisons
+        .map((c) => {
+          const badge = c.status === "matches" ? "ok" : c.status === "review_required" ? "warn" : "";
+          const label = c.status === "matches" ? "Match" : c.status === "review_required" ? "Review" : "N/A";
+          return `<div class="verify-row"><span>${escapeHtml(c.label)}</span><span class="state-pill ${badge}">${label}</span></div>`;
+        })
+        .join("");
+      vOut.innerHTML = `<div style="font-weight:700;margin-bottom:4px;">Second opinion (${escapeHtml(res.model)}) — ${escapeHtml(cmp.overall_status.replaceAll("_", " "))}</div>${rows}<p class="fine" style="margin:4px 0 0;">${escapeHtml(cmp.disclaimer)}</p>`;
+    } catch (err) {
+      vOut.textContent = `Token Factory unavailable: ${err.message}`;
+    }
+  });
   document.getElementById("bill-explain-btn")?.addEventListener("click", async () => {
     const out = document.getElementById("bill-explain-out");
     out.textContent = "Explaining…";
@@ -1794,14 +1905,336 @@ window.addEventListener("keydown", (e) => {
 });
 
 tabShieldBtn.addEventListener("click", () => switchView("shield"));
-tabActivityBtn.addEventListener("click", () => {
-  switchView("activity");
-  refresh();
-});
+tabPlanBtn?.addEventListener("click", () => switchView("plan"));
+tabVoiceBtn?.addEventListener("click", () => switchView("voice"));
 tabInsightsBtn.addEventListener("click", () => {
   switchView("insights");
   refresh();
 });
+insightsSubSummary?.addEventListener("click", () => setInsightsSubTab("summary"));
+insightsSubActivity?.addEventListener("click", () => setInsightsSubTab("activity"));
+
+// ---- v0.5.0: Server capabilities sync (honest per-product status) ----
+async function syncServerCapabilities() {
+  try {
+    const caps = await ApiClient.capabilities(currentState?.apiBase || "http://localhost:8000");
+    const va = (caps.products || []).find((p) => p.id === "voice_agents");
+    const cw = (caps.products || []).find((p) => p.id === "cowork");
+    const vaPill = document.getElementById("va-status-pill");
+    const vaNote = document.getElementById("va-access-note");
+    if (vaPill) {
+      vaPill.textContent = va?.configured ? "Configured" : "Workspace needed";
+      vaPill.className = `state-pill ${va?.configured ? "ok" : "warn"}`;
+    }
+    if (vaNote && va?.note) vaNote.textContent = va.note;
+    const cwPill = document.getElementById("cw-status-pill");
+    if (cwPill) {
+      cwPill.textContent = cw?.configured ? "Configured" : "Agent ID needed";
+      cwPill.className = `state-pill ${cw?.configured ? "ok" : "warn"}`;
+    }
+  } catch {
+    const vaPill = document.getElementById("va-status-pill");
+    if (vaPill) { vaPill.textContent = "Server offline"; vaPill.className = "state-pill warn"; }
+    const cwPill = document.getElementById("cw-status-pill");
+    if (cwPill) { cwPill.textContent = "Server offline"; cwPill.className = "state-pill warn"; }
+  }
+}
+
+// ---- Product 8: Dictate Shopping List Planner ----
+let planItems = [];
+let dictateRec = null;
+let dictateStream = null;
+let dictateChunks = [];
+const planListEl = document.getElementById("plan-items-list");
+const planTextInput = document.getElementById("plan-text-input");
+const planStatusEl = document.getElementById("plan-status");
+const planBudgetBox = document.getElementById("plan-budget-proposal");
+const dictateBtn = document.getElementById("dictate-record-btn");
+const dictateCancelBtn = document.getElementById("dictate-cancel-btn");
+
+async function loadPlanItems() {
+  try {
+    const d = await chrome.storage.local.get(["shoppingList", "purchaseIntention"]);
+    if (Array.isArray(d.shoppingList)) planItems = d.shoppingList;
+    const intentEl = document.getElementById("plan-intention-input");
+    if (intentEl && typeof d.purchaseIntention === "string") intentEl.value = d.purchaseIntention;
+  } catch {}
+  renderPlanItems();
+}
+function savePlanItems() {
+  chrome.storage?.local?.set({ shoppingList: planItems }).catch?.(() => {});
+  renderPlanItems();
+}
+function renderPlanItems() {
+  if (!planListEl) return;
+  if (!planItems.length) {
+    planListEl.innerHTML = `<p class="muted-line">No shopping items yet. Dictate or type above to plan before shopping.</p>`;
+    return;
+  }
+  planListEl.innerHTML = planItems
+    .map(
+      (it, idx) => `<div class="plan-item ${it.done ? "done" : ""}">
+        <label><input type="checkbox" data-plan-toggle="${idx}" ${it.done ? "checked" : ""}><span>${escapeHtml(it.name)}</span></label>
+        <button type="button" class="remove-item-btn" data-plan-del="${idx}" aria-label="Remove ${escapeHtml(it.name)}">✕</button>
+      </div>`,
+    )
+    .join("");
+}
+planListEl?.addEventListener("change", (e) => {
+  const cb = e.target.closest("[data-plan-toggle]");
+  if (!cb) return;
+  const idx = Number(cb.dataset.planToggle);
+  if (planItems[idx]) { planItems[idx].done = cb.checked; savePlanItems(); }
+});
+planListEl?.addEventListener("click", (e) => {
+  const del = e.target.closest("[data-plan-del]");
+  if (!del) return;
+  planItems.splice(Number(del.dataset.planDel), 1);
+  savePlanItems();
+});
+document.getElementById("plan-clear-done-btn")?.addEventListener("click", () => {
+  planItems = planItems.filter((it) => !it.done);
+  savePlanItems();
+});
+document.getElementById("plan-intention-input")?.addEventListener("change", (e) => {
+  chrome.storage?.local?.set({ purchaseIntention: e.target.value.trim().slice(0, 250) }).catch?.(() => {});
+});
+function applyShoppingListResult(res) {
+  const list = res.shopping_list || {};
+  const added = list.items || [];
+  for (const it of added) {
+    if (!planItems.some((p) => p.name.toLowerCase() === it.name.toLowerCase())) {
+      planItems.push({ id: it.id || crypto.randomUUID(), name: it.name, done: false });
+    }
+  }
+  savePlanItems();
+  if (list.proposed_budget_paise) {
+    planBudgetBox.classList.remove("hidden");
+    planBudgetBox.innerHTML = `
+      <div style="font-weight:700;margin-bottom:4px;">Suggested budget: ${formatPaise(list.proposed_budget_paise)}</div>
+      <p class="fine" style="margin:0 0 8px;">Confirm to update your saved shopping budget (never changed automatically).</p>
+      <div class="quick-actions" style="margin:0;">
+        <button type="button" id="plan-confirm-budget" class="flat-btn" style="height:34px;">Set ${formatPaise(list.proposed_budget_paise)}</button>
+        <button type="button" id="plan-dismiss-budget" class="flat-btn" style="height:34px;">Dismiss</button>
+      </div>`;
+    document.getElementById("plan-confirm-budget")?.addEventListener("click", () => {
+      chrome.runtime?.sendMessage?.({ type: "SET_PREFS", budgetLimitPaise: list.proposed_budget_paise }, refresh);
+      planBudgetBox.classList.add("hidden");
+      planStatusEl.textContent = `Budget updated to ${formatPaise(list.proposed_budget_paise)}.`;
+    });
+    document.getElementById("plan-dismiss-budget")?.addEventListener("click", () => planBudgetBox.classList.add("hidden"));
+  }
+  planStatusEl.textContent = added.length
+    ? `Added ${added.length} item(s) (${res.source === "dictate_api" ? "Sarvam Dictate" : "local parse"}).`
+    : "No items recognised — edit your note and retry.";
+}
+document.getElementById("plan-parse-btn")?.addEventListener("click", async () => {
+  const txt = planTextInput?.value?.trim();
+  if (!txt) return;
+  planStatusEl.textContent = "Parsing…";
+  try {
+    const fd = new FormData();
+    fd.append("text_fallback", txt);
+    const res = await ApiClient.dictateShoppingList(currentState?.apiBase, fd);
+    applyShoppingListResult(res);
+    planTextInput.value = "";
+  } catch (err) {
+    planStatusEl.textContent = `Parse unavailable: ${err.message}`;
+  }
+});
+function stopDictateTracks() {
+  if (dictateStream) { dictateStream.getTracks().forEach((t) => t.stop()); dictateStream = null; }
+  dictateRec = null;
+  if (dictateCancelBtn) dictateCancelBtn.hidden = true;
+  if (dictateBtn) dictateBtn.textContent = "Dictate shopping list";
+}
+dictateCancelBtn?.addEventListener("click", () => {
+  if (dictateRec) { dictateRec.onstop = null; dictateRec.stop(); }
+  stopDictateTracks();
+  planStatusEl.textContent = "Recording cancelled.";
+});
+dictateBtn?.addEventListener("click", async () => {
+  if (dictateRec && dictateRec.state === "recording") { dictateRec.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    dictateStream = stream;
+    dictateChunks = [];
+    dictateRec = new MediaRecorder(stream);
+    dictateRec.ondataavailable = (e) => { if (e.data?.size) dictateChunks.push(e.data); };
+    dictateRec.onstop = async () => {
+      const blob = new Blob(dictateChunks, { type: "audio/webm" });
+      stopDictateTracks();
+      if (!blob.size) return;
+      planStatusEl.textContent = "Polishing with Sarvam Dictate…";
+      try {
+        const fd = new FormData();
+        fd.append("audio", blob, "list.webm");
+        fd.append("language_code", langSelect.value || "auto");
+        fd.append("mode", "codemix");
+        const res = await ApiClient.dictateShoppingList(currentState?.apiBase, fd);
+        if (res.dictate?.text) planTextInput.value = res.dictate.text;
+        applyShoppingListResult(res);
+      } catch (err) {
+        planStatusEl.textContent = `Dictate unavailable: ${err.message}. Use typed input above.`;
+      }
+    };
+    dictateRec.start();
+    dictateBtn.textContent = "Stop & parse";
+    if (dictateCancelBtn) dictateCancelBtn.hidden = false;
+    planStatusEl.textContent = "Listening… speak items and budget (up to 30s).";
+  } catch (err) {
+    stopDictateTracks();
+    planStatusEl.textContent = `Microphone unavailable (${err?.message || err}). Use typed input above.`;
+  }
+});
+
+// ---- Product 9: Voice Agents (isolated read-only session & tools) ----
+let vaSession = null;
+const vaConsent = document.getElementById("va-consent");
+const vaStartBtn = document.getElementById("va-start-btn");
+const vaEndBtn = document.getElementById("va-end-btn");
+const vaOut = document.getElementById("va-session-out");
+const vaToolsPanel = document.getElementById("va-tools-panel");
+const vaToolOut = document.getElementById("va-tool-result");
+vaConsent?.addEventListener("change", () => { if (vaStartBtn) vaStartBtn.disabled = !vaConsent.checked || Boolean(vaSession); });
+vaStartBtn?.addEventListener("click", async () => {
+  vaOut.textContent = "Creating isolated session…";
+  const last = currentState?.lastIntercept;
+  const fresh = isCartFresh(last);
+  try {
+    const res = await ApiClient.createVoiceSession(currentState?.apiBase, {
+      consent: true,
+      merchant: fresh ? last.merchant : null,
+      fees: fresh ? (last.fees || []).map(({ target: _t, ...f }) => f) : [],
+      subtotal_paise: fresh ? last.raw?.subtotal ?? last.breakdown?.items_subtotal_paise ?? null : null,
+      total_paise: fresh ? last.raw?.total ?? last.breakdown?.total_before_paise ?? null : null,
+      budget_limit_paise: getEffectiveBudgetPaise(),
+      daily_limit_paise: currentState?.dailyLimitPaise ?? null,
+      weekly_limit_paise: currentState?.weeklyLimitPaise ?? null,
+      spending_summary: {
+        ...(currentSummary || {}),
+        live_verified_saved_paise: currentTotals?.liveVerifiedSavedPaise || 0,
+        active_paused_paise: currentTotals?.activePausedPaise || 0,
+      },
+    });
+    vaSession = res;
+    vaStartBtn.disabled = true;
+    vaEndBtn.disabled = false;
+    vaToolsPanel.classList.remove("hidden");
+    vaOut.textContent = `Session active (${res.session_id}). Bearer-isolated read-only tools ready.`;
+  } catch (err) {
+    vaOut.textContent = `Session error: ${err.message}`;
+  }
+});
+vaEndBtn?.addEventListener("click", async () => {
+  if (!vaSession) return;
+  try { await ApiClient.endVoiceSession(currentState?.apiBase, vaSession.session_id, vaSession.session_token); } catch {}
+  vaSession = null;
+  vaEndBtn.disabled = true;
+  vaStartBtn.disabled = !vaConsent.checked;
+  vaToolsPanel.classList.add("hidden");
+  vaToolOut.classList.add("hidden");
+  vaOut.textContent = "Session ended and context cleared.";
+});
+document.querySelectorAll("[data-va-tool]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    if (!vaSession) return;
+    try {
+      const data = await ApiClient.callVoiceTool(currentState?.apiBase, vaSession.session_id, btn.dataset.vaTool, vaSession.session_token);
+      vaToolOut.textContent = JSON.stringify(data, null, 2);
+      vaToolOut.classList.remove("hidden");
+    } catch (err) {
+      vaToolOut.textContent = `Tool error: ${err.message}`;
+      vaToolOut.classList.remove("hidden");
+    }
+  });
+});
+document.querySelectorAll("[data-open-ask-inline]").forEach((btn) => {
+  btn.addEventListener("click", () => openOverlayDrawer("ask"));
+});
+
+// ---- Product 11: Cowork weekly plan & Product 10: Content Studio recap ----
+let activeCoworkJobId = null;
+const cwConsent = document.getElementById("cw-consent");
+const cwGenBtn = document.getElementById("cw-generate-btn");
+const cwCancelBtn = document.getElementById("cw-cancel-btn");
+const cwOut = document.getElementById("cw-output");
+function currentAggregateSummary() {
+  return {
+    ...(currentSummary || {}),
+    live_verified_saved_paise: currentTotals?.liveVerifiedSavedPaise || 0,
+    active_paused_paise: currentTotals?.activePausedPaise || 0,
+    weekly_limit_paise: currentState?.weeklyLimitPaise ?? null,
+  };
+}
+cwConsent?.addEventListener("change", () => { if (cwGenBtn) cwGenBtn.disabled = !cwConsent.checked; });
+cwGenBtn?.addEventListener("click", async () => {
+  cwGenBtn.disabled = true;
+  cwCancelBtn.disabled = false;
+  cwOut.textContent = "Requesting Cowork weekly spending plan…";
+  try {
+    const res = await ApiClient.coworkWeeklyPlan(currentState?.apiBase, {
+      summary: currentAggregateSummary(),
+      consent: true,
+      language_code: langSelect.value || "en-IN",
+    });
+    activeCoworkJobId = res.job_id;
+    cwOut.textContent = res.report || `Status: ${res.status}`;
+  } catch (err) {
+    cwOut.textContent = `Cowork unavailable: ${err.message}`;
+  } finally {
+    cwCancelBtn.disabled = true;
+    cwGenBtn.disabled = !cwConsent.checked;
+  }
+});
+cwCancelBtn?.addEventListener("click", async () => {
+  if (!activeCoworkJobId) return;
+  try { await ApiClient.coworkCancelJob(currentState?.apiBase, activeCoworkJobId); } catch {}
+  cwOut.textContent = "Cancelled.";
+  cwCancelBtn.disabled = true;
+});
+
+const csConsent = document.getElementById("cs-consent");
+const csPreviewBtn = document.getElementById("cs-preview-btn");
+const csGenBtn = document.getElementById("cs-generate-btn");
+const csOut = document.getElementById("cs-output");
+csConsent?.addEventListener("change", () => { if (csGenBtn) csGenBtn.disabled = !csConsent.checked; });
+csPreviewBtn?.addEventListener("click", async () => {
+  csOut.textContent = "Building preview script…";
+  try {
+    const res = await ApiClient.contentStudioRecap(currentState?.apiBase, {
+      summary: currentAggregateSummary(),
+      source_language_code: "en-IN",
+      target_language_codes: [langSelect.value || "hi-IN"],
+      generate_media: false,
+      consent: false,
+    });
+    csOut.textContent = `Preview (no credits spent): ${res.script?.script || ""}`;
+  } catch (err) {
+    csOut.textContent = `Preview unavailable: ${err.message}`;
+  }
+});
+csGenBtn?.addEventListener("click", async () => {
+  if (!csConsent.checked) return;
+  csGenBtn.disabled = true;
+  csOut.textContent = "Starting Content Studio dubbing job…";
+  try {
+    const res = await ApiClient.contentStudioRecap(currentState?.apiBase, {
+      summary: currentAggregateSummary(),
+      source_language_code: "en-IN",
+      target_language_codes: [langSelect.value || "hi-IN"],
+      generate_media: true,
+      consent: true,
+    });
+    csOut.textContent = `Dubbing job started: ${res.job?.job_id} (${res.job?.status}). Review financial amounts once ready.`;
+  } catch (err) {
+    csOut.textContent = `Content Studio unavailable: ${err.message}`;
+  } finally {
+    csGenBtn.disabled = !csConsent.checked;
+  }
+});
+
+loadPlanItems();
 settingsToggleBtn.addEventListener("click", () =>
   switchView(currentView === "settings" ? lastPrimaryTab : "settings"),
 );
