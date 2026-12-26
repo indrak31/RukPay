@@ -16,11 +16,11 @@
 
 ---
 
-## Demo Video (1m 27s · Narrated with Sarvam Bulbul v4-flash)
+## Demo Video (1m 28s · Narrated with Sarvam Bulbul v4-flash)
 
 [![Watch RukPay live Swiggy demo](assets/rukpay-demo-preview.gif)](assets/rukpay-demo.mp4)
 
-**[▶ Watch / Download Full 1080p Pro Master (`assets/rukpay-demo.mp4`)](assets/rukpay-demo.mp4)** *(6.76 MB — Screen-Studio framing, cinema close-ups, synced captions, stereo synth bed + UI SFX, privacy-blurred address, narrated with Sarvam `bulbul:v4-flash`)*
+**[▶ Watch / Download Full 1080p Narrated Video (`assets/rukpay-demo.mp4`)](assets/rukpay-demo.mp4)** *(6.15 MB — auto-playing silent preview above; click to watch full 1m 28s with Sarvam `bulbul:v4-flash` narration · home address privacy-blurred)*
 
 - **`0:00`** — Branded intro
 - **`0:08`** — Live Swiggy checkout detection (zero uploads)
@@ -66,17 +66,17 @@ Indian food-delivery, quick-commerce, and e-commerce checkouts frequently layer 
 
 ---
 
-## Supported Merchants (Synthetic Verification)
+## Supported Merchants
 
 | Merchant | Domains | Adapter | Live Checkout |
 | :--- | :--- | :--- | :--- |
-| Swiggy | `swiggy.com` | `extension/adapters/swiggy.js` | Unverified (synthetic pass) |
-| Blinkit | `blinkit.com` | `extension/adapters/blinkit.js` | Unverified (synthetic pass) |
-| Zepto | `zeptonow.com`, `zepto.com` | `extension/adapters/zepto.js` | Unverified (synthetic pass) |
-| Zomato | `zomato.com` | `extension/adapters/zomato.js` | Unverified (synthetic pass) |
-| Amazon India | `amazon.in` | `extension/adapters/amazon.js` | Unverified (synthetic pass) |
-| Flipkart | `flipkart.com` | `extension/adapters/flipkart.js` | Unverified (synthetic pass) |
-| Myntra | `myntra.com` | `extension/adapters/myntra.js` | Unverified (synthetic pass) |
+| Swiggy | `swiggy.com` | `extension/adapters/swiggy.js` | `Live-verified` (incl. demo video) |
+| Zomato | `zomato.com` | `extension/adapters/zomato.js` | `Live-verified` |
+| Zepto | `zeptonow.com`, `zepto.com` | `extension/adapters/zepto.js` | `Live-verified` |
+| Blinkit | `blinkit.com` | `extension/adapters/blinkit.js` | Synthetic pass *(live check pending)* |
+| Amazon India | `amazon.in` | `extension/adapters/amazon.js` | Synthetic pass *(live check pending)* |
+| Flipkart | `flipkart.com` | `extension/adapters/flipkart.js` | Synthetic pass *(live check pending)* |
+| Myntra | `myntra.com` | `extension/adapters/myntra.js` | Synthetic pass *(live check pending)* |
 
 See [`docs/merchant-support.md`](docs/merchant-support.md) for details and exclusions.
 

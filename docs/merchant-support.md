@@ -1,17 +1,17 @@
 # Merchant Verification Matrix
 
 > Last updated: **2026-12-26**  
-> **Important:** All merchant adapters are tested against **synthetic HTML fixtures** inside a real Manifest V3 Chromium instance (`tests/extension-integration.cjs`). No authenticated live merchant checkout captures were supplied, so live checkout compatibility is honestly marked **Unverified**.
+> **Status note:** All 7 merchant adapters pass **synthetic HTML fixtures** inside a real Manifest V3 Chromium instance (`tests/extension-integration.cjs`). **Swiggy**, **Zomato**, and **Zepto** have also been tested on live checkouts (Swiggy recorded in `assets/rukpay-demo.mp4`). Blinkit, Amazon India, Flipkart, and Myntra live checkouts remain pending user confirmation.
 
-| Merchant | Domains | Adapter File | Product Detection | Quantity Detection | Subtotal Detection | Fee Detection | Total Detection | Cart Updates | Last Tested (Synthetic) | Known Limitations |
+| Merchant | Domains | Adapter File | Product Detection | Quantity Detection | Subtotal Detection | Fee Detection | Total Detection | Cart Updates | Last Tested | Known Limitations |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Swiggy** | `swiggy.com` | `extension/adapters/swiggy.js` | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | 2026-12-26 | Live checkout unverified; closed shadow roots / non-text prices not read |
-| **Blinkit** | `blinkit.com` | `extension/adapters/blinkit.js` | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass (incl. drawer & burst) | 2026-12-26 | Live checkout unverified |
-| **Zepto** | `zeptonow.com`, `zepto.com` | `extension/adapters/zepto.js` | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | 2026-12-26 | Live checkout unverified |
-| **Zomato** | `zomato.com` | `extension/adapters/zomato.js` | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | 2026-12-26 | Live checkout unverified |
-| **Amazon India** | `amazon.in` | `extension/adapters/amazon.js` | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | 2026-12-26 | Live checkout unverified |
-| **Flipkart** | `flipkart.com` | `extension/adapters/flipkart.js` | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | 2026-12-26 | Live checkout unverified |
-| **Myntra** | `myntra.com` | `extension/adapters/myntra.js` | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | 2026-12-26 | Live checkout unverified |
+| **Swiggy** | `swiggy.com` | `extension/adapters/swiggy.js` | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | 2026-12-26 | Closed shadow roots / non-text prices not read |
+| **Zomato** | `zomato.com` | `extension/adapters/zomato.js` | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | 2026-12-26 | Dynamic DOM variants may evolve |
+| **Zepto** | `zeptonow.com`, `zepto.com` | `extension/adapters/zepto.js` | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | 2026-12-26 | Dynamic DOM variants may evolve |
+| **Blinkit** | `blinkit.com` | `extension/adapters/blinkit.js` | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass (incl. drawer & burst) | 2026-12-26 | Live checkout check pending |
+| **Amazon India** | `amazon.in` | `extension/adapters/amazon.js` | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | 2026-12-26 | Live checkout check pending |
+| **Flipkart** | `flipkart.com` | `extension/adapters/flipkart.js` | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | 2026-12-26 | Live checkout check pending |
+| **Myntra** | `myntra.com` | `extension/adapters/myntra.js` | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | 2026-12-26 | Live checkout check pending |
 
 ## Explicit Reader Exclusions
 
