@@ -18,9 +18,9 @@
 
 ## Demo Video (1m 28s · Narrated with Sarvam Bulbul v4-flash)
 
-[![Watch RukPay live Swiggy demo](assets/screenshots/demo-poster.png)](assets/rukpay-demo.mp4)
+[![Watch RukPay live Swiggy demo](assets/rukpay-demo-preview.gif)](assets/rukpay-demo.mp4)
 
-**[▶ Watch / Download `assets/rukpay-demo.mp4`](assets/rukpay-demo.mp4)** *(1080p, 6.15 MB — live `swiggy.com` checkout with home address privacy-blurred, raw audio muted, narrated using Sarvam `bulbul:v4-flash`)*
+**[▶ Watch / Download Full 1080p Narrated Video (`assets/rukpay-demo.mp4`)](assets/rukpay-demo.mp4)** *(6.15 MB — auto-playing silent preview above; click to watch full 1m 28s with Sarvam `bulbul:v4-flash` narration · home address privacy-blurred)*
 
 - **`0:00`** — Branded intro
 - **`0:08`** — Live Swiggy checkout detection (zero uploads)
