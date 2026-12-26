@@ -36,7 +36,7 @@
     for (let t; (t = walk.nextNode()); ) {
       if (t.data.trim() && isVisible(t.parentElement)) parts.push(t.data.trim());
     }
-    return parts.join(" ").replace(/\s+/g, " ");
+    return parts.join(" ").replace(/\s+/g, " ").replace(/(\d)\s*\.\s*(\d{1,2})\b/g, "$1.$2");
   }
 
   function parseSingleMoney(str) {

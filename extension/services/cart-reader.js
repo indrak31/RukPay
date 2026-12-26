@@ -50,9 +50,9 @@
     }
 
     const area =
-      drawer ||
-      rootCandidates.find((n) => n.matches("main,[role=main]")) ||
-      document.body;
+      (cartPath
+        ? rootCandidates.find((n) => n.matches("main,[role=main]")) || document.body
+        : drawer || rootCandidates.find((n) => n.matches("main,[role=main]")) || document.body);
 
     const orderKey = JSON.stringify([
       location.pathname,
@@ -211,6 +211,21 @@
       matched.add(el);
     }
 
+    // Amazon India cart page exposes explicit subtotal elements outside <main> / inside #ewc-content
+    if (subtotals.size === 0 && adapter.allowSubtotalAsCartTotal) {
+      for (const sel of [
+        "#sc-subtotal-amount-buybox .sc-price",
+        "#sc-subtotal-amount-activecart .sc-price",
+        ".ewc-subtotal-amount",
+      ]) {
+        const el = document.querySelector(sel);
+        if (el && A.isVisible(el)) {
+          const val = A.parseSingleMoney(A.visibleText(el) || el.textContent);
+          if (val != null && val > 0) subtotals.add(val);
+        }
+      }
+    }
+
     if (totals.size > 1) {
       return {
         state: "incomplete_checkout",
@@ -222,6 +237,11 @@
         fees: fees.reverse().slice(0, 50),
         hint: adapter.hints,
       };
+    }
+
+    const isCheckoutStage = /(?:\/checkout|\/gp\/buy|\/spc\/|payment)/i.test(location.pathname);
+    if (totals.size === 0 && adapter.allowSubtotalAsCartTotal && subtotals.size === 1 && !isCheckoutStage) {
+      totals.add([...subtotals][0]);
     }
 
     if (totals.size === 0) {
