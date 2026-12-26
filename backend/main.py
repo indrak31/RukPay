@@ -17,7 +17,7 @@ from typing import Any, Deque, Dict, List, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -42,6 +42,7 @@ from sarvam_client import (
     is_sarvam_configured,
     judge_rebuttal_with_105b,
     parse_document_with_sarvam_doc_ai,
+    resolve_detected_language,
     synthesize_speech_bulbul,
     transcribe_speech_saaras,
     translate_with_sarvam,
@@ -645,6 +646,7 @@ class AskRequest(BaseModel):
     budget_limit_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
     daily_remaining_paise: Optional[int] = Field(default=None, ge=-500_000_000, le=500_000_000)
     language_code: str = Field(default="en-IN", max_length=16)
+    tone: str = Field(default="direct", max_length=16)
     include_audio: bool = False
     history: List[Dict[str, str]] = Field(default_factory=list, max_length=8)
 
@@ -692,6 +694,7 @@ async def ask_rukpay_endpoint(req: AskRequest, request: Request) -> Dict[str, An
                 daily_remaining_paise=req.daily_remaining_paise,
                 language_code=req.language_code,
                 history=req.history,
+                tone=req.tone,
             )
         except Exception as exc:
             raise _map_sarvam_error(exc) from exc
@@ -727,31 +730,23 @@ def _parse_json_list(raw: str, field_name: str, max_len: int) -> List[Dict[str, 
     return [x for x in parsed[:max_len] if isinstance(x, dict)]
 
 
-@app.post("/api/voice/chat")
-async def voice_chat_endpoint(
+async def _prepare_voice_chat_context(
+    *,
     request: Request,
-    audio: UploadFile = File(...),
-    merchant: str = Form("", max_length=60),
-    subtotal_paise: Optional[int] = Form(None, ge=0, le=500_000_000),
-    total_paise: Optional[int] = Form(None, ge=0, le=500_000_000),
-    budget_limit_paise: Optional[int] = Form(None, ge=0, le=500_000_000),
-    daily_remaining_paise: Optional[int] = Form(None, ge=-500_000_000, le=500_000_000),
-    fees_json: str = Form("[]"),
-    items_json: str = Form("[]"),
-    history_json: str = Form("[]"),
-    language_code: str = Form("en-IN", max_length=16),
-    include_audio: bool = Form(True),
+    audio: UploadFile,
+    merchant: str,
+    subtotal_paise: Optional[int],
+    total_paise: Optional[int],
+    budget_limit_paise: Optional[int],
+    fees_json: str,
+    items_json: str,
+    history_json: str,
+    language_code: str,
 ) -> Dict[str, Any]:
-    """
-    Single-round-trip live voice conversation loop grounded in exact bill math:
-      1. Saaras v4 transcribes user's spoken question (codemix friendly)
-      2. Sarvam 105B answers using active cart breakdown + recent chat history
-      3. Bulbul TTS speaks the answer (best-effort; text still returned on TTS error)
-    Audio bytes are processed in memory and never retained on disk.
-    """
     _check_rate_limit(request)
-    if language_code not in LANGUAGE_CONFIG:
-        raise HTTPException(status_code=400, detail=f"Unsupported language_code: {language_code}")
+    lang_norm = (language_code or "en-IN").strip()
+    if lang_norm != "auto" and lang_norm not in LANGUAGE_CONFIG:
+        raise HTTPException(status_code=400, detail=f"Unsupported language_code: {lang_norm}")
 
     raw_ct = (audio.content_type or "audio/webm").split(";")[0].strip().lower()
     if raw_ct not in ALLOWED_AUDIO_TYPES:
@@ -795,14 +790,61 @@ async def voice_chat_endpoint(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    return {
+        "audio_bytes": audio_bytes,
+        "filename": Path(audio.filename or "voice-turn.webm").name[:80],
+        "content_type": raw_ct,
+        "language_code": lang_norm,
+        "history": history,
+        "breakdown": breakdown,
+    }
+
+
+@app.post("/api/voice/chat")
+async def voice_chat_endpoint(
+    request: Request,
+    audio: UploadFile = File(...),
+    merchant: str = Form("", max_length=60),
+    subtotal_paise: Optional[int] = Form(None, ge=0, le=500_000_000),
+    total_paise: Optional[int] = Form(None, ge=0, le=500_000_000),
+    budget_limit_paise: Optional[int] = Form(None, ge=0, le=500_000_000),
+    daily_remaining_paise: Optional[int] = Form(None, ge=-500_000_000, le=500_000_000),
+    fees_json: str = Form("[]"),
+    items_json: str = Form("[]"),
+    history_json: str = Form("[]"),
+    language_code: str = Form("en-IN", max_length=16),
+    auto_language: bool = Form(False),
+    tone: str = Form("direct", max_length=16),
+    include_audio: bool = Form(True),
+) -> Dict[str, Any]:
+    """
+    Single-round-trip live voice conversation loop grounded in exact bill math.
+    Supports language_code='auto' (or auto_language=true) and tones: calm|direct|confess.
+    Audio bytes are processed in memory and never retained on disk.
+    """
+    ctx = await _prepare_voice_chat_context(
+        request=request,
+        audio=audio,
+        merchant=merchant,
+        subtotal_paise=subtotal_paise,
+        total_paise=total_paise,
+        budget_limit_paise=budget_limit_paise,
+        fees_json=fees_json,
+        items_json=items_json,
+        history_json=history_json,
+        language_code=language_code,
+    )
+    use_auto = auto_language or ctx["language_code"] == "auto"
+    fallback_lang = "hi-IN" if ctx["language_code"] == "auto" else ctx["language_code"]
+
     t_start = time.perf_counter()
     async with _ai_semaphore:
         try:
             t0 = time.perf_counter()
             stt = await transcribe_speech_saaras(
-                audio_bytes=audio_bytes,
-                filename=Path(audio.filename or "voice-turn.webm").name[:80],
-                content_type=raw_ct,
+                audio_bytes=ctx["audio_bytes"],
+                filename=ctx["filename"],
+                content_type=ctx["content_type"],
                 language_code="unknown",
                 mode="codemix",
             )
@@ -820,16 +862,27 @@ async def voice_chat_endpoint(
                     "timings_ms": {"stt": stt_ms, "llm": 0, "tts": 0, "total": stt_ms},
                 }
 
+            detected_lang = resolve_detected_language(stt.get("language_code"), fallback_lang)
+            effective_lang = detected_lang if use_auto else fallback_lang
+
             t1 = time.perf_counter()
             reply = await ask_rukpay_with_105b(
                 question=transcript,
-                breakdown=breakdown,
+                breakdown=ctx["breakdown"],
                 budget_limit_paise=budget_limit_paise,
                 daily_remaining_paise=daily_remaining_paise,
-                language_code=language_code,
-                history=history,
+                language_code=effective_lang,
+                history=ctx["history"],
+                tone=tone,
             )
             llm_ms = int(round((time.perf_counter() - t1) * 1000))
+
+            # If user explicitly asked to switch/translate language, speak in that target locale
+            speak_lang = effective_lang
+            if reply.get("action", {}) and reply["action"].get("type") == "TRANSLATE_BREAKDOWN":
+                target_code = reply["action"].get("target_language_code")
+                if target_code in LANGUAGE_CONFIG:
+                    speak_lang = target_code
 
             audio_payload: Optional[Dict[str, Any]] = None
             audio_error: Optional[str] = None
@@ -839,7 +892,7 @@ async def voice_chat_endpoint(
                 try:
                     audio_payload = await synthesize_speech_bulbul(
                         text=reply["answer"][:480],
-                        language_code=language_code,
+                        language_code=speak_lang,
                     )
                 except Exception as exc:
                     audio_error = str(exc)
@@ -849,6 +902,8 @@ async def voice_chat_endpoint(
             return {
                 "status": "OK",
                 "transcript": transcript,
+                "detected_language": detected_lang,
+                "auto_switched": use_auto and detected_lang != fallback_lang,
                 "stt": stt,
                 **reply,
                 "audio": audio_payload,
@@ -857,6 +912,138 @@ async def voice_chat_endpoint(
             }
         except Exception as exc:
             raise _map_sarvam_error(exc) from exc
+
+
+@app.post("/api/voice/chat/stream")
+async def voice_chat_stream_endpoint(
+    request: Request,
+    audio: UploadFile = File(...),
+    merchant: str = Form("", max_length=60),
+    subtotal_paise: Optional[int] = Form(None, ge=0, le=500_000_000),
+    total_paise: Optional[int] = Form(None, ge=0, le=500_000_000),
+    budget_limit_paise: Optional[int] = Form(None, ge=0, le=500_000_000),
+    daily_remaining_paise: Optional[int] = Form(None, ge=-500_000_000, le=500_000_000),
+    fees_json: str = Form("[]"),
+    items_json: str = Form("[]"),
+    history_json: str = Form("[]"),
+    language_code: str = Form("auto", max_length=16),
+    auto_language: bool = Form(False),
+    tone: str = Form("direct", max_length=16),
+    include_audio: bool = Form(True),
+) -> StreamingResponse:
+    """
+    Progressive NDJSON stream for live voice:
+      1. event='stt' (or 'no_speech') as soon as Saaras finishes
+      2. event='answer' (with action chip & tone) as soon as Sarvam 105B finishes
+      3. event='audio' (with Bulbul WAV + timings_ms) as soon as TTS finishes
+    """
+    ctx = await _prepare_voice_chat_context(
+        request=request,
+        audio=audio,
+        merchant=merchant,
+        subtotal_paise=subtotal_paise,
+        total_paise=total_paise,
+        budget_limit_paise=budget_limit_paise,
+        fees_json=fees_json,
+        items_json=items_json,
+        history_json=history_json,
+        language_code=language_code,
+    )
+    use_auto = auto_language or ctx["language_code"] == "auto"
+    fallback_lang = "hi-IN" if ctx["language_code"] == "auto" else ctx["language_code"]
+
+    async def event_stream():
+        t_start = time.perf_counter()
+        async with _ai_semaphore:
+            try:
+                t0 = time.perf_counter()
+                stt = await transcribe_speech_saaras(
+                    audio_bytes=ctx["audio_bytes"],
+                    filename=ctx["filename"],
+                    content_type=ctx["content_type"],
+                    language_code="unknown",
+                    mode="codemix",
+                )
+                stt_ms = int(round((time.perf_counter() - t0) * 1000))
+                transcript = stt.get("transcript", "").strip()
+                if not transcript:
+                    yield json.dumps({
+                        "event": "no_speech",
+                        "stt_ms": stt_ms,
+                        "message": "No clear speech detected.",
+                    }, ensure_ascii=False) + "\n"
+                    return
+
+                detected_lang = resolve_detected_language(stt.get("language_code"), fallback_lang)
+                effective_lang = detected_lang if use_auto else fallback_lang
+                yield json.dumps({
+                    "event": "stt",
+                    "transcript": transcript,
+                    "detected_language": detected_lang,
+                    "effective_language": effective_lang,
+                    "auto_switched": use_auto and detected_lang != fallback_lang,
+                    "stt_ms": stt_ms,
+                    "model": stt.get("model", "saaras:v4"),
+                }, ensure_ascii=False) + "\n"
+
+                t1 = time.perf_counter()
+                reply = await ask_rukpay_with_105b(
+                    question=transcript,
+                    breakdown=ctx["breakdown"],
+                    budget_limit_paise=budget_limit_paise,
+                    daily_remaining_paise=daily_remaining_paise,
+                    language_code=effective_lang,
+                    history=ctx["history"],
+                    tone=tone,
+                )
+                llm_ms = int(round((time.perf_counter() - t1) * 1000))
+                yield json.dumps({
+                    "event": "answer",
+                    **reply,
+                    "llm_ms": llm_ms,
+                    "detected_language": detected_lang,
+                }, ensure_ascii=False) + "\n"
+
+                audio_payload: Optional[Dict[str, Any]] = None
+                audio_error: Optional[str] = None
+                tts_ms = 0
+                speak_lang = effective_lang
+                if reply.get("action") and reply["action"].get("type") == "TRANSLATE_BREAKDOWN":
+                    target_code = reply["action"].get("target_language_code")
+                    if target_code in LANGUAGE_CONFIG:
+                        speak_lang = target_code
+                if include_audio and reply.get("answer"):
+                    t2 = time.perf_counter()
+                    try:
+                        audio_payload = await synthesize_speech_bulbul(
+                            text=reply["answer"][:480],
+                            language_code=speak_lang,
+                        )
+                    except Exception as exc:
+                        audio_error = str(exc)
+                    tts_ms = int(round((time.perf_counter() - t2) * 1000))
+
+                total_ms = int(round((time.perf_counter() - t_start) * 1000))
+                yield json.dumps({
+                    "event": "audio",
+                    "audio": audio_payload,
+                    "audio_error": audio_error,
+                    "tts_ms": tts_ms,
+                    "timings_ms": {"stt": stt_ms, "llm": llm_ms, "tts": tts_ms, "total": total_ms},
+                }, ensure_ascii=False) + "\n"
+            except Exception as exc:
+                err = _map_sarvam_error(exc)
+                yield json.dumps({
+                    "event": "error",
+                    "status_code": err.status_code,
+                    "detail": str(err.detail),
+                }, ensure_ascii=False) + "\n"
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 class ConfessRequest(BaseModel):

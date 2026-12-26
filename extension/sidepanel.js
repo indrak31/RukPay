@@ -2434,46 +2434,297 @@ typedDefenseInput.addEventListener("keydown", (e) => {
 });
 
 // ---------------------------------------------------------------------------
-// ChatGPT-style Live Voice Mode (Saaras v4 -> Sarvam 105B -> Bulbul v4-flash)
+// Live Voice Studio (Saaras v4 -> Sarvam 105B -> Bulbul v4-flash)
+// Real 24-bar Web Audio spectrum (both mic input & Bulbul output), barge-in,
+// live scrollable transcript, latency chips, language sync, and text+voice.
 // ---------------------------------------------------------------------------
 const lvStage = document.getElementById("lv-stage");
+const lvSpectrumBars = Array.from(document.querySelectorAll("#lv-spectrum span"));
 const lvStateEl = document.getElementById("lv-state");
 const lvCaptionEl = document.getElementById("lv-caption");
+const lvMetricsEl = document.getElementById("lv-metrics");
+const lvCartPill = document.getElementById("lv-cart-pill");
+const lvCartLabel = document.getElementById("lv-cart-label");
+const lvLangSelect = document.getElementById("lv-lang-select");
 const lvToggleBtn = document.getElementById("lv-toggle-btn");
 const lvConfessBtn = document.getElementById("lv-confess-btn");
+const lvSendNowBtn = document.getElementById("lv-send-now-btn");
+const lvInterruptBtn = document.getElementById("lv-interrupt-btn");
 const lvMuteBtn = document.getElementById("lv-mute-btn");
 const lvEndBtn = document.getElementById("lv-end-btn");
 const lvEnableMicBtn = document.getElementById("lv-enable-mic-btn");
+const lvStarters = document.getElementById("lv-starters");
+const lvToneSeg = document.querySelector(".lv-tone-seg");
+const lvTranscriptWrap = document.getElementById("lv-transcript-wrap");
+const lvTranscriptEl = document.getElementById("lv-transcript");
+const lvClearBtn = document.getElementById("lv-clear-btn");
+const lvComposerForm = document.getElementById("lv-composer");
+const lvTextInput = document.getElementById("lv-text-input");
+const lvTextSendBtn = document.getElementById("lv-text-send");
 const lvContextNote = document.getElementById("lv-context-note");
+
+const LV_REDUCED = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+const LV_SPEAK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>';
 
 let lvActive = false;
 let lvMuted = false;
 let lvTurnSeq = 0;
+let lvNoSpeechCount = 0;
+let lvDiscardTurn = false;
 let lvHistory = [];
+let lvMessages = [];
 let lvStream = null;
 let lvRecorder = null;
 let lvChunks = [];
 let lvAudioCtx = null;
 let lvAnalyser = null;
 let lvVadRaf = null;
+let lvAnimRaf = null;
+let lvPlayCtx = null;
+let lvPlayAnalyser = null;
 let lvReplyAudio = null;
 let lvSpeechDetected = false;
 let lvTurnStart = 0;
 let lvSilenceStart = 0;
+let lvTextBusy = false;
+let lvTone = "direct";
+let lvLastDetectedLang = null;
+let lvStreamAbort = null;
+
+const LV_LOCALE_SHORT = {
+  "en-IN": "English", "hi-IN": "Hindi", "ta-IN": "Tamil", "mr-IN": "Marathi",
+  "bn-IN": "Bengali", "te-IN": "Telugu", "gu-IN": "Gujarati", "kn-IN": "Kannada",
+  "ml-IN": "Malayalam", "pa-IN": "Punjabi", "od-IN": "Odia",
+};
+
+function lvSyncCartAndLang() {
+  if (lvLangSelect && langSelect && lvLangSelect.value !== "auto" && lvLangSelect.value !== langSelect.value) {
+    lvLangSelect.value = langSelect.value;
+  }
+  const last = currentState?.lastIntercept;
+  const fresh = typeof isCartFresh === "function" ? isCartFresh(last) : Boolean(last);
+  if (lvCartPill && lvCartLabel) {
+    if (fresh && last) {
+      const totalPaise = last.total_paise ?? (last.total != null ? Math.round(Number(last.total) * 100) : null);
+      lvCartPill.classList.add("is-live");
+      lvCartLabel.textContent = totalPaise != null
+        ? `${last.merchant || "Cart"} · ${formatPaise(totalPaise)}`
+        : `${last.merchant || "Cart"} active`;
+    } else if (typeof localCart !== "undefined" && localCart?.raw?.merchant) {
+      lvCartPill.classList.add("is-live");
+      lvCartLabel.textContent = `${localCart.raw.merchant} · ${formatPaise(localCart.raw.total || 0)}`;
+    } else {
+      lvCartPill.classList.remove("is-live");
+      lvCartLabel.textContent = "General mode";
+    }
+  }
+}
+
+function lvGetCartContext() {
+  const last = currentState?.lastIntercept;
+  const fresh = typeof isCartFresh === "function" ? isCartFresh(last) : Boolean(last);
+  if (fresh && last) {
+    return {
+      merchant: last.merchant || "",
+      subtotal_paise: last.subtotal_paise ?? (last.subtotal != null ? Math.round(Number(last.subtotal) * 100) : null),
+      total_paise: last.total_paise ?? (last.total != null ? Math.round(Number(last.total) * 100) : null),
+      fees: last.fees || [],
+      items: last.items || [],
+    };
+  }
+  if (typeof localCart !== "undefined" && localCart?.raw?.total) {
+    return {
+      merchant: localCart.raw.merchant || "",
+      subtotal_paise: localCart.raw.subtotal ?? localCart.raw.computed ?? null,
+      total_paise: localCart.raw.total,
+      fees: (localCart.raw.fees || []).map(({ target, ...f }) => ({ ...f, amount: (Number(f.amount_paise) || 0) / 100 })),
+      items: [],
+    };
+  }
+  return null;
+}
+
+function lvSetBars(heights) {
+  lvSpectrumBars.forEach((bar, i) => {
+    const h = Math.max(6, Math.min(58, Math.round(heights[i] ?? 8)));
+    bar.style.height = `${h}px`;
+  });
+}
+
+function lvStopAnimLoop() {
+  if (lvAnimRaf) {
+    cancelAnimationFrame(lvAnimRaf);
+    lvAnimRaf = null;
+  }
+}
+
+function lvStartThinkingWave() {
+  lvStopAnimLoop();
+  if (LV_REDUCED) {
+    lvSetBars(lvSpectrumBars.map((_, i) => 12 + (i % 3) * 6));
+    return;
+  }
+  const tick = (ts) => {
+    const t = ts * 0.0045;
+    const heights = lvSpectrumBars.map((_, i) => {
+      const dist = Math.abs(i - (lvSpectrumBars.length - 1) / 2);
+      const env = Math.max(0.28, 1 - dist / 14);
+      return 9 + env * (12 + 12 * Math.sin(t - i * 0.42));
+    });
+    lvSetBars(heights);
+    lvAnimRaf = requestAnimationFrame(tick);
+  };
+  lvAnimRaf = requestAnimationFrame(tick);
+}
+
+function lvStartOutputSpectrum(audioEl) {
+  lvStopAnimLoop();
+  if (LV_REDUCED) {
+    lvSetBars(lvSpectrumBars.map((_, i) => 16 + (i % 4) * 8));
+    return;
+  }
+  let freqBuf = null;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx && !audioEl._lvConnected) {
+      if (!lvPlayCtx) lvPlayCtx = new Ctx();
+      if (lvPlayCtx.state === "suspended") lvPlayCtx.resume().catch(() => {});
+      const src = lvPlayCtx.createMediaElementSource(audioEl);
+      lvPlayAnalyser = lvPlayCtx.createAnalyser();
+      lvPlayAnalyser.fftSize = 128;
+      lvPlayAnalyser.smoothingTimeConstant = 0.72;
+      src.connect(lvPlayAnalyser);
+      lvPlayAnalyser.connect(lvPlayCtx.destination);
+      audioEl._lvConnected = true;
+      freqBuf = new Uint8Array(lvPlayAnalyser.frequencyBinCount);
+    }
+  } catch {
+    freqBuf = null;
+  }
+
+  const tick = (ts) => {
+    if (!lvReplyAudio || lvReplyAudio.paused || lvReplyAudio.ended) return;
+    if (lvPlayAnalyser && freqBuf) {
+      lvPlayAnalyser.getByteFrequencyData(freqBuf);
+      const mid = (lvSpectrumBars.length - 1) / 2;
+      const heights = lvSpectrumBars.map((_, i) => {
+        const dist = Math.round(Math.abs(i - mid));
+        const val = freqBuf[Math.min(freqBuf.length - 1, dist + 1)] || 0;
+        return 8 + (val / 255) * 48;
+      });
+      lvSetBars(heights);
+    } else {
+      const t = ts * 0.009;
+      const heights = lvSpectrumBars.map((_, i) => {
+        const env = 1 - Math.abs(i - 11.5) / 13;
+        return 8 + env * (16 + 20 * Math.abs(Math.sin(t + i * 0.45)));
+      });
+      lvSetBars(heights);
+    }
+    lvAnimRaf = requestAnimationFrame(tick);
+  };
+  lvAnimRaf = requestAnimationFrame(tick);
+}
+
+function lvRestBars() {
+  lvStopAnimLoop();
+  const mid = (lvSpectrumBars.length - 1) / 2;
+  lvSetBars(lvSpectrumBars.map((_, i) => 7 + Math.max(0, 6 - Math.abs(i - mid) * 0.6)));
+}
 
 function lvSetVisualState(state, label, caption) {
   if (!lvStage) return;
   lvStage.dataset.state = state;
   if (lvStateEl && label) lvStateEl.textContent = label;
   if (lvCaptionEl && caption !== undefined) lvCaptionEl.textContent = caption;
-  if (state !== "listening") lvStage.style.setProperty("--lv-amp", "0");
+  if (state === "thinking") lvStartThinkingWave();
+  else if (state === "idle" || state === "muted") lvRestBars();
+  lvSyncControlsForState(state);
+}
+
+function lvSyncControlsForState(state) {
+  lvToggleBtn?.classList.toggle("hidden", lvActive);
+  lvConfessBtn?.classList.toggle("hidden", lvActive && state === "listening");
+  lvSendNowBtn?.classList.toggle("hidden", !(lvActive && state === "listening"));
+  lvInterruptBtn?.classList.toggle("hidden", state !== "speaking");
+  lvMuteBtn?.classList.toggle("hidden", !lvActive);
+  lvEndBtn?.classList.toggle("hidden", !lvActive);
+}
+
+function lvRenderMetrics(timings, detectedLang = null) {
+  if (!lvMetricsEl) return;
+  const chips = [];
+  if (detectedLang && LV_LOCALE_SHORT[detectedLang]) {
+    chips.push(`<span class="lv-detected-chip">Detected ${escapeHtml(LV_LOCALE_SHORT[detectedLang])}</span>`);
+  }
+  if (timings?.stt) chips.push(`<span class="lv-metric-chip">Saaras ${(timings.stt / 1000).toFixed(1)}s</span>`);
+  if (timings?.llm) chips.push(`<span class="lv-metric-chip">105B ${(timings.llm / 1000).toFixed(1)}s</span>`);
+  if (timings?.tts) chips.push(`<span class="lv-metric-chip">Bulbul ${(timings.tts / 1000).toFixed(1)}s</span>`);
+  if (timings?.total) chips.push(`<span class="lv-metric-chip">Total ${(timings.total / 1000).toFixed(1)}s</span>`);
+  if (!chips.length) {
+    lvMetricsEl.classList.add("hidden");
+    return;
+  }
+  lvMetricsEl.innerHTML = chips.join("");
+  lvMetricsEl.classList.remove("hidden");
+}
+
+function lvRenderActionChipHtml(action, msgIdx) {
+  if (!action || !action.type) return "";
+  if (action.type === "CHECK_BUDGET") {
+    const cls = action.fits ? "is-ok" : "is-warn";
+    return `<div><span class="lv-action-chip ${cls}">${escapeHtml(action.label || "Budget checked")}</span></div>`;
+  }
+  return `<div><button type="button" class="lv-action-chip" data-lv-action="${msgIdx}">${escapeHtml(action.label || "Apply")}</button></div>`;
+}
+
+function lvRenderTranscript() {
+  if (!lvTranscriptWrap || !lvTranscriptEl) return;
+  if (!lvMessages.length) {
+    lvTranscriptWrap.classList.add("hidden");
+    lvStarters?.classList.remove("hidden");
+    return;
+  }
+  lvTranscriptWrap.classList.remove("hidden");
+  const isDark = document.documentElement.dataset.theme === "dark";
+  const mascot = isDark ? "icons/mascot-dark.png" : "icons/mascot-light.png";
+  lvTranscriptEl.innerHTML = lvMessages.map((m, idx) => {
+    if (m.role === "user") {
+      return `<div class="lv-msg lv-msg-user"><div class="lv-bubble">${escapeHtml(m.content)}</div></div>`;
+    }
+    const meta = [];
+    if (m.timings?.total) meta.push(`${(m.timings.total / 1000).toFixed(1)}s`);
+    if (m.model) meta.push(m.model);
+    if (m.tone && m.tone !== "direct") meta.push(m.tone);
+    const replayHtml = m.streaming
+      ? `<span>${escapeHtml(m.streamLabel || "Generating reply…")}</span>`
+      : `<button type="button" class="lv-replay-btn" data-lv-replay="${idx}">${LV_SPEAK_ICON}<span>Replay</span></button>`;
+    return `
+      <div class="lv-msg lv-msg-ai">
+        <img class="lv-avatar" src="${mascot}" alt="" />
+        <div class="lv-bubble">
+          <div>${escapeHtml(m.content)}</div>
+          ${lvRenderActionChipHtml(m.action, idx)}
+          <div class="lv-msg-meta">
+            ${replayHtml}
+            ${meta.length ? `<span>${escapeHtml(meta.join(" · "))}</span>` : ""}
+          </div>
+        </div>
+      </div>`;
+  }).join("");
+  lvTranscriptEl.scrollTop = lvTranscriptEl.scrollHeight;
 }
 
 function lvCleanupTurnAudio() {
+  if (lvStreamAbort) {
+    try { lvStreamAbort.abort(); } catch {}
+    lvStreamAbort = null;
+  }
   if (lvVadRaf) {
     cancelAnimationFrame(lvVadRaf);
     lvVadRaf = null;
   }
+  lvStopAnimLoop();
   if (lvReplyAudio) {
     try { lvReplyAudio.pause(); } catch {}
     lvReplyAudio = null;
@@ -2483,6 +2734,7 @@ function lvCleanupTurnAudio() {
 function lvStopAll() {
   lvActive = false;
   lvMuted = false;
+  lvDiscardTurn = true;
   lvTurnSeq++;
   lvCleanupTurnAudio();
   try {
@@ -2499,11 +2751,9 @@ function lvStopAll() {
     lvAnalyser = null;
   }
   if (lvToggleBtn) {
-    lvToggleBtn.classList.remove("hidden");
-    lvToggleBtn.textContent = "Start Voice";
+    const span = lvToggleBtn.querySelector("span");
+    if (span) span.textContent = "Start Voice";
   }
-  lvMuteBtn?.classList.add("hidden");
-  lvEndBtn?.classList.add("hidden");
   if (lvMuteBtn) {
     lvMuteBtn.setAttribute("aria-pressed", "false");
     lvMuteBtn.textContent = "Mute";
@@ -2511,96 +2761,271 @@ function lvStopAll() {
   lvSetVisualState(
     "idle",
     "Ready to talk",
-    "Tap Start Voice to talk hands-free in Hinglish or any Indian language about your cart.",
+    "Tap Start Voice to talk hands-free in Hinglish or any of 11 locales.",
   );
 }
 
-async function lvSendTurn(blob, seq) {
+function lvPickMime() {
+  if (typeof MediaRecorder?.isTypeSupported !== "function") return "";
+  return ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"].find((t) =>
+    MediaRecorder.isTypeSupported(t),
+  ) || "";
+}
+
+function lvPlayReply(audioObj, fallbackText, { resumeListen = false, seq = lvTurnSeq } = {}) {
+  if (!audioObj?.audio_base64) {
+    lvSetVisualState("idle", "Reply ready", fallbackText.slice(0, 120));
+    if (resumeListen && lvActive && !lvMuted && seq === lvTurnSeq) {
+      setTimeout(() => { if (lvActive && !lvMuted && seq === lvTurnSeq) lvStartListeningTurn(); }, 1800);
+    }
+    return;
+  }
+  const audio = new Audio(`data:${audioObj.mime_type || "audio/wav"};base64,${audioObj.audio_base64}`);
+  lvReplyAudio = audio;
+  lvSetVisualState("speaking", "Speaking…", "Tap waveform or Interrupt to reply.");
+  lvStartOutputSpectrum(audio);
+  const done = () => {
+    lvStopAnimLoop();
+    lvReplyAudio = null;
+    if (resumeListen && lvActive && !lvMuted && seq === lvTurnSeq) {
+      lvStartListeningTurn();
+    } else if (!lvActive && seq === lvTurnSeq) {
+      lvSetVisualState("idle", "Ready to talk", "Tap Start Voice or ask another question below.");
+    }
+  };
+  audio.onended = done;
+  audio.onerror = done;
+  audio.play().catch(done);
+}
+
+async function lvSendTurn(blob, mimeType, seq) {
   if (!lvActive || seq !== lvTurnSeq) return;
-  lvSetVisualState("thinking", "Thinking…", "Checking your cart with Sarvam 105B…");
+  lvSetVisualState("thinking", "Thinking…", "Transcribing with Saaras v4…");
 
   const apiBase = String(currentState?.apiBase || "http://localhost:8000").trim().replace(/\/+$/, "");
-  const last = currentState?.lastIntercept;
-  const fresh = typeof isCartFresh === "function" ? isCartFresh(last) : Boolean(last);
-  const langCode = langSelect?.value || "hi-IN";
+  const ctx = lvGetCartContext();
+  const chosenLang = lvLangSelect?.value || "auto";
+  const isAuto = chosenLang === "auto";
+  const ext = mimeType.includes("ogg") ? "ogg" : mimeType.includes("mp4") ? "mp4" : "webm";
 
   const fd = new FormData();
-  fd.append("audio", blob, "voice-turn.webm");
-  fd.append("language_code", langCode);
+  fd.append("audio", blob, `voice-turn.${ext}`);
+  fd.append("language_code", isAuto ? "auto" : chosenLang);
+  fd.append("auto_language", isAuto ? "true" : "false");
+  fd.append("tone", lvTone);
   fd.append("include_audio", "true");
-  fd.append("history_json", JSON.stringify(lvHistory.slice(-6)));
-  if (fresh && last) {
-    fd.append("merchant", last.merchant || "");
-    if (last.subtotal_paise != null) fd.append("subtotal_paise", String(last.subtotal_paise));
-    else if (last.subtotal != null) fd.append("subtotal_paise", String(Math.round(Number(last.subtotal) * 100)));
-    if (last.total_paise != null) fd.append("total_paise", String(last.total_paise));
-    else if (last.total != null) fd.append("total_paise", String(Math.round(Number(last.total) * 100)));
-    fd.append("fees_json", JSON.stringify(last.fees || []));
-    fd.append("items_json", JSON.stringify(last.items || []));
+  fd.append("history_json", JSON.stringify(lvHistory.slice(-8)));
+  if (ctx) {
+    fd.append("merchant", ctx.merchant || "");
+    if (ctx.subtotal_paise != null) fd.append("subtotal_paise", String(Math.round(ctx.subtotal_paise)));
+    if (ctx.total_paise != null) fd.append("total_paise", String(Math.round(ctx.total_paise)));
+    fd.append("fees_json", JSON.stringify(ctx.fees || []));
+    fd.append("items_json", JSON.stringify(ctx.items || []));
   }
 
-  try {
-    const resp = await fetch(`${apiBase}/api/voice/chat`, { method: "POST", body: fd });
-    const data = await resp.json().catch(() => ({}));
-    if (!lvActive || seq !== lvTurnSeq) return;
-    if (!resp.ok) throw new Error(data.detail || `Server returned HTTP ${resp.status}`);
+  lvStreamAbort = new AbortController();
+  let aiMsg = null;
+  let answerText = "";
+  let sttMs = 0;
+  let llmMs = 0;
 
-    if (data.status === "NO_SPEECH" || !data.transcript) {
-      lvSetVisualState("listening", "Listening…", "Didn't catch that — try speaking again.");
-      setTimeout(() => { if (lvActive && !lvMuted && seq === lvTurnSeq) lvStartListeningTurn(); }, 600);
+  try {
+    let resp = await fetch(`${apiBase}/api/voice/chat/stream`, {
+      method: "POST",
+      signal: lvStreamAbort.signal,
+      body: fd,
+    });
+    if (resp.status === 404) {
+      // Graceful fallback for older backend instances without /stream
+      const fbFd = new FormData();
+      fbFd.append("audio", blob, `voice-turn.${ext}`);
+      fbFd.append("language_code", langSelect?.value || "hi-IN");
+      fbFd.append("include_audio", "true");
+      fbFd.append("history_json", JSON.stringify(lvHistory.slice(-8)));
+      if (ctx) {
+        fbFd.append("merchant", ctx.merchant || "");
+        if (ctx.subtotal_paise != null) fbFd.append("subtotal_paise", String(Math.round(ctx.subtotal_paise)));
+        if (ctx.total_paise != null) fbFd.append("total_paise", String(Math.round(ctx.total_paise)));
+        fbFd.append("fees_json", JSON.stringify(ctx.fees || []));
+        fbFd.append("items_json", JSON.stringify(ctx.items || []));
+      }
+      const fbResp = await fetch(`${apiBase}/api/voice/chat`, { method: "POST", signal: lvStreamAbort.signal, body: fbFd });
+      const data = await fbResp.json().catch(() => ({}));
+      if (!lvActive || seq !== lvTurnSeq) return;
+      if (!fbResp.ok) throw new Error(data.detail || `Server returned HTTP ${fbResp.status}`);
+      if (data.status === "NO_SPEECH" || !data.transcript) {
+        lvNoSpeechCount++;
+        if (lvNoSpeechCount >= 2) { lvStopAll(); lvSetVisualState("idle", "Paused after quiet moment", "Tap Start Voice whenever you're ready."); return; }
+        lvSetVisualState("listening", "Listening…", "Didn't catch that — speak a bit closer.");
+        setTimeout(() => { if (lvActive && !lvMuted && seq === lvTurnSeq) lvStartListeningTurn(); }, 550);
+        return;
+      }
+      lvNoSpeechCount = 0;
+      const ans = data.answer || "Got it.";
+      lvHistory.push({ role: "user", content: data.transcript });
+      lvHistory.push({ role: "assistant", content: ans });
+      if (lvHistory.length > 8) lvHistory = lvHistory.slice(-8);
+      lvMessages.push({ role: "user", content: data.transcript });
+      lvMessages.push({ role: "assistant", content: ans, model: data.model || "sarvam-105b", timings: data.timings_ms, audio: data.audio });
+      lvRenderMetrics(data.timings_ms);
+      lvRenderTranscript();
+      lvPlayReply(data.audio, ans, { resumeListen: true, seq });
       return;
     }
+    if (!resp.ok || !resp.body) {
+      const err = await resp.json().catch(() => ({}));
+      throw new Error(err.detail || `Server returned HTTP ${resp.status}`);
+    }
 
-    const answer = data.answer || data.voice_script || "Got it.";
-    lvHistory.push({ role: "user", content: data.transcript });
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    const handleEvent = (ev) => {
+      if (!lvActive || seq !== lvTurnSeq) return;
+      if (ev.event === "no_speech") {
+        lvNoSpeechCount++;
+        if (lvNoSpeechCount >= 2) {
+          lvStopAll();
+          lvSetVisualState("idle", "Paused after quiet moment", "Tap Start Voice whenever you're ready.");
+          return;
+        }
+        lvSetVisualState("listening", "Listening…", "Didn't catch that — speak a bit closer.");
+        setTimeout(() => { if (lvActive && !lvMuted && seq === lvTurnSeq) lvStartListeningTurn(); }, 550);
+        return;
+      }
+      if (ev.event === "error") {
+        throw new Error(ev.detail || "Voice stream failed.");
+      }
+      if (ev.event === "stt") {
+        lvNoSpeechCount = 0;
+        sttMs = ev.stt_ms || 0;
+        lvLastDetectedLang = ev.detected_language || null;
+        lvMessages.push({ role: "user", content: ev.transcript });
+        aiMsg = { role: "assistant", content: "Thinking…", streaming: true, streamLabel: "Sarvam 105B…" };
+        lvMessages.push(aiMsg);
+        lvRenderMetrics({ stt: sttMs }, isAuto ? lvLastDetectedLang : null);
+        lvRenderTranscript();
+        lvSetVisualState("thinking", "Thinking…", ev.auto_switched ? `Switched to ${LV_LOCALE_SHORT[ev.effective_language] || ev.effective_language}…` : "Drafting reply with Sarvam 105B…");
+      } else if (ev.event === "answer") {
+        answerText = ev.answer || "Got it.";
+        llmMs = ev.llm_ms || 0;
+        lvHistory.push({ role: "user", content: lvMessages[lvMessages.length - 2]?.content || "" });
+        lvHistory.push({ role: "assistant", content: answerText });
+        if (lvHistory.length > 8) lvHistory = lvHistory.slice(-8);
+        if (aiMsg) {
+          aiMsg.content = answerText;
+          aiMsg.model = ev.model || "sarvam-105b";
+          aiMsg.tone = ev.tone || lvTone;
+          aiMsg.action = ev.action || null;
+          aiMsg.streamLabel = "Synthesizing voice…";
+        }
+        lvRenderMetrics({ stt: sttMs, llm: llmMs }, isAuto ? (ev.detected_language || lvLastDetectedLang) : null);
+        lvRenderTranscript();
+      } else if (ev.event === "audio") {
+        if (aiMsg) {
+          aiMsg.streaming = false;
+          aiMsg.audio = ev.audio || null;
+          aiMsg.timings = ev.timings_ms || null;
+        }
+        lvRenderMetrics(ev.timings_ms || { stt: sttMs, llm: llmMs }, isAuto ? lvLastDetectedLang : null);
+        lvRenderTranscript();
+        lvPlayReply(ev.audio, answerText, { resumeListen: true, seq });
+      }
+    };
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (line) handleEvent(JSON.parse(line));
+      }
+    }
+    if (buf.trim()) handleEvent(JSON.parse(buf.trim()));
+  } catch (err) {
+    if (err?.name === "AbortError" || !lvActive || seq !== lvTurnSeq) return;
+    lvStopAll();
+    if (lvToggleBtn?.querySelector("span")) lvToggleBtn.querySelector("span").textContent = "Retry Voice";
+    lvSetVisualState("idle", "Connection issue", err?.message || "Could not reach backend.");
+  } finally {
+    lvStreamAbort = null;
+  }
+}
+
+async function lvAskWithVoice(question) {
+  const q = String(question || "").trim();
+  if (!q || lvTextBusy) return;
+  lvTextBusy = true;
+  if (lvTextSendBtn) lvTextSendBtn.disabled = true;
+  lvCleanupTurnAudio();
+  const seq = ++lvTurnSeq;
+
+  const apiBase = String(currentState?.apiBase || "http://localhost:8000").trim().replace(/\/+$/, "");
+  const ctx = lvGetCartContext();
+  const chosenLang = lvLangSelect?.value || langSelect?.value || "hi-IN";
+  const langCode = chosenLang === "auto" ? (lvLastDetectedLang || langSelect?.value || "hi-IN") : chosenLang;
+  lvMessages.push({ role: "user", content: q });
+  lvRenderTranscript();
+  lvSetVisualState("thinking", "Thinking…", "Preparing spoken reply with Sarvam 105B + Bulbul…");
+
+  const t0 = performance.now();
+  try {
+    const resp = await fetch(`${apiBase}/api/ask`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        question: q,
+        merchant: ctx?.merchant || null,
+        items: ctx?.items || [],
+        fees: ctx?.fees || [],
+        subtotal_paise: ctx?.subtotal_paise ?? null,
+        total_paise: ctx?.total_paise ?? null,
+        language_code: langCode,
+        tone: lvTone,
+        include_audio: true,
+        history: lvHistory.slice(-8),
+      }),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (seq !== lvTurnSeq) return;
+    if (!resp.ok) throw new Error(data.detail || `Server returned HTTP ${resp.status}`);
+    const answer = data.answer || "Got it.";
+    const totalMs = Math.round(performance.now() - t0);
+    lvHistory.push({ role: "user", content: q });
     lvHistory.push({ role: "assistant", content: answer });
     if (lvHistory.length > 8) lvHistory = lvHistory.slice(-8);
-
-    if (data.audio?.audio_base64) {
-      lvSetVisualState("speaking", "Speaking…", answer);
-      const audio = new Audio(`data:${data.audio.mime_type || "audio/wav"};base64,${data.audio.audio_base64}`);
-      lvReplyAudio = audio;
-      audio.onended = () => {
-        if (lvActive && !lvMuted && seq === lvTurnSeq) lvStartListeningTurn();
-      };
-      audio.onerror = () => {
-        if (lvActive && !lvMuted && seq === lvTurnSeq) lvStartListeningTurn();
-      };
-      audio.play().catch(() => {
-        if (lvActive && !lvMuted && seq === lvTurnSeq) {
-          setTimeout(lvStartListeningTurn, 1800);
-        }
-      });
-    } else {
-      lvSetVisualState("speaking", "Reply", answer);
-      setTimeout(() => {
-        if (lvActive && !lvMuted && seq === lvTurnSeq) lvStartListeningTurn();
-      }, 2400);
-    }
+    const timings = { total: totalMs };
+    lvMessages.push({ role: "assistant", content: answer, model: data.model || "sarvam-105b", tone: data.tone || lvTone, action: data.action || null, timings, audio: data.audio });
+    lvRenderMetrics(timings);
+    lvRenderTranscript();
+    lvPlayReply(data.audio, answer, { resumeListen: lvActive && !lvMuted, seq });
   } catch (err) {
-    if (!lvActive || seq !== lvTurnSeq) return;
-    lvSetVisualState("idle", "Connection issue", err?.message || "Could not reach backend.");
-    lvMuteBtn?.classList.add("hidden");
-    lvEndBtn?.classList.add("hidden");
-    if (lvToggleBtn) {
-      lvToggleBtn.classList.remove("hidden");
-      lvToggleBtn.textContent = "Retry Voice";
-    }
-    lvActive = false;
+    if (seq !== lvTurnSeq) return;
+    lvSetVisualState("idle", "Reply unavailable", err?.message || "Could not reach backend.");
+  } finally {
+    lvTextBusy = false;
+    if (lvTextSendBtn) lvTextSendBtn.disabled = false;
   }
 }
 
 function lvStartListeningTurn() {
   if (!lvActive || lvMuted || !lvStream) return;
   const seq = ++lvTurnSeq;
+  lvStopAnimLoop();
   lvChunks = [];
   lvSpeechDetected = false;
+  lvDiscardTurn = false;
   lvTurnStart = Date.now();
   lvSilenceStart = 0;
 
+  const mimeType = lvPickMime();
   try {
-    lvRecorder = new MediaRecorder(lvStream);
+    lvRecorder = mimeType ? new MediaRecorder(lvStream, { mimeType }) : new MediaRecorder(lvStream);
   } catch {
+    lvStopAll();
     lvSetVisualState("idle", "Mic unavailable", "Browser could not start recording.");
     return;
   }
@@ -2609,26 +3034,31 @@ function lvStartListeningTurn() {
     if (e.data && e.data.size > 0) lvChunks.push(e.data);
   };
   lvRecorder.onstop = () => {
-    if (!lvActive || seq !== lvTurnSeq || lvMuted) return;
-    const blob = new Blob(lvChunks, { type: "audio/webm" });
+    if (lvVadRaf) { cancelAnimationFrame(lvVadRaf); lvVadRaf = null; }
+    if (lvDiscardTurn || !lvActive || seq !== lvTurnSeq || lvMuted) return;
+    const recMime = (lvRecorder?.mimeType || mimeType || "audio/webm").split(";")[0];
+    const blob = new Blob(lvChunks, { type: recMime });
     if (!lvSpeechDetected || blob.size < 800) {
+      lvNoSpeechCount++;
+      if (lvNoSpeechCount >= 2) {
+        lvStopAll();
+        lvSetVisualState("idle", "Paused after quiet moment", "Tap Start Voice whenever you're ready.");
+        return;
+      }
       lvStartListeningTurn();
       return;
     }
-    lvSendTurn(blob, seq);
+    lvSendTurn(blob, recMime, seq);
   };
 
-  lvRecorder.start();
-  const cartName = currentState?.lastIntercept?.merchant;
-  if (lvContextNote) {
-    lvContextNote.textContent = cartName
-      ? `Live context: ${cartName} cart · ${langSelect?.value || "hi-IN"}`
-      : "Powered by Saaras v4 · Sarvam 105B · Bulbul v4-flash";
-  }
-  lvSetVisualState("listening", "Listening…", "Go ahead — ask about fees, taxes, or your cart.");
+  lvRecorder.start(200);
+  lvSyncCartAndLang();
+  lvSetVisualState("listening", "Listening…", "Speak naturally — pauses auto-send.");
 
   if (lvAnalyser) {
     const buf = new Uint8Array(lvAnalyser.fftSize);
+    const freqBuf = new Uint8Array(lvAnalyser.frequencyBinCount);
+    const mid = (lvSpectrumBars.length - 1) / 2;
     const tick = () => {
       if (!lvActive || lvMuted || seq !== lvTurnSeq || !lvRecorder || lvRecorder.state !== "recording") return;
       lvAnalyser.getByteTimeDomainData(buf);
@@ -2638,21 +3068,30 @@ function lvStartListeningTurn() {
         sum += v * v;
       }
       const rms = Math.sqrt(sum / buf.length);
-      const amp = Math.min(1, Math.max(0, (rms - 0.01) * 9));
-      lvStage?.style.setProperty("--lv-amp", amp.toFixed(3));
+
+      lvAnalyser.getByteFrequencyData(freqBuf);
+      const heights = lvSpectrumBars.map((_, i) => {
+        const dist = Math.round(Math.abs(i - mid));
+        const val = freqBuf[Math.min(freqBuf.length - 1, dist * 2 + 2)] || 0;
+        return 7 + (val / 255) * 48;
+      });
+      lvSetBars(heights);
 
       const now = Date.now();
-      if (rms > 0.025) {
-        lvSpeechDetected = true;
+      if (rms > 0.024) {
+        if (!lvSpeechDetected) {
+          lvSpeechDetected = true;
+          if (lvCaptionEl) lvCaptionEl.textContent = "Hearing you… pause to send.";
+        }
         lvSilenceStart = 0;
       } else if (lvSpeechDetected) {
         if (!lvSilenceStart) lvSilenceStart = now;
-        else if (now - lvSilenceStart >= 1350 && now - lvTurnStart >= 600) {
+        else if (now - lvSilenceStart >= 1350 && now - lvTurnStart >= 500) {
           lvRecorder.stop();
           return;
         }
       }
-      if (now - lvTurnStart >= 12000) {
+      if ((!lvSpeechDetected && now - lvTurnStart >= 6500) || now - lvTurnStart >= 12000) {
         lvRecorder.stop();
         return;
       }
@@ -2667,21 +3106,38 @@ async function lvStartSession() {
     lvSetVisualState("idle", "Mic unsupported", "This Chrome window does not support microphone capture.");
     return;
   }
+  lvNoSpeechCount = 0;
+  lvSyncCartAndLang();
   try {
-    lvStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    lvAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const src = lvAudioCtx.createMediaStreamSource(lvStream);
-    lvAnalyser = lvAudioCtx.createAnalyser();
-    lvAnalyser.fftSize = 512;
-    src.connect(lvAnalyser);
-
+    if (navigator.permissions?.query) {
+      const perm = await navigator.permissions.query({ name: "microphone" });
+      if (perm.state !== "granted") {
+        lvEnableMicBtn?.classList.remove("hidden");
+        lvSetVisualState(
+          "idle",
+          "Allow microphone once",
+          "Click Enable microphone and choose “Allow while visiting” — Chrome will never ask again on any store.",
+        );
+        return;
+      }
+    }
+  } catch {}
+  try {
+    lvStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) {
+      lvAudioCtx = new Ctx();
+      const src = lvAudioCtx.createMediaStreamSource(lvStream);
+      lvAnalyser = lvAudioCtx.createAnalyser();
+      lvAnalyser.fftSize = 256;
+      lvAnalyser.smoothingTimeConstant = 0.65;
+      src.connect(lvAnalyser);
+    }
     lvActive = true;
     lvMuted = false;
-    lvHistory = [];
-    lvToggleBtn?.classList.add("hidden");
     lvEnableMicBtn?.classList.add("hidden");
-    lvMuteBtn?.classList.remove("hidden");
-    lvEndBtn?.classList.remove("hidden");
     lvStartListeningTurn();
   } catch (err) {
     if (isMicPermissionError(err)) {
@@ -2693,21 +3149,156 @@ async function lvStartSession() {
   }
 }
 
+function lvInterruptNow() {
+  if (!lvActive) {
+    lvCleanupTurnAudio();
+    lvSetVisualState("idle", "Ready to talk", "Stopped audio playback.");
+    return;
+  }
+  lvCleanupTurnAudio();
+  lvTurnSeq++;
+  if (!lvMuted) lvStartListeningTurn();
+}
+
+lvRestBars();
+lvSyncCartAndLang();
+
+lvToneSeg?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-lv-tone]");
+  if (!btn) return;
+  lvTone = btn.dataset.lvTone || "direct";
+  lvToneSeg.querySelectorAll("[data-lv-tone]").forEach((b) => b.classList.toggle("is-active", b === btn));
+  if (lvContextNote) lvContextNote.textContent = `Tone: ${btn.textContent} · Saaras v4 · 105B · Bulbul`;
+});
+
+lvLangSelect?.addEventListener("change", () => {
+  const code = lvLangSelect.value;
+  if (code !== "auto") {
+    if (langSelect) langSelect.value = code;
+    chrome.runtime.sendMessage({ type: "SET_PREFS", languageCode: code }).catch(() => {});
+  }
+  if (lvContextNote) lvContextNote.textContent = code === "auto"
+    ? "Auto-detect on · switches voice mid-chat"
+    : `Voice: ${lvLangSelect.options[lvLangSelect.selectedIndex]?.text || code} · Saaras v4 · 105B · Bulbul`;
+});
+
+lvStage?.addEventListener("click", () => {
+  const st = lvStage.dataset.state;
+  if (st === "speaking") lvInterruptNow();
+  else if (st === "idle") lvStartSession();
+});
+
 lvEnableMicBtn?.addEventListener("click", openMicPermissionPage);
 lvToggleBtn?.addEventListener("click", lvStartSession);
+lvInterruptBtn?.addEventListener("click", lvInterruptNow);
+lvSendNowBtn?.addEventListener("click", () => {
+  if (lvRecorder && lvRecorder.state === "recording") {
+    lvSpeechDetected = true;
+    lvRecorder.stop();
+  }
+});
 lvEndBtn?.addEventListener("click", lvStopAll);
+lvClearBtn?.addEventListener("click", () => {
+  lvMessages = [];
+  lvHistory = [];
+  lvMetricsEl?.classList.add("hidden");
+  lvRenderTranscript();
+});
+
+lvStarters?.addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-lv-prompt]");
+  if (!chip) return;
+  lvAskWithVoice(chip.dataset.lvPrompt);
+});
+
+lvComposerForm?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const q = (lvTextInput?.value || "").trim();
+  if (!q) return;
+  lvTextInput.value = "";
+  lvAskWithVoice(q);
+});
+
+lvTranscriptEl?.addEventListener("click", async (e) => {
+  const actBtn = e.target.closest("[data-lv-action]");
+  if (actBtn) {
+    const msg = lvMessages[parseInt(actBtn.dataset.lvAction, 10)];
+    const action = msg?.action;
+    if (!action) return;
+    if (action.type === "PAUSE_CART") {
+      const ctx = lvGetCartContext();
+      if (!ctx) return;
+      actBtn.disabled = true;
+      chrome.runtime.sendMessage({
+        type: "RECORD_SAVING",
+        kind: "freeze",
+        merchant: ctx.merchant || "Checkout",
+        amountPaise: Math.round(Number(ctx.total_paise) || 0),
+        durationMs: action.duration_ms || 7200000,
+        source: "live_merchant",
+        note: "Paused from Voice Studio",
+      }, (resp) => {
+        if (resp?.ok) {
+          actBtn.classList.add("is-ok");
+          actBtn.textContent = resp.meta?.reason === "already_paused" ? "Already paused" : "Pause started";
+        } else {
+          actBtn.disabled = false;
+        }
+      });
+    } else if (action.type === "SHOW_FEE_ROW") {
+      if (currentTab != null) {
+        chrome.tabs.sendMessage(currentTab, { type: "RUKPAY_HIGHLIGHT_FEE", query: action.query }, (resp) => {
+          actBtn.textContent = !chrome.runtime.lastError && resp?.ok ? "Highlighted in store" : "Fee row not visible";
+          actBtn.classList.add(!chrome.runtime.lastError && resp?.ok ? "is-ok" : "is-warn");
+        });
+      }
+    } else if (action.type === "TRANSLATE_BREAKDOWN" && action.target_language_code) {
+      if (lvLangSelect) lvLangSelect.value = action.target_language_code;
+      if (langSelect) langSelect.value = action.target_language_code;
+      chrome.runtime.sendMessage({ type: "SET_PREFS", languageCode: action.target_language_code }).catch(() => {});
+      actBtn.classList.add("is-ok");
+      actBtn.textContent = `Switched to ${LV_LOCALE_SHORT[action.target_language_code] || action.target_language_code}`;
+    }
+    return;
+  }
+  const btn = e.target.closest("[data-lv-replay]");
+  if (!btn) return;
+  const msg = lvMessages[parseInt(btn.dataset.lvReplay, 10)];
+  if (!msg) return;
+  lvCleanupTurnAudio();
+  if (msg.audio?.audio_base64) {
+    lvPlayReply(msg.audio, msg.content, { resumeListen: false });
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const apiBase = String(currentState?.apiBase || "http://localhost:8000").trim().replace(/\/+$/, "");
+    const resp = await fetch(`${apiBase}/api/tts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: msg.content.slice(0, 480), language_code: lvLangSelect?.value || "hi-IN" }),
+    });
+    const audio = await resp.json();
+    if (resp.ok && audio?.audio_base64) {
+      msg.audio = audio;
+      lvPlayReply(audio, msg.content, { resumeListen: false });
+    }
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 lvConfessBtn?.addEventListener("click", async () => {
   const apiBase = String(currentState?.apiBase || "http://localhost:8000").trim().replace(/\/+$/, "");
-  const last = currentState?.lastIntercept;
-  const fresh = typeof isCartFresh === "function" ? isCartFresh(last) : Boolean(last);
-  const langCode = langSelect?.value || "hi-IN";
-  const payload = fresh && last
+  const ctx = lvGetCartContext();
+  const langCode = lvLangSelect?.value || langSelect?.value || "hi-IN";
+  const payload = ctx
     ? {
-        merchant: last.merchant || "Swiggy",
-        items: last.items || [],
-        fees: last.fees || [],
-        subtotal_paise: last.subtotal_paise ?? (last.subtotal != null ? Math.round(Number(last.subtotal) * 100) : null),
-        total_paise: last.total_paise ?? (last.total != null ? Math.round(Number(last.total) * 100) : null),
+        merchant: ctx.merchant || "Swiggy",
+        items: ctx.items || [],
+        fees: ctx.fees || [],
+        subtotal_paise: ctx.subtotal_paise,
+        total_paise: ctx.total_paise,
         hour_local: new Date().getHours(),
         language_code: langCode,
         include_audio: true,
@@ -2728,8 +3319,9 @@ lvConfessBtn?.addEventListener("click", async () => {
       };
 
   lvCleanupTurnAudio();
+  const seq = ++lvTurnSeq;
   if (lvConfessBtn) lvConfessBtn.disabled = true;
-  lvSetVisualState("thinking", "Confessing…", "Letting the checkout explain its own dark patterns…");
+  lvSetVisualState("thinking", "Confessing…", "Letting the checkout explain its own extra fees…");
 
   try {
     const resp = await fetch(`${apiBase}/api/confess`, {
@@ -2740,30 +3332,23 @@ lvConfessBtn?.addEventListener("click", async () => {
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) throw new Error(data.detail || `Server returned HTTP ${resp.status}`);
     const text = data.confession || "Look closely at the extra fees before you tap Pay.";
-    if (data.audio?.audio_base64) {
-      lvSetVisualState("speaking", `${data.merchant || "Checkout"} confesses…`, text);
-      const audio = new Audio(`data:${data.audio.mime_type || "audio/wav"};base64,${data.audio.audio_base64}`);
-      lvReplyAudio = audio;
-      audio.onended = () => {
-        if (lvActive && !lvMuted) lvStartListeningTurn();
-        else lvSetVisualState("idle", "Ready to talk", text);
-      };
-      audio.play().catch(() => {});
-    } else {
-      lvSetVisualState("speaking", `${data.merchant || "Checkout"} confesses…`, text);
-    }
+    lvMessages.push({ role: "assistant", content: text, model: `${data.merchant || "Checkout"} confess`, audio: data.audio });
+    lvRenderTranscript();
+    lvPlayReply(data.audio, text, { resumeListen: lvActive && !lvMuted, seq });
   } catch (err) {
     lvSetVisualState("idle", "Confess unavailable", err?.message || "Could not reach backend.");
   } finally {
     if (lvConfessBtn) lvConfessBtn.disabled = false;
   }
 });
+
 lvMuteBtn?.addEventListener("click", () => {
   if (!lvActive) return;
   lvMuted = !lvMuted;
   lvMuteBtn.setAttribute("aria-pressed", String(lvMuted));
   lvMuteBtn.textContent = lvMuted ? "Resume" : "Mute";
   if (lvMuted) {
+    lvDiscardTurn = true;
     lvTurnSeq++;
     lvCleanupTurnAudio();
     try { if (lvRecorder && lvRecorder.state === "recording") lvRecorder.stop(); } catch {}
@@ -2778,12 +3363,16 @@ if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
     if ((!area || area === "local") && changes.micGrantedAt?.newValue) {
       lvEnableMicBtn?.classList.add("hidden");
       document.getElementById("plan-enable-mic-btn")?.classList.add("hidden");
-      if (lvStage?.dataset.state === "idle" && lvStateEl?.textContent === "Microphone permission needed") {
-        lvSetVisualState("idle", "Ready to talk", "Microphone enabled — tap Start Voice to talk live.");
+      if (lvStage?.dataset.state === "idle" && /microphone/i.test(lvStateEl?.textContent || "")) {
+        lvSetVisualState("idle", "Ready to talk", "Microphone saved — tap Start Voice to talk live.");
       }
+    }
+    if ((!area || area === "local") && changes.languageCode?.newValue && lvLangSelect) {
+      lvLangSelect.value = changes.languageCode.newValue;
     }
     if ((!area || area === "local") && !(changes.passiveHistory && Object.keys(changes).length === 1)) {
       refresh();
+      lvSyncCartAndLang();
     }
   });
 }

@@ -8,8 +8,21 @@ async function requestMic() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     stream.getTracks().forEach((t) => t.stop());
+    let permState = "granted";
+    try {
+      if (navigator.permissions?.query) {
+        permState = (await navigator.permissions.query({ name: "microphone" })).state;
+      }
+    } catch {}
+    if (permState !== "granted") {
+      statusEl.className = "status err";
+      statusEl.textContent = "You chose “Allow this time”. Click Try again and pick “Allow while visiting” so Chrome never asks again.";
+      allowBtn.disabled = false;
+      allowBtn.textContent = "Try again";
+      return;
+    }
     statusEl.className = "status ok";
-    statusEl.textContent = "Microphone enabled — you can close this tab and use RukPay!";
+    statusEl.textContent = "Microphone saved permanently for all stores and the Side Panel!";
     allowBtn.textContent = "Done";
     if (chrome?.storage?.local) {
       await chrome.storage.local.set({ micGrantedAt: Date.now() });

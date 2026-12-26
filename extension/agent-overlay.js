@@ -57,6 +57,20 @@
   let voiceNote = "";
   let voiceNoteIsMicBlock = false;
   let chatSending = false;
+  let voiceTone = "direct";
+  let voiceAutoLang = true;
+  let lastDetectedLang = null;
+  let lastTimings = null;
+  let streamPort = null;
+  let playCtx = null;
+  let playAnalyser = null;
+  let playAnimRaf = null;
+
+  const LOCALE_SHORT = {
+    "en-IN": "English", "hi-IN": "Hindi", "ta-IN": "Tamil", "mr-IN": "Marathi",
+    "bn-IN": "Bengali", "te-IN": "Telugu", "gu-IN": "Gujarati", "kn-IN": "Kannada",
+    "ml-IN": "Malayalam", "pa-IN": "Punjabi", "od-IN": "Odia"
+  };
 
   const HOLIDAY_START = new Date("2026-12-15T00:00:00").getTime();
   const HOLIDAY_END = new Date("2027-01-03T00:00:00").getTime();
@@ -497,21 +511,43 @@
     if (!voiceModeActive) return "";
     const titles = { listening: "Listening…", transcribing: "Transcribing…", thinking: "Thinking…", speaking: "Speaking…", idle: "Live voice" };
     const hints = { listening: voiceStatusSub || "Speak naturally · pauses auto-send", transcribing: "Saaras v4 (codemix)", thinking: "Sarvam 105B · bill grounded", speaking: "Tap bar to interrupt", idle: "" };
+    const bars = Array.from({ length: 16 }, () => "<span></span>").join("");
     return `
       <div id="rp-voice-bar" class="rp-voice-bar is-${escapeHtml(voiceState)}" role="status" aria-live="polite">
-        <div class="rp-voice-left">
-          <div class="rp-eq" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+        <div class="rp-voice-top">
           <div class="rp-voice-copy">
             <span class="rp-voice-state">${escapeHtml(titles[voiceState] || "Live voice")}</span>
             <span class="rp-voice-sub">${escapeHtml(hints[voiceState] || "")}</span>
           </div>
+          <div class="rp-voice-actions">
+            ${voiceState === "listening" ? `<button type="button" id="rp-send-turn-btn" class="rp-mini-pill">Send</button>` : ""}
+            ${voiceState === "speaking" ? `<button type="button" id="rp-interrupt-btn" class="rp-mini-pill">Interrupt</button>` : ""}
+            <button type="button" id="rp-end-voice-btn" class="rp-btn rp-btn-end">End</button>
+          </div>
         </div>
-        <div class="rp-voice-actions">
-          ${voiceState === "listening" ? `<button type="button" id="rp-send-turn-btn" class="rp-mini-pill">Send</button>` : ""}
-          <button type="button" id="rp-end-voice-btn" class="rp-btn rp-btn-end">End</button>
-        </div>
+        <div class="rp-spectrum" aria-hidden="true">${bars}</div>
       </div>
     `;
+  }
+
+  function buildLatStripHtml() {
+    const chips = [];
+    if (voiceAutoLang && lastDetectedLang && LOCALE_SHORT[lastDetectedLang]) {
+      chips.push(`<span class="rp-lat-chip is-lang">Detected ${escapeHtml(LOCALE_SHORT[lastDetectedLang])}</span>`);
+    }
+    if (lastTimings?.stt) chips.push(`<span class="rp-lat-chip">Saaras ${(lastTimings.stt / 1000).toFixed(1)}s</span>`);
+    if (lastTimings?.llm) chips.push(`<span class="rp-lat-chip">105B ${(lastTimings.llm / 1000).toFixed(1)}s</span>`);
+    if (lastTimings?.tts) chips.push(`<span class="rp-lat-chip">Bulbul ${(lastTimings.tts / 1000).toFixed(1)}s</span>`);
+    if (lastTimings?.total) chips.push(`<span class="rp-lat-chip">Total ${(lastTimings.total / 1000).toFixed(1)}s</span>`);
+    return chips.length ? `<div class="rp-lat-strip">${chips.join("")}</div>` : "";
+  }
+
+  function buildActionChipHtml(action, idx) {
+    if (!action?.type) return "";
+    if (action.type === "CHECK_BUDGET") {
+      return `<div><span class="rp-action-chip ${action.fits ? "is-ok" : "is-warn"}">${escapeHtml(action.label || "Budget checked")}</span></div>`;
+    }
+    return `<div><button type="button" class="rp-action-chip" data-rp-action="${idx}">${escapeHtml(action.label || "Apply")}</button></div>`;
   }
 
   function renderChatSection(scrollToBottom = false) {
@@ -522,6 +558,27 @@
     if (!show) return;
 
     const mascotUrl = getMascotUrl(currentTheme);
+    const langOpts = `<option value="auto"${voiceAutoLang ? " selected" : ""}>Auto-detect</option>` +
+      Object.entries(LOCALE_SHORT).map(([code, name]) =>
+        `<option value="${code}"${!voiceAutoLang && currentLanguage === code ? " selected" : ""}>${name}</option>`
+      ).join("");
+
+    const toolsHtml = `
+      <div class="rp-voice-tools">
+        <div class="rp-tone-seg" role="group" aria-label="Voice tone">
+          ${["calm", "direct", "confess"].map((t) =>
+            `<button type="button" class="rp-tone-btn ${voiceTone === t ? "is-active" : ""}" data-rp-tone="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`
+          ).join("")}
+        </div>
+        <select id="rp-lang-mini" class="rp-lang-mini" aria-label="Voice language">${langOpts}</select>
+      </div>
+      <div class="rp-starters">
+        <button type="button" class="rp-chip" data-rp-prompt="Explain my fees and taxes clearly.">Explain fees</button>
+        <button type="button" class="rp-chip" data-rp-prompt="What charges here are optional?">What to skip?</button>
+        <button type="button" class="rp-chip" data-rp-prompt="Should I pause for 2 hours or pay now?">Should I pause?</button>
+      </div>
+    `;
+
     const threadHtml = chatHistory.map((m, idx) => {
       if (m.role === "user") {
         return `<div class="rp-msg rp-msg-user"><div class="rp-msg-bubble">${escapeHtml(m.content)}</div></div>`;
@@ -529,18 +586,35 @@
       const meta = [];
       if (m.timingsMs?.total) meta.push(`${(m.timingsMs.total / 1000).toFixed(1)}s`);
       if (m.model) meta.push(m.model);
-      return `<div class="rp-msg rp-msg-ai"><img class="rp-msg-avatar" src="${mascotUrl}" alt="" /><div class="rp-msg-bubble"><div>${escapeHtml(m.content)}</div><div class="rp-msg-meta"><button type="button" class="rp-msg-replay" data-msg-idx="${idx}">${ICONS.volume}<span>Replay</span></button>${meta.length ? `<span>${escapeHtml(meta.join(" · "))}</span>` : ""}</div></div></div>`;
+      const actionOrStatus = m.streaming
+        ? `<span>${escapeHtml(m.streamLabel || "Generating…")}</span>`
+        : `<button type="button" class="rp-msg-replay" data-msg-idx="${idx}">${ICONS.volume}<span>Replay</span></button>`;
+      return `<div class="rp-msg rp-msg-ai"><img class="rp-msg-avatar" src="${mascotUrl}" alt="" /><div class="rp-msg-bubble"><div>${escapeHtml(m.content)}</div>${buildActionChipHtml(m.action, idx)}<div class="rp-msg-meta">${actionOrStatus}${meta.length ? `<span>${escapeHtml(meta.join(" · "))}</span>` : ""}</div></div></div>`;
     }).join("");
 
     const noteHtml = voiceNote
-      ? `<div class="rp-msg-note"><div>${escapeHtml(voiceNote)}</div>${voiceNoteIsMicBlock ? `<div class="rp-note-actions"><button type="button" id="rp-retry-mic-btn" class="rp-mini-pill">Try mic again</button><button type="button" id="rp-open-mic-tab-btn" class="rp-mini-pill">Enable in Side Panel</button></div>` : ""}</div>`
+      ? `<div class="rp-msg-note"><div>${escapeHtml(voiceNote)}</div>${voiceNoteIsMicBlock ? `<div class="rp-note-actions"><button type="button" id="rp-open-mic-tab-btn" class="rp-mini-pill">Enable mic once</button><button type="button" id="rp-retry-mic-btn" class="rp-mini-pill">Try again</button></div>` : ""}</div>`
       : "";
     const emptyHint = !voiceModeActive && chatHistory.length === 0 && !voiceNote
-      ? `<div class="rp-muted" style="margin-top:0;">Ask anything about charges, discounts, or this total.</div>`
+      ? `<div class="rp-muted" style="margin-top:0;">Tap a quick prompt, type below, or speak hands-free.</div>`
       : "";
 
-    sec.innerHTML = `${buildVoiceBarHtml()}<div id="rp-thread" class="rp-thread">${threadHtml}${noteHtml}${emptyHint}</div>`;
+    sec.innerHTML = `${toolsHtml}${buildVoiceBarHtml()}${buildLatStripHtml()}<div id="rp-thread" class="rp-thread">${threadHtml}${noteHtml}${emptyHint}</div>`;
 
+    sec.querySelectorAll("[data-rp-tone]").forEach((b) => {
+      b.addEventListener("click", () => {
+        voiceTone = b.dataset.rpTone || "direct";
+        renderChatSection(false);
+      });
+    });
+    sec.querySelector("#rp-lang-mini")?.addEventListener("change", (e) => {
+      const val = e.target.value;
+      voiceAutoLang = val === "auto";
+      if (!voiceAutoLang) currentLanguage = val;
+    });
+    sec.querySelectorAll("[data-rp-prompt]").forEach((c) => {
+      c.addEventListener("click", () => sendTypedQuestion(c.dataset.rpPrompt, { speak: true }));
+    });
     const voiceBar = sec.querySelector("#rp-voice-bar");
     if (voiceBar && voiceState === "speaking") {
       voiceBar.addEventListener("click", (e) => {
@@ -548,12 +622,52 @@
         interruptAndListen();
       });
     }
+    sec.querySelector("#rp-interrupt-btn")?.addEventListener("click", () => interruptAndListen());
     sec.querySelector("#rp-send-turn-btn")?.addEventListener("click", () => {
-      if (mediaRecorder?.state === "recording") { voiceDiscardTurn = false; try { mediaRecorder.stop(); } catch {} }
+      try { streamPort?.postMessage({ cmd: "SEND_NOW" }); } catch {}
     });
     sec.querySelector("#rp-end-voice-btn")?.addEventListener("click", () => stopLiveVoice({ clearNote: false }));
     sec.querySelector("#rp-retry-mic-btn")?.addEventListener("click", () => startLiveVoice());
     sec.querySelector("#rp-open-mic-tab-btn")?.addEventListener("click", () => chrome.runtime.sendMessage({ type: "OPEN_MIC_PERMISSION" }));
+    sec.querySelectorAll("[data-rp-action]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const msg = chatHistory[parseInt(btn.dataset.rpAction, 10)];
+        const action = msg?.action;
+        if (!action || !activeCart) return;
+        if (action.type === "PAUSE_CART") {
+          btn.disabled = true;
+          chrome.runtime.sendMessage({
+            type: "RECORD_SAVING", kind: "freeze", cartId: activeCart.cartId,
+            amountPaise: activeCart.total_paise, merchant: activeCart.merchant,
+            durationMs: action.duration_ms || 7200000, source: "live_merchant", note: "Paused via voice agent"
+          }, (resp) => {
+            if (resp?.ok) {
+              btn.classList.add("is-ok");
+              btn.textContent = resp.meta?.reason === "already_paused" ? "Already paused" : "Pause started";
+            } else { btn.disabled = false; }
+          });
+        } else if (action.type === "SHOW_FEE_ROW") {
+          const q = String(action.query || "").toLowerCase();
+          const row = [...document.querySelectorAll("div,li,tr,p,span,label")].find((el) =>
+            el.children.length <= 4 && Adapters.isVisible(el) && Adapters.visibleText(el).toLowerCase().includes(q)
+          );
+          if (row) {
+            row.scrollIntoView({ block: "center", behavior: reducedMotion ? "instant" : "smooth" });
+            row.animate([{ outline: "3px solid #FF4D2D" }, { outline: "3px solid #FF4D2D" }], 1700);
+            btn.classList.add("is-ok");
+            btn.textContent = "Highlighted";
+          } else {
+            btn.classList.add("is-warn");
+            btn.textContent = "Row not found";
+          }
+        } else if (action.type === "TRANSLATE_BREAKDOWN" && action.target_language_code) {
+          voiceAutoLang = false;
+          currentLanguage = action.target_language_code;
+          btn.classList.add("is-ok");
+          btn.textContent = `Switched to ${LOCALE_SHORT[currentLanguage] || currentLanguage}`;
+        }
+      });
+    });
     sec.querySelectorAll(".rp-msg-replay").forEach((btn) => {
       btn.addEventListener("click", () => {
         const msg = chatHistory[parseInt(btn.dataset.msgIdx, 10)];
@@ -579,13 +693,60 @@
     }
   }
 
-  function setEqualizerLevels(levels) {
-    overlayEl?.querySelectorAll(".rp-eq span").forEach((bar, i) => {
-      bar.style.height = `${Math.max(5, Math.min(21, Math.round(levels[i] ?? 5)))}px`;
+  function setSpectrumLevels(levels) {
+    const bars = overlayEl?.querySelectorAll(".rp-spectrum span");
+    if (!bars || !bars.length) return;
+    bars.forEach((bar, i) => {
+      bar.style.height = `${Math.max(5, Math.min(28, Math.round(levels[i] ?? 6)))}px`;
     });
   }
 
+  function stopPlayAnim() {
+    if (playAnimRaf) { cancelAnimationFrame(playAnimRaf); playAnimRaf = null; }
+  }
+
+  function startOutputSpectrum(audioEl) {
+    stopPlayAnim();
+    if (reducedMotion) return;
+    let freqBuf = null;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx && !audioEl._rpConnected) {
+        if (!playCtx) playCtx = new Ctx();
+        if (playCtx.state === "suspended") playCtx.resume().catch(() => {});
+        const src = playCtx.createMediaElementSource(audioEl);
+        playAnalyser = playCtx.createAnalyser();
+        playAnalyser.fftSize = 64;
+        src.connect(playAnalyser);
+        playAnalyser.connect(playCtx.destination);
+        audioEl._rpConnected = true;
+        freqBuf = new Uint8Array(playAnalyser.frequencyBinCount);
+      }
+    } catch { freqBuf = null; }
+    const tick = (ts) => {
+      if (!lastAudioEl || lastAudioEl.paused || lastAudioEl.ended) return;
+      if (playAnalyser && freqBuf) {
+        playAnalyser.getByteFrequencyData(freqBuf);
+        setSpectrumLevels(Array.from({ length: 16 }, (_, i) => {
+          const dist = Math.round(Math.abs(i - 7.5));
+          return 5 + ((freqBuf[Math.min(freqBuf.length - 1, dist)] || 0) / 255) * 22;
+        }));
+      } else {
+        const t = ts * 0.008;
+        setSpectrumLevels(Array.from({ length: 16 }, (_, i) => 6 + 16 * Math.abs(Math.sin(t + i * 0.5))));
+      }
+      playAnimRaf = requestAnimationFrame(tick);
+    };
+    playAnimRaf = requestAnimationFrame(tick);
+  }
+
   function releaseMedia() {
+    stopPlayAnim();
+    if (streamPort) {
+      try { streamPort.postMessage({ cmd: "STOP" }); } catch {}
+      try { streamPort.disconnect(); } catch {}
+      streamPort = null;
+    }
     if (vadRaf) { cancelAnimationFrame(vadRaf); vadRaf = null; }
     if (mediaRecorder) { try { if (mediaRecorder.state !== "inactive") mediaRecorder.stop(); } catch {} mediaRecorder = null; }
     if (mediaStream) { mediaStream.getTracks().forEach((t) => { try { t.stop(); } catch {} }); mediaStream = null; }
@@ -607,27 +768,33 @@
     renderChatSection(false);
   }
 
+  function buildOffscreenConfig() {
+    return {
+      languageCode: currentLanguage,
+      autoLanguage: voiceAutoLang,
+      tone: voiceTone,
+      history: chatHistory.slice(-8).map((m) => ({ role: m.role, content: m.content })),
+      merchant: activeCart?.merchant || "",
+      subtotal_paise: activeCart?.subtotal_paise ?? null,
+      total_paise: activeCart?.total_paise ?? null,
+      fees: activeCart?.fees || [],
+      items: []
+    };
+  }
+
   function interruptAndListen() {
-    if (!voiceModeActive) return;
+    if (!voiceModeActive || !streamPort) return;
     stopAudioPlayback();
+    stopPlayAnim();
     voiceTurnSeq++;
-    beginListenTurn(voiceTurnSeq);
+    voiceState = "listening";
+    voiceStatusSub = "Speak naturally · pauses auto-send";
+    updateHeaderPill();
+    renderChatSection(true);
+    try { streamPort.postMessage({ cmd: "LISTEN_AGAIN", config: buildOffscreenConfig() }); } catch {}
   }
 
-  function blobToBase64(blob) {
-    return new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onloadend = () => {
-        const s = String(r.result || "");
-        const i = s.indexOf(",");
-        resolve(i >= 0 ? s.slice(i + 1) : s);
-      };
-      r.onerror = () => reject(new Error("Could not encode audio."));
-      r.readAsDataURL(blob);
-    });
-  }
-
-  async function startLiveVoice() {
+  function startLiveVoice() {
     if (!activeCart) return;
     stopAudioPlayback();
     chatOpen = true;
@@ -635,55 +802,125 @@
     voiceNoteIsMicBlock = false;
     noSpeechCount = 0;
 
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      voiceModeActive = false;
-      voiceState = "idle";
-      voiceNote = "Live microphone is unavailable on this page. Type below or open Side Panel.";
-      renderChatSection(true);
-      return;
+    if (streamPort) {
+      try { streamPort.disconnect(); } catch {}
+      streamPort = null;
     }
 
     const mySession = ++voiceTurnSeq;
+    let aiMsg = null;
+    let answerText = "";
+    let sttMs = 0;
+    let llmMs = 0;
+
     voiceModeActive = true;
     voiceState = "listening";
-    voiceStatusSub = "Requesting microphone…";
+    voiceStatusSub = "Starting one-time mic…";
     updateHeaderPill();
     updateTalkButtonLabel();
     renderChatSection(true);
 
-    try {
-      mediaStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
-    } catch (err) {
-      if (mySession !== voiceTurnSeq) return;
-      voiceModeActive = false;
-      voiceState = "idle";
-      const denied = err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError" || /permission|denied|dismissed/i.test(String(err?.message || ""));
-      voiceNoteIsMicBlock = denied;
-      voiceNote = denied
-        ? `Mic blocked for ${location.host}. Click the tune/lock icon left of the URL → Microphone → Allow, then tap Try mic again.`
-        : "Could not access microphone. Check your audio device or type below.";
-      updateHeaderPill();
-      updateTalkButtonLabel();
-      renderChatSection(true);
-      overlayEl?.querySelector("#rp-composer-input")?.focus();
-      return;
-    }
-
-    if (mySession !== voiceTurnSeq || !voiceModeActive) { releaseMedia(); return; }
-    try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (Ctx) {
-        audioCtx = new Ctx();
-        const src = audioCtx.createMediaStreamSource(mediaStream);
-        analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 256;
-        analyser.smoothingTimeConstant = 0.65;
-        src.connect(analyser);
+    const port = chrome.runtime.connect({ name: "rukpay-offscreen-voice" });
+    streamPort = port;
+    port.onDisconnect.addListener(() => {
+      if (streamPort === port) {
+        streamPort = null;
+        if (voiceModeActive && mySession === voiceTurnSeq) {
+          voiceNoteIsMicBlock = false;
+          voiceNote = "Extension reloaded or disconnected — refresh this tab and tap Talk live.";
+          stopLiveVoice({ clearNote: false });
+        }
       }
-    } catch { audioCtx = null; analyser = null; }
-    beginListenTurn(mySession);
+    });
+
+    port.onMessage.addListener((ev) => {
+      if (!voiceModeActive || mySession !== voiceTurnSeq || streamPort !== port) return;
+      if (ev.event === "levels" && Array.isArray(ev.levels)) {
+        if (voiceState === "listening") setSpectrumLevels(ev.levels);
+        return;
+      }
+      if (ev.event === "listening") {
+        voiceState = "listening";
+        voiceStatusSub = "Speak naturally · pauses auto-send";
+        updateHeaderPill();
+        renderChatSection(true);
+      } else if (ev.event === "speech") {
+        const sub = overlayEl?.querySelector(".rp-voice-sub");
+        if (sub) sub.textContent = "Hearing you… pause to send";
+      } else if (ev.event === "transcribing") {
+        voiceState = "transcribing";
+        updateHeaderPill();
+        renderChatSection(true);
+      } else if (ev.event === "mic_needed") {
+        voiceNoteIsMicBlock = true;
+        voiceNote = ev.message || "Click Enable mic once (choose “Allow while visiting”) so Chrome never asks again.";
+        stopLiveVoice({ clearNote: false });
+      } else if (ev.event === "quiet_stop") {
+        voiceNoteIsMicBlock = false;
+        voiceNote = ev.message || "Paused live voice after quiet moment. Tap Talk live to resume.";
+        stopLiveVoice({ clearNote: false });
+      } else if (ev.event === "error") {
+        voiceNoteIsMicBlock = false;
+        voiceNote = ev.message || ev.detail || "Voice chat failed.";
+        stopLiveVoice({ clearNote: false });
+      } else if (ev.event === "stt") {
+        noSpeechCount = 0;
+        sttMs = ev.stt_ms || 0;
+        lastDetectedLang = ev.detected_language || null;
+        lastTimings = { stt: sttMs };
+        chatHistory.push({ role: "user", content: ev.transcript });
+        aiMsg = { role: "assistant", content: "Thinking…", streaming: true, streamLabel: "Sarvam 105B…" };
+        chatHistory.push(aiMsg);
+        voiceState = "thinking";
+        updateHeaderPill();
+        renderChatSection(true);
+      } else if (ev.event === "answer") {
+        answerText = ev.answer || "No reply returned.";
+        llmMs = ev.llm_ms || 0;
+        lastTimings = { stt: sttMs, llm: llmMs };
+        if (aiMsg) {
+          aiMsg.content = answerText;
+          aiMsg.model = ev.model || "sarvam-105b";
+          aiMsg.action = ev.action || null;
+          aiMsg.streamLabel = "Generating voice…";
+        }
+        renderChatSection(true);
+      } else if (ev.event === "audio") {
+        lastTimings = ev.timings_ms || { stt: sttMs, llm: llmMs };
+        if (aiMsg) {
+          aiMsg.streaming = false;
+          aiMsg.timingsMs = lastTimings;
+          aiMsg.audioBase64 = ev.audio?.audio_base64 || null;
+          aiMsg.mimeType = ev.audio?.mime_type || "audio/wav";
+        }
+        if (aiMsg?.audioBase64) {
+          voiceState = "speaking";
+          updateHeaderPill();
+          renderChatSection(true);
+          const el = playBase64Audio(aiMsg.audioBase64, aiMsg.mimeType, {
+            onEnded: () => {
+              stopPlayAnim();
+              if (voiceModeActive && mySession === voiceTurnSeq && streamPort === port) {
+                try { port.postMessage({ cmd: "LISTEN_AGAIN", config: buildOffscreenConfig() }); } catch {}
+              }
+            },
+            onError: () => {
+              stopPlayAnim();
+              if (voiceModeActive && mySession === voiceTurnSeq && streamPort === port) {
+                voiceNote = "Playback blocked — tap Replay.";
+                try { port.postMessage({ cmd: "LISTEN_AGAIN", config: buildOffscreenConfig() }); } catch {}
+              }
+            }
+          });
+          if (el) startOutputSpectrum(el);
+        } else {
+          voiceNote = ev.audio_error ? "Voice reply unavailable — showing text reply." : "";
+          try { port.postMessage({ cmd: "LISTEN_AGAIN", config: buildOffscreenConfig() }); } catch {}
+        }
+      }
+    });
+
+    port.postMessage({ cmd: "START", config: buildOffscreenConfig() });
   }
 
   function pickMime() {
@@ -744,7 +981,10 @@
         for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sumSq += v * v; }
         const rms = Math.sqrt(sumSq / buf.length);
         analyser.getByteFrequencyData(freqBuf);
-        setEqualizerLevels([2, 6, 12, 18, 26].map((b) => 5 + Math.round(((freqBuf[b] || 0) / 255) * 16)));
+        setSpectrumLevels(Array.from({ length: 16 }, (_, i) => {
+          const dist = Math.round(Math.abs(i - 7.5));
+          return 5 + Math.round(((freqBuf[Math.min(freqBuf.length - 1, dist * 2 + 2)] || 0) / 255) * 22);
+        }));
         if (rms >= SPEECH_RMS_THRESHOLD) {
           if (!speechDetected) {
             speechDetected = true;
@@ -793,11 +1033,93 @@
     try { b64 = await blobToBase64(blob); } catch { voiceNote = "Could not process recorded audio."; stopLiveVoice({ clearNote: false }); return; }
     if (!voiceModeActive || sessionSeq !== voiceTurnSeq) return;
 
-    chrome.runtime.sendMessage({
-      type: "VOICE_CHAT",
+    if (streamPort) { try { streamPort.disconnect(); } catch {} streamPort = null; }
+    let aiMsg = null;
+    let answerText = "";
+    let sttMs = 0;
+    let llmMs = 0;
+
+    const port = chrome.runtime.connect({ name: "rukpay-voice-stream" });
+    streamPort = port;
+    port.onDisconnect.addListener(() => {
+      if (streamPort === port) {
+        streamPort = null;
+        if (voiceModeActive && sessionSeq === voiceTurnSeq) {
+          voiceNoteIsMicBlock = false;
+          voiceNote = "Extension reloaded or disconnected — refresh this tab and tap Talk live.";
+          stopLiveVoice({ clearNote: false });
+        }
+      }
+    });
+    port.onMessage.addListener((ev) => {
+      if (!voiceModeActive || sessionSeq !== voiceTurnSeq || streamPort !== port) return;
+      if (ev.event === "no_speech") {
+        try { port.disconnect(); } catch {}
+        streamPort = null;
+        return handleQuietTurn(sessionSeq);
+      }
+      if (ev.event === "error") {
+        try { port.disconnect(); } catch {}
+        streamPort = null;
+        voiceNote = ev.detail || "Voice chat failed.";
+        stopLiveVoice({ clearNote: false });
+        return;
+      }
+      if (ev.event === "stt") {
+        noSpeechCount = 0;
+        sttMs = ev.stt_ms || 0;
+        lastDetectedLang = ev.detected_language || null;
+        lastTimings = { stt: sttMs };
+        chatHistory.push({ role: "user", content: ev.transcript });
+        aiMsg = { role: "assistant", content: "Thinking…", streaming: true, streamLabel: "Sarvam 105B…" };
+        chatHistory.push(aiMsg);
+        voiceState = "thinking";
+        updateHeaderPill();
+        renderChatSection(true);
+      } else if (ev.event === "answer") {
+        answerText = ev.answer || "No reply returned.";
+        llmMs = ev.llm_ms || 0;
+        lastTimings = { stt: sttMs, llm: llmMs };
+        if (aiMsg) {
+          aiMsg.content = answerText;
+          aiMsg.model = ev.model || "sarvam-105b";
+          aiMsg.action = ev.action || null;
+          aiMsg.streamLabel = "Generating voice…";
+        }
+        renderChatSection(true);
+      } else if (ev.event === "audio") {
+        try { port.disconnect(); } catch {}
+        streamPort = null;
+        lastTimings = ev.timings_ms || { stt: sttMs, llm: llmMs };
+        if (aiMsg) {
+          aiMsg.streaming = false;
+          aiMsg.timingsMs = lastTimings;
+          aiMsg.audioBase64 = ev.audio?.audio_base64 || null;
+          aiMsg.mimeType = ev.audio?.mime_type || "audio/wav";
+        }
+        if (aiMsg?.audioBase64) {
+          voiceState = "speaking";
+          updateHeaderPill();
+          renderChatSection(true);
+          const el = playBase64Audio(aiMsg.audioBase64, aiMsg.mimeType, {
+            onEnded: () => { stopPlayAnim(); if (voiceModeActive && sessionSeq === voiceTurnSeq) beginListenTurn(sessionSeq); },
+            onError: () => { stopPlayAnim(); if (voiceModeActive && sessionSeq === voiceTurnSeq) { voiceNote = "Playback blocked — tap Replay."; beginListenTurn(sessionSeq); } }
+          });
+          if (el) startOutputSpectrum(el);
+        } else {
+          voiceNote = ev.audio_error ? "Voice reply unavailable — showing text reply." : "";
+          beginListenTurn(sessionSeq);
+        }
+      }
+    });
+
+    port.postMessage({
+      type: "VOICE_TURN",
       audioBase64: b64,
       mimeType,
       languageCode: currentLanguage,
+      autoLanguage: voiceAutoLang,
+      tone: voiceTone,
       includeAudio: true,
       history: chatHistory.slice(-8).map((m) => ({ role: m.role, content: m.content })),
       merchant: activeCart?.merchant,
@@ -805,42 +1127,10 @@
       total_paise: activeCart?.total_paise,
       fees: activeCart?.fees || [],
       items: []
-    }, (resp) => {
-      if (!voiceModeActive || sessionSeq !== voiceTurnSeq) return;
-      if (chrome.runtime.lastError || !resp?.ok) {
-        voiceNote = chrome.runtime.lastError ? "Extension reloaded. Refresh this tab." : (resp?.error || "Voice chat failed.");
-        stopLiveVoice({ clearNote: false });
-        return;
-      }
-      const data = resp.data || {};
-      if (data.status === "NO_SPEECH" || !data.transcript) return handleQuietTurn(sessionSeq);
-      noSpeechCount = 0;
-      chatHistory.push({ role: "user", content: data.transcript });
-      const aiMsg = {
-        role: "assistant",
-        content: data.answer || "No reply returned.",
-        model: data.model || "sarvam-105b",
-        timingsMs: data.timings_ms || null,
-        audioBase64: data.audio?.audio_base64 || null,
-        mimeType: data.audio?.mime_type || "audio/wav"
-      };
-      chatHistory.push(aiMsg);
-      if (aiMsg.audioBase64) {
-        voiceState = "speaking";
-        updateHeaderPill();
-        renderChatSection(true);
-        playBase64Audio(aiMsg.audioBase64, aiMsg.mimeType, {
-          onEnded: () => { if (voiceModeActive && sessionSeq === voiceTurnSeq) beginListenTurn(sessionSeq); },
-          onError: () => { if (voiceModeActive && sessionSeq === voiceTurnSeq) { voiceNote = "Playback blocked — tap Replay."; beginListenTurn(sessionSeq); } }
-        });
-      } else {
-        voiceNote = data.audio_error ? "Voice reply unavailable — showing text reply." : "";
-        beginListenTurn(sessionSeq);
-      }
     });
   }
 
-  function sendTypedQuestion(question) {
+  function sendTypedQuestion(question, { speak = false } = {}) {
     if (!activeCart || chatSending) return;
     chatOpen = true;
     chatSending = true;
@@ -854,8 +1144,9 @@
     chrome.runtime.sendMessage({
       type: "ASK_RUKPAY",
       question,
-      languageCode: currentLanguage,
-      includeAudio: false,
+      languageCode: voiceAutoLang ? (lastDetectedLang || currentLanguage) : currentLanguage,
+      tone: voiceTone,
+      includeAudio: speak,
       history: historySnap,
       merchant: activeCart.merchant,
       subtotal_paise: activeCart.subtotal_paise,
@@ -872,8 +1163,20 @@
         return;
       }
       const d = resp.data || {};
-      chatHistory.push({ role: "assistant", content: d.answer || "No reply returned.", model: d.model || "sarvam-105b" });
+      const aiMsg = {
+        role: "assistant",
+        content: d.answer || "No reply returned.",
+        model: d.model || "sarvam-105b",
+        action: d.action || null,
+        audioBase64: d.audio?.audio_base64 || null,
+        mimeType: d.audio?.mime_type || "audio/wav"
+      };
+      chatHistory.push(aiMsg);
       renderChatSection(true);
+      if (speak && aiMsg.audioBase64) {
+        const el = playBase64Audio(aiMsg.audioBase64, aiMsg.mimeType);
+        if (el) startOutputSpectrum(el);
+      }
     });
   }
 

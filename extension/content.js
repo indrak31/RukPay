@@ -46,6 +46,7 @@
   let voiceNote = "";
   let voiceNoteIsMicBlock = false;
   let chatSending = false;
+  let offscreenPort = null;
 
   const HOLIDAY_START = new Date("2026-12-15T00:00:00").getTime();
   const HOLIDAY_END = new Date("2027-01-03T00:00:00").getTime();
@@ -644,8 +645,8 @@
            <div>${escapeHtml(voiceNote)}</div>
            ${voiceNoteIsMicBlock ? `
              <div class="rp-note-actions">
-               <button type="button" id="rp-retry-mic-btn" class="rp-mini-pill">Try mic again</button>
-               <button type="button" id="rp-open-mic-tab-btn" class="rp-mini-pill">Enable in Side Panel</button>
+               <button type="button" id="rp-open-mic-tab-btn" class="rp-mini-pill">Enable mic once</button>
+               <button type="button" id="rp-retry-mic-btn" class="rp-mini-pill">Try again</button>
              </div>` : ""}
          </div>`
       : "";
@@ -666,10 +667,7 @@
       });
     }
     sec.querySelector("#rp-send-turn-btn")?.addEventListener("click", () => {
-      if (mediaRecorder && mediaRecorder.state === "recording") {
-        voiceDiscardTurn = false;
-        try { mediaRecorder.stop(); } catch {}
-      }
+      try { offscreenPort?.postMessage({ cmd: "SEND_NOW" }); } catch {}
     });
     sec.querySelector("#rp-end-voice-btn")?.addEventListener("click", () => {
       stopLiveVoice({ clearNote: false });
@@ -723,6 +721,11 @@
   }
 
   function releaseMediaResources() {
+    if (offscreenPort) {
+      try { offscreenPort.postMessage({ cmd: "STOP" }); } catch {}
+      try { offscreenPort.disconnect(); } catch {}
+      offscreenPort = null;
+    }
     if (vadRaf) {
       cancelAnimationFrame(vadRaf);
       vadRaf = null;
@@ -764,10 +767,25 @@
   }
 
   function interruptAndListen() {
-    if (!voiceModeActive) return;
+    if (!voiceModeActive || !offscreenPort) return;
     stopAudioPlayback();
     voiceTurnSeq++;
-    beginListenTurn(voiceTurnSeq);
+    voiceState = "listening";
+    voiceStatusSub = "Speak naturally · pauses auto-send";
+    updateHeaderPill();
+    renderChatSection(true);
+    try {
+      offscreenPort.postMessage({
+        cmd: "LISTEN_AGAIN",
+        config: {
+          ...buildCartContextFields(),
+          languageCode: currentLanguage,
+          autoLanguage: true,
+          tone: "direct",
+          history: chatHistory.slice(-8).map((m) => ({ role: m.role, content: m.content }))
+        }
+      });
+    } catch {}
   }
 
   function updateTalkButtonLabel() {
@@ -821,7 +839,7 @@
     };
   }
 
-  async function startLiveVoice() {
+  function startLiveVoice() {
     if (!activeCartSnapshot) return;
     stopAudioPlayback();
     chatOpen = true;
@@ -829,63 +847,112 @@
     voiceNoteIsMicBlock = false;
     noSpeechCount = 0;
 
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      voiceModeActive = false;
-      voiceState = "idle";
-      voiceNote = "Live microphone is unavailable on this page. Type your question below or open Side Panel.";
-      renderChatSection(true);
-      return;
+    if (offscreenPort) {
+      try { offscreenPort.disconnect(); } catch {}
+      offscreenPort = null;
     }
 
     const mySession = ++voiceTurnSeq;
+    let aiMsg = null;
+    let answerText = "";
     voiceModeActive = true;
     voiceState = "listening";
-    voiceStatusSub = "Requesting microphone…";
+    voiceStatusSub = "Starting one-time mic…";
     updateHeaderPill();
     updateTalkButtonLabel();
     renderChatSection(true);
 
-    try {
-      mediaStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
-    } catch (err) {
-      if (mySession !== voiceTurnSeq) return;
-      voiceModeActive = false;
-      voiceState = "idle";
-      const denied = err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError" || /permission|denied|dismissed/i.test(String(err?.message || ""));
-      voiceNoteIsMicBlock = denied;
-      voiceNote = denied
-        ? `Mic blocked for ${location.host}. Click the tune/lock icon in Chrome's address bar → Microphone → Allow, then tap Try mic again.`
-        : "Could not access microphone. Check your audio device or type your question below.";
-      updateHeaderPill();
-      updateTalkButtonLabel();
-      renderChatSection(true);
-      currentOverlay?.querySelector("#rp-composer-input")?.focus();
-      return;
-    }
+    const cfg = () => ({
+      ...buildCartContextFields(),
+      languageCode: currentLanguage,
+      autoLanguage: true,
+      tone: "direct",
+      history: chatHistory.slice(-8).map((m) => ({ role: m.role, content: m.content }))
+    });
 
-    if (mySession !== voiceTurnSeq || !voiceModeActive) {
-      releaseMediaResources();
-      return;
-    }
-
-    try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (Ctx) {
-        audioCtx = new Ctx();
-        const src = audioCtx.createMediaStreamSource(mediaStream);
-        analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 256;
-        analyser.smoothingTimeConstant = 0.65;
-        src.connect(analyser);
+    const port = chrome.runtime.connect({ name: "rukpay-offscreen-voice" });
+    offscreenPort = port;
+    port.onDisconnect.addListener(() => {
+      if (offscreenPort === port) {
+        offscreenPort = null;
+        if (voiceModeActive && mySession === voiceTurnSeq) {
+          voiceNoteIsMicBlock = false;
+          voiceNote = "Extension reloaded or disconnected — refresh this tab and tap Talk live.";
+          stopLiveVoice({ clearNote: false });
+        }
       }
-    } catch {
-      audioCtx = null;
-      analyser = null;
-    }
-
-    beginListenTurn(mySession);
+    });
+    port.onMessage.addListener((ev) => {
+      if (!voiceModeActive || mySession !== voiceTurnSeq || offscreenPort !== port) return;
+      if (ev.event === "levels" && Array.isArray(ev.levels)) {
+        if (voiceState === "listening") setEqualizerLevels(ev.levels.slice(0, 5));
+        return;
+      }
+      if (ev.event === "listening") {
+        voiceState = "listening";
+        voiceStatusSub = "Speak naturally · pauses auto-send";
+        updateHeaderPill();
+        renderChatSection(true);
+      } else if (ev.event === "speech") {
+        const sub = currentOverlay?.querySelector(".rp-voice-sub");
+        if (sub) sub.textContent = "Hearing you… pause to send";
+      } else if (ev.event === "transcribing") {
+        voiceState = "transcribing";
+        updateHeaderPill();
+        renderChatSection(true);
+      } else if (ev.event === "mic_needed") {
+        voiceNoteIsMicBlock = true;
+        voiceNote = ev.message || "Click Enable mic once (choose “Allow while visiting”) so Chrome never asks again.";
+        stopLiveVoice({ clearNote: false });
+      } else if (ev.event === "quiet_stop") {
+        voiceNoteIsMicBlock = false;
+        voiceNote = ev.message || "Paused live voice after quiet moment. Tap Talk live to resume.";
+        stopLiveVoice({ clearNote: false });
+      } else if (ev.event === "error") {
+        voiceNoteIsMicBlock = false;
+        voiceNote = ev.message || ev.detail || "Voice chat failed.";
+        stopLiveVoice({ clearNote: false });
+      } else if (ev.event === "stt") {
+        chatHistory.push({ role: "user", content: ev.transcript });
+        aiMsg = { role: "assistant", content: "Thinking…", model: "sarvam-105b" };
+        chatHistory.push(aiMsg);
+        voiceState = "thinking";
+        updateHeaderPill();
+        renderChatSection(true);
+      } else if (ev.event === "answer") {
+        answerText = ev.answer || "No reply returned.";
+        if (aiMsg) { aiMsg.content = answerText; aiMsg.model = ev.model || "sarvam-105b"; }
+        renderChatSection(true);
+      } else if (ev.event === "audio") {
+        if (aiMsg) {
+          aiMsg.timingsMs = ev.timings_ms || null;
+          aiMsg.audioBase64 = ev.audio?.audio_base64 || null;
+          aiMsg.mimeType = ev.audio?.mime_type || "audio/wav";
+        }
+        if (aiMsg?.audioBase64) {
+          voiceState = "speaking";
+          updateHeaderPill();
+          renderChatSection(true);
+          playBase64Audio(aiMsg.audioBase64, aiMsg.mimeType, {
+            onEnded: () => {
+              if (voiceModeActive && mySession === voiceTurnSeq && offscreenPort === port) {
+                try { port.postMessage({ cmd: "LISTEN_AGAIN", config: cfg() }); } catch {}
+              }
+            },
+            onError: () => {
+              if (voiceModeActive && mySession === voiceTurnSeq && offscreenPort === port) {
+                voiceNote = "Playback blocked — tap Replay on the reply.";
+                try { port.postMessage({ cmd: "LISTEN_AGAIN", config: cfg() }); } catch {}
+              }
+            }
+          });
+        } else {
+          voiceNote = ev.audio_error ? "Voice reply unavailable — showing text reply." : "";
+          try { port.postMessage({ cmd: "LISTEN_AGAIN", config: cfg() }); } catch {}
+        }
+      }
+    });
+    port.postMessage({ cmd: "START", config: cfg() });
   }
 
   function pickRecorderMime() {

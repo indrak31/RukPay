@@ -984,6 +984,180 @@ def _extract_text_from_doc_ai_results(body: Any) -> str:
 # Product 1 (extended): Ask RukPay grounded conversational assistant
 # ---------------------------------------------------------------------------
 
+_VALID_VOICE_TONES = {"calm", "direct", "confess"}
+
+_LANG_NAME_TO_CODE = {
+    "marathi": "mr-IN",
+    "मराठी": "mr-IN",
+    "hindi": "hi-IN",
+    "hinglish": "hi-IN",
+    "हिंदी": "hi-IN",
+    "हिन्दी": "hi-IN",
+    "tamil": "ta-IN",
+    "தமிழ்": "ta-IN",
+    "telugu": "te-IN",
+    "తెలుగు": "te-IN",
+    "bengali": "bn-IN",
+    "bangla": "bn-IN",
+    "বাংলা": "bn-IN",
+    "gujarati": "gu-IN",
+    "ગુજરાતી": "gu-IN",
+    "kannada": "kn-IN",
+    "ಕನ್ನಡ": "kn-IN",
+    "malayalam": "ml-IN",
+    "മലയാളം": "ml-IN",
+    "punjabi": "pa-IN",
+    "ਪੰਜਾਬੀ": "pa-IN",
+    "odia": "od-IN",
+    "oriya": "od-IN",
+    "ଓଡ଼ିଆ": "od-IN",
+    "english": "en-IN",
+    "अंग्रेज़ी": "en-IN",
+    "इंग्रजी": "en-IN",
+}
+
+_DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+
+
+def _normalize_digits(text: str) -> str:
+    return (text or "").translate(_DEVANAGARI_DIGITS)
+
+
+def resolve_detected_language(detected: Optional[str], fallback: str = "hi-IN") -> str:
+    """Normalize Saaras detected language code to one of our 11 verified LANGUAGE_CONFIG codes."""
+    raw = str(detected or "").strip().lower().replace("_", "-")
+    if not raw or raw == "unknown":
+        return fallback if fallback in LANGUAGE_CONFIG else "hi-IN"
+    aliases = {
+        "or": "od-IN",
+        "or-in": "od-IN",
+        "od": "od-IN",
+        "hi": "hi-IN",
+        "ta": "ta-IN",
+        "mr": "mr-IN",
+        "bn": "bn-IN",
+        "te": "te-IN",
+        "gu": "gu-IN",
+        "kn": "kn-IN",
+        "ml": "ml-IN",
+        "pa": "pa-IN",
+        "en": "en-IN",
+    }
+    if raw in aliases:
+        return aliases[raw]
+    for code in LANGUAGE_CONFIG:
+        if code.lower() == raw:
+            return code
+    prefix = raw.split("-")[0]
+    if prefix in aliases:
+        return aliases[prefix]
+    return fallback if fallback in LANGUAGE_CONFIG else "hi-IN"
+
+
+def detect_voice_action(
+    question: str,
+    breakdown: Optional[Dict[str, Any]] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Deterministically detect safe, confirm-gated UI actions requested by voice or text
+    across English, Hinglish, and Indic scripts (Devanagari, Tamil, Telugu, etc.).
+    Never modifies merchant checkboxes or submits payments; returns a small UI action chip.
+    """
+    text = _normalize_digits((question or "").strip())
+    if not text:
+        return None
+    low = text.lower()
+
+    # 1. Switch language / translate request (English, Hinglish, and native script names)
+    lang_verbs = r"(?:in|to|mein|me|madhe|madhye|la|lo|te|re|say|explain|switch|translate|speak|tell|sang|sanga|bolo|bol|batao|bata|समझाओ|बताओ|बोलो|सांग|सांगा|சொல்லு|చెప్పు|বলো)"
+    for name, code in _LANG_NAME_TO_CODE.items():
+        is_latin = name.isascii()
+        pat_name = rf"\b{re.escape(name)}\b" if is_latin else re.escape(name)
+        if re.search(pat_name, low):
+            if not is_latin or re.search(lang_verbs, low) or len(low.split()) <= 3:
+                return {
+                    "type": "TRANSLATE_BREAKDOWN",
+                    "target_language_code": code,
+                    "label": f"Switch to {LANGUAGE_CONFIG[code]['label']}",
+                }
+
+    # 2. Local budget check (handles both "budget 1500" AND "1500 ka budget hai" / "बजट 1500")
+    if breakdown is not None and re.search(r"(?:budget|limit|cap|under|below|बजट|बजेट|लिमिट)", low):
+        bm = (
+            re.search(r"(?:budget|limit|cap|under|below|बजट|बजेट|लिमिट)[^\d₹]{0,16}(?:₹|rs\.?\s*)?(\d{2,7}(?:,\d{3})*(?:\.\d{1,2})?)", low)
+            or re.search(r"(?:₹|rs\.?\s*)?(\d{2,7}(?:,\d{3})*(?:\.\d{1,2})?)[^\d]{0,18}(?:budget|limit|cap|बजट|बजेट|लिमिट)", low)
+        )
+        if bm:
+            raw_num = bm.group(1).replace(",", "")
+            try:
+                budget_paise = int(round(float(raw_num) * 100))
+            except ValueError:
+                budget_paise = 0
+            if budget_paise > 0:
+                total_p = int(breakdown["total_before_paise"])
+                delta_p = budget_paise - total_p
+                fits = delta_p >= 0
+                abs_inr = format_inr(abs(delta_p), include_symbol=True)
+                bud_inr = format_inr(budget_paise, include_symbol=True)
+                return {
+                    "type": "CHECK_BUDGET",
+                    "budget_paise": budget_paise,
+                    "total_paise": total_p,
+                    "delta_paise": delta_p,
+                    "fits": fits,
+                    "label": f"{bud_inr} budget · {abs_inr} {'under' if fits else 'over'}",
+                }
+
+    # 3. Highlight a matching fee row on the active store page (English, Hinglish, Marathi/Hindi)
+    show_re = r"(?:\b(?:show|where|highlight|find|locate|dikha|dikhao|dikhana|batana|dakhav|dakhva|dakhwa)\b|दिखा|दिखाओ|दाखव|दाखवा|காட்டு|చూపించు)"
+    if breakdown is not None and re.search(show_re, low):
+        fee_map = [
+            (("surge", "rain", "सर्ज", "रेन"), ("surge", "rain")),
+            (("delivery", "डिलिव्हरी", "डिलीवरी", "डिलिवरी"), ("delivery",)),
+            (("platform", "प्लैटफॉर्म", "प्लॅटफॉर्म"), ("platform",)),
+            (("packaging", "packing", "पॅकेजिंग", "पैकेजिंग"), ("packaging", "packing")),
+            (("handling", "हैंडलिंग", "हँडलिंग"), ("handling",)),
+            (("tip", "टिप"), ("tip",)),
+            (("donation", "डोनेशन"), ("donation", "feeding")),
+            (("gst", "tax", "जीएसटी", "टैक्स", "कर"), ("gst", "tax", "cgst", "sgst")),
+            (("small cart", "convenience"), ("small cart", "convenience")),
+        ]
+        rows = [r for r in breakdown.get("rows", []) if r.get("active") and r.get("source") != "computed_diff"]
+        for query_terms, row_terms in fee_map:
+            if any(t in low for t in query_terms):
+                for row in rows:
+                    rlabel = str(row.get("label") or "")
+                    rl = rlabel.lower()
+                    if any(rt in rl for rt in row_terms):
+                        return {
+                            "type": "SHOW_FEE_ROW",
+                            "query": rlabel,
+                            "amount_paise": int(row.get("amount_paise") or 0),
+                            "label": f"Show {rlabel[:32]}",
+                        }
+
+    # 4. Voluntary cooldown pause reminder (English, Hinglish, Marathi/Hindi)
+    pause_re = r"(?:\b(?:pause|freeze|cool\s*down|cooldown|stop\s+this|hold\s+on|ruk\s*ja|ruk|ruko|thamb|thamba|thambva)\b|पॉज|पॉझ|रुको|रुक|थांब|थांबा|थांबवा|फ्रीज)"
+    if re.search(pause_re, low):
+        dur_ms = 2 * 60 * 60 * 1000
+        dur_label = "2h"
+        if re.search(r"(?:\b15\s*(?:m|min|mins|minutes?)\b|15\s*(?:मिनट|मिनिटे?))", low):
+            dur_ms, dur_label = 15 * 60 * 1000, "15m"
+        elif re.search(r"(?:\b30\s*(?:m|min|mins|minutes?)\b|30\s*(?:मिनट|मिनिटे?)|half\s+hour|आधा\s+घंटा|अर्धा\s+तास)", low):
+            dur_ms, dur_label = 30 * 60 * 1000, "30m"
+        elif re.search(r"(?:\b(?:1|one)\s*(?:h|hr|hrs|hour|hours)\b|1\s*(?:घंटा|तास)|एक\s*(?:घंटा|तास))", low):
+            dur_ms, dur_label = 60 * 60 * 1000, "1h"
+        elif re.search(r"(?:\b(?:24|tomorrow|kal)\b|कल|उद्या|24\s*(?:घंटे|तास))", low):
+            dur_ms, dur_label = 24 * 60 * 60 * 1000, "24h"
+        return {
+            "type": "PAUSE_CART",
+            "duration_ms": dur_ms,
+            "label": f"Start {dur_label} pause",
+        }
+
+    return None
+
+
 async def ask_rukpay_with_105b(
     *,
     question: str,
@@ -992,20 +1166,26 @@ async def ask_rukpay_with_105b(
     daily_remaining_paise: Optional[int] = None,
     language_code: str = "en-IN",
     history: Optional[List[Dict[str, str]]] = None,
+    tone: str = "direct",
 ) -> Dict[str, Any]:
     """
     Answer a shopper's question grounded strictly in the active cart breakdown (if any)
-    and budget context. Never invents cart totals or claims authority to place orders.
+    and budget context. Supports tones: calm | direct | confess.
+    Never invents cart totals or claims authority to place orders.
     """
     lang_info = LANGUAGE_CONFIG.get(language_code, LANGUAGE_CONFIG["en-IN"])
     q = (question or "").strip()[:500]
     if not q:
         raise ValueError("Question cannot be empty.")
+    active_tone = (tone or "direct").strip().lower()
+    if active_tone not in _VALID_VOICE_TONES:
+        active_tone = "direct"
 
     context: Dict[str, Any] = {
         "has_active_cart": breakdown is not None,
         "response_language_code": language_code,
         "style": lang_info["style"],
+        "tone": active_tone,
     }
     if budget_limit_paise is not None:
         context["shopping_budget"] = format_inr(budget_limit_paise, include_symbol=False)
@@ -1032,9 +1212,16 @@ async def ask_rukpay_with_105b(
             ],
         }
 
+    tone_guidance = {
+        "calm": "Tone: calm, warm, reassuring, non-judgemental coach. 2–3 concise sentences (max 58 words).",
+        "direct": "Tone: sharp, candid, zero-fluff advisor. Lead straight with the rupee impact and a clear next move in 1–2 punchy sentences (max 42 words).",
+        "confess": "Tone: cheeky first-person confession AS the checkout page itself admitting the extra charges/add-ons inside the bill, still strictly factual with supplied numbers (max 48 words).",
+    }[active_tone]
+
     system_prompt = (
-        "You are RukPay, a helpful, concise, non-judgemental Indian shopping and spending assistant. "
-        "Answer the user's question in the requested language/style in 2–4 short sentences (max 65 words). "
+        "You are RukPay, a sharp Indian shopping and spending voice assistant. "
+        "Answer the user's question in the requested language/style. "
+        f"{tone_guidance} "
         "No markdown headers, no emojis, no shaming.\n"
         "Strict rules:\n"
         "- If has_active_cart is false, clearly say no cart is currently open and answer the question generally — NEVER invent cart items, merchants, or totals.\n"
@@ -1058,15 +1245,18 @@ async def ask_rukpay_with_105b(
 
     raw, model_used, backup_used = await chat_completion(
         messages=messages,
-        temperature=0.3,
+        temperature=0.45 if active_tone == "confess" else 0.3,
         max_tokens=320,
     )
     answer = raw.strip()[:600]
+    action = detect_voice_action(q, breakdown)
     return {
         "answer": answer,
         "grounded_in_cart": breakdown is not None,
         "model": model_used,
         "language_code": language_code,
+        "tone": active_tone,
+        "action": action,
         "backup_key_used": backup_used,
     }
 

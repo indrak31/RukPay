@@ -194,26 +194,86 @@
         </div>
       </section>
 
-      <!-- VIEW 3: VOICE (LIVE VOICE MODE + VOICE AGENTS) -->
+      <!-- VIEW 3: VOICE (LIVE VOICE STUDIO + VOICE AGENTS) -->
       <section id="view-voice" class="view view-scroll hidden" aria-label="Talk to RukPay voice assistant">
         <div id="live-voice-card" class="section-block lv-card">
-          <div class="lv-stage" id="lv-stage" data-state="idle">
-            <div class="lv-orb-wrap" aria-hidden="true">
-              <div class="lv-ring lv-ring-outer"></div>
-              <div class="lv-ring lv-ring-inner"></div>
-              <div id="lv-orb" class="lv-orb"></div>
+          <div class="lv-topbar">
+            <span id="lv-cart-pill" class="lv-cart-pill">
+              <span class="lv-cart-dot" aria-hidden="true"></span>
+              <span id="lv-cart-label">General mode</span>
+            </span>
+            <label for="lv-lang-select" class="sr-only">Voice language</label>
+            <select id="lv-lang-select" class="mini-select lv-lang-select" aria-label="Voice language">
+              <option value="auto">Auto-detect</option>
+              <option value="hi-IN">Hindi / Hinglish</option>
+              <option value="mr-IN">Marathi</option>
+              <option value="ta-IN">Tamil</option>
+              <option value="te-IN">Telugu</option>
+              <option value="bn-IN">Bengali</option>
+              <option value="gu-IN">Gujarati</option>
+              <option value="kn-IN">Kannada</option>
+              <option value="ml-IN">Malayalam</option>
+              <option value="pa-IN">Punjabi</option>
+              <option value="od-IN">Odia</option>
+              <option value="en-IN">English (India)</option>
+            </select>
+          </div>
+
+          <button type="button" class="lv-stage" id="lv-stage" data-state="idle" aria-label="Voice activity visualizer">
+            <div class="lv-spectrum" id="lv-spectrum" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span><span></span><span></span>
+              <span></span><span></span><span></span><span></span><span></span><span></span>
             </div>
             <div id="lv-state" class="lv-state" role="status" aria-live="polite">Ready to talk</div>
-            <p id="lv-caption" class="lv-caption">Tap Start Voice to talk hands-free in Hinglish or any Indian language about your cart.</p>
+            <p id="lv-caption" class="lv-caption">Tap Start Voice to talk hands-free in Hinglish or any of 11 locales.</p>
+          </button>
+
+          <div id="lv-metrics" class="lv-metrics hidden" aria-label="Last turn latency"></div>
+
+          <div class="segmented lv-tone-seg" role="group" aria-label="Voice tone">
+            <button type="button" class="seg-btn" data-lv-tone="calm">Calm</button>
+            <button type="button" class="seg-btn is-active" data-lv-tone="direct">Direct</button>
+            <button type="button" class="seg-btn" data-lv-tone="confess">Confess</button>
           </div>
+
           <div class="lv-controls">
-            <button id="lv-toggle-btn" class="lv-btn lv-btn-primary" type="button">Start Voice</button>
+            <button id="lv-toggle-btn" class="lv-btn lv-btn-primary" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>
+              <span>Start Voice</span>
+            </button>
             <button id="lv-confess-btn" class="lv-btn lv-btn-ghost" type="button">Confess Mode</button>
+            <button id="lv-send-now-btn" class="lv-btn lv-btn-ghost hidden" type="button">Send now</button>
+            <button id="lv-interrupt-btn" class="lv-btn lv-btn-primary hidden" type="button">Interrupt</button>
             <button id="lv-mute-btn" class="lv-btn lv-btn-ghost hidden" type="button" aria-pressed="false">Mute</button>
             <button id="lv-end-btn" class="lv-btn lv-btn-stop hidden" type="button">End</button>
             <button id="lv-enable-mic-btn" class="lv-btn lv-btn-ghost hidden" type="button">Enable microphone</button>
           </div>
-          <div id="lv-context-note" class="fine lv-context-note">Powered by Saaras v4 · Sarvam 105B · Bulbul v4-flash</div>
+
+          <div id="lv-starters" class="lv-starters" aria-label="Quick voice prompts">
+            <button type="button" class="lv-chip" data-lv-prompt="Break down the fees and taxes on this cart in simple words.">Explain fees</button>
+            <button type="button" class="lv-chip" data-lv-prompt="Which charges or add-ons here are optional and safe to skip?">What can I skip?</button>
+            <button type="button" class="lv-chip" data-lv-prompt="Should I pause this order for 2 hours or pay now? Be direct.">Should I pause?</button>
+          </div>
+
+          <div id="lv-transcript-wrap" class="lv-transcript-wrap hidden">
+            <div class="lv-transcript-head">
+              <span>Live transcript</span>
+              <button type="button" id="lv-clear-btn" class="link-quiet">Clear</button>
+            </div>
+            <div id="lv-transcript" class="lv-transcript" role="log" aria-live="polite"></div>
+          </div>
+
+          <form id="lv-composer" class="lv-composer" autocomplete="off">
+            <label for="lv-text-input" class="sr-only">Ask RukPay by text with spoken reply</label>
+            <input id="lv-text-input" class="field-input lv-text-input" type="text" maxlength="400" placeholder="Or type &amp; hear RukPay reply…" />
+            <button id="lv-text-send" class="lv-send-btn" type="submit" aria-label="Send and speak reply">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+            </button>
+          </form>
+
+          <div id="lv-context-note" class="fine lv-context-note">Saaras v4 · Sarvam 105B · Bulbul v4-flash</div>
         </div>
 
         <details class="section-block lv-samvaad-details">
@@ -243,11 +303,10 @@
             </div>
             <pre id="va-tool-result" class="tool-json-out hidden"></pre>
           </div>
-        </div>
-        <div class="section-block block-footer">
-          <button type="button" class="call" data-open-ask-inline="1" style="margin-top:0;">Open Ask RukPay (Text Q&amp;A)</button>
-          <p id="va-access-note" class="fine" style="margin:6px 0 0;"></p>
-        </div>
+          <div style="margin-top:10px;">
+            <button type="button" class="call" data-open-ask-inline="1" style="margin-top:0;">Open Ask RukPay (Text Q&amp;A)</button>
+            <p id="va-access-note" class="fine" style="margin:6px 0 0;"></p>
+          </div>
         </details>
       </section>
 

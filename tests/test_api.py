@@ -545,6 +545,106 @@ class TestAPIEndpoints(unittest.TestCase):
         )
         self.assertEqual(r_json.status_code, 400)
 
+    def test_voice_auto_lang_actions_tone_and_stream(self):
+        import json as _json
+        import sarvam_client as sc
+        from billing import compute_checkout_breakdown
+
+        # 1. Language normalization
+        self.assertEqual(sc.resolve_detected_language("or-IN", "hi-IN"), "od-IN")
+        self.assertEqual(sc.resolve_detected_language("mr", "hi-IN"), "mr-IN")
+        self.assertEqual(sc.resolve_detected_language("unknown", "ta-IN"), "ta-IN")
+
+        # 2. Safe confirm-gated action detection
+        bd = compute_checkout_breakdown(
+            merchant="Swiggy",
+            items=[{"name": "Meal", "price": 2185, "qty": 1}],
+            fees=[
+                {"label": "Rain surge fee", "amount": 103.95, "category": "required_charge", "removable": False},
+                {"label": "GST & Other Charges", "amount": 152.23, "category": "tax", "removable": False},
+            ],
+            stated_total_paise=244100,
+        )
+        self.assertEqual(sc.detect_voice_action("Marathi madhe sang", bd)["target_language_code"], "mr-IN")
+        self.assertEqual(sc.detect_voice_action("मराठीमध्ये सांग", bd)["target_language_code"], "mr-IN")
+        self.assertEqual(sc.detect_voice_action("Pause this for 30 min", bd)["duration_ms"], 1800000)
+        self.assertEqual(sc.detect_voice_action("थांबवा", bd)["type"], "PAUSE_CART")
+        self.assertEqual(sc.detect_voice_action("रुको 2 घंटे", bd)["duration_ms"], 7200000)
+        self.assertEqual(sc.detect_voice_action("Show me the surge fee", bd)["type"], "SHOW_FEE_ROW")
+        self.assertEqual(sc.detect_voice_action("Surge fee dikhao", bd)["type"], "SHOW_FEE_ROW")
+        bud_act = sc.detect_voice_action("Is this under my budget 1500?", bd)
+        self.assertEqual(bud_act["type"], "CHECK_BUDGET")
+        self.assertFalse(bud_act["fits"])
+        self.assertEqual(bud_act["delta_paise"], -94100)
+        self.assertEqual(sc.detect_voice_action("1500 ka budget hai", bd)["delta_paise"], -94100)
+        self.assertEqual(sc.detect_voice_action("बजेट १५००", bd)["delta_paise"], -94100)
+
+        # 3. Progressive NDJSON stream emits stt -> answer -> audio with auto language + confess tone
+        mock_stt = AsyncMock(return_value={"transcript": "Marathi madhe fees sang", "language_code": "mr-IN", "model": "saaras:v4"})
+        mock_ask = AsyncMock(
+            return_value={
+                "answer": "Tumche ekun bill Rs 2,441 aahe.",
+                "grounded_in_cart": True,
+                "model": "sarvam-105b",
+                "language_code": "mr-IN",
+                "tone": "confess",
+                "action": {"type": "TRANSLATE_BREAKDOWN", "target_language_code": "mr-IN", "label": "Switch to Marathi"},
+                "backup_key_used": False,
+            }
+        )
+        mock_tts = AsyncMock(
+            return_value={
+                "audio_base64": FAKE_WAV_B64,
+                "mime_type": "audio/wav",
+                "model": "bulbul:v4-flash",
+                "speaker": "nilesh_mr_conversation",
+                "fallback_used": False,
+            }
+        )
+        with patch.object(app_module, "transcribe_speech_saaras", mock_stt), patch.object(
+            app_module, "ask_rukpay_with_105b", mock_ask
+        ), patch.object(app_module, "synthesize_speech_bulbul", mock_tts):
+            r = _request(
+                "POST",
+                "/api/voice/chat/stream",
+                files={"audio": ("turn.webm", b"fake-audio-bytes", "audio/webm")},
+                data={
+                    "merchant": "Swiggy",
+                    "total_paise": "244100",
+                    "language_code": "auto",
+                    "auto_language": "true",
+                    "tone": "confess",
+                    "include_audio": "true",
+                },
+            )
+            self.assertEqual(r.status_code, 200)
+            events = [_json.loads(line) for line in r.text.strip().splitlines() if line.strip()]
+            self.assertEqual([e["event"] for e in events], ["stt", "answer", "audio"])
+            self.assertEqual(events[0]["detected_language"], "mr-IN")
+            self.assertTrue(events[0]["auto_switched"])
+            self.assertEqual(mock_ask.call_args.kwargs["language_code"], "mr-IN")
+            self.assertEqual(mock_ask.call_args.kwargs["tone"], "confess")
+            self.assertEqual(mock_tts.call_args.kwargs["language_code"], "mr-IN")
+            self.assertEqual(events[1]["action"]["type"], "TRANSLATE_BREAKDOWN")
+            self.assertEqual(events[2]["audio"]["audio_base64"], FAKE_WAV_B64)
+
+        # 4. Empty speech emits no_speech event and stops
+        with patch.object(
+            app_module,
+            "transcribe_speech_saaras",
+            AsyncMock(return_value={"transcript": "", "language_code": "en-IN", "model": "saaras:v4"}),
+        ):
+            r_ns = _request(
+                "POST",
+                "/api/voice/chat/stream",
+                files={"audio": ("quiet.webm", b"fake-audio", "audio/webm")},
+                data={"language_code": "auto"},
+            )
+            self.assertEqual(r_ns.status_code, 200)
+            evs = [_json.loads(line) for line in r_ns.text.strip().splitlines() if line.strip()]
+            self.assertEqual(len(evs), 1)
+            self.assertEqual(evs[0]["event"], "no_speech")
+
 
 if __name__ == "__main__":
     unittest.main()

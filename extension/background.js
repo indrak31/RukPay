@@ -173,7 +173,186 @@ chrome.tabs.onUpdated.addListener((id, change) => {
 chrome.runtime.onStartup.addListener(() =>
   chrome.storage.local.set({ lastInterceptByTab: {}, lastIntercept: null }),
 );
+let activeVoicePort = null;
+let creatingOffscreen = null;
+
+async function ensureOffscreenDocument() {
+  if (!chrome.offscreen?.createDocument) {
+    throw new Error("Offscreen audio unavailable — reload RukPay at chrome://extensions.");
+  }
+  const existing = await chrome.runtime.getContexts?.({
+    contextTypes: ["OFFSCREEN_DOCUMENT"],
+  });
+  if (existing && existing.length > 0) return;
+  if (!creatingOffscreen) {
+    creatingOffscreen = chrome.offscreen
+      .createDocument({
+        url: "offscreen.html",
+        reasons: ["USER_MEDIA"],
+        justification: "One-time extension-origin microphone capture for RukPay live voice mode.",
+      })
+      .catch((err) => {
+        if (!/single offscreen/i.test(String(err?.message || err))) throw err;
+      })
+      .finally(() => {
+        creatingOffscreen = null;
+      });
+  }
+  await creatingOffscreen;
+}
+
+async function sendToOffscreen(payload) {
+  await ensureOffscreenDocument();
+  try {
+    return await chrome.runtime.sendMessage({ target: "offscreen", ...payload });
+  } catch (err) {
+    // Freshly created offscreen doc can take a moment to register onMessage
+    await new Promise((r) => setTimeout(r, 180));
+    return await chrome.runtime.sendMessage({ target: "offscreen", ...payload });
+  }
+}
+
+// Relay events from extension-origin offscreen.js to the active floating agent port
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.target === "voice-relay" && activeVoicePort) {
+    try { activeVoicePort.postMessage(msg); } catch { activeVoicePort = null; }
+  }
+});
+
+// One-time mic voice port for floating overlays (Swiggy/Zomato/Blinkit/Amazon/etc. + localhost)
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "rukpay-offscreen-voice") return;
+  if (activeVoicePort && activeVoicePort !== port) {
+    try { chrome.runtime.sendMessage({ target: "offscreen", cmd: "STOP" }).catch(() => {}); } catch {}
+  }
+  activeVoicePort = port;
+  port.onDisconnect.addListener(() => {
+    if (activeVoicePort === port) {
+      activeVoicePort = null;
+      chrome.runtime.sendMessage({ target: "offscreen", cmd: "STOP" }).catch(() => {});
+    }
+  });
+  port.onMessage.addListener(async (msg) => {
+    try {
+      const state = await getState();
+      if (msg?.cmd === "START") {
+        await sendToOffscreen({
+          cmd: "START",
+          config: { ...(msg.config || {}), apiBase: state.apiBase },
+        });
+      } else if (["SET_CONFIG", "SEND_NOW", "LISTEN_AGAIN", "STOP"].includes(msg?.cmd)) {
+        await sendToOffscreen({
+          cmd: msg.cmd,
+          config: msg.config ? { ...msg.config, apiBase: state.apiBase } : undefined,
+        });
+      }
+    } catch (err) {
+      try { port.postMessage({ event: "error", message: String(err?.message || err) }); } catch {}
+    }
+  });
+});
+
+// Streaming MV3 port for progressive voice chat (Saaras -> 105B -> Bulbul)
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "rukpay-voice-stream") return;
+  let aborted = false;
+  let ctrl = null;
+  port.onDisconnect.addListener(() => {
+    aborted = true;
+    try { ctrl?.abort(); } catch {}
+  });
+  port.onMessage.addListener(async (msg) => {
+    if (msg?.type !== "VOICE_TURN") return;
+    ctrl = new AbortController();
+    try {
+      const state = await getState();
+      const b64 = String(msg.audioBase64 || "");
+      if (!b64 || b64.length > 11_600_000) throw new Error("Invalid or oversized recording.");
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const mimeType = String(msg.mimeType || "audio/webm").split(";")[0].trim().toLowerCase();
+      const ext = mimeType.includes("ogg") ? "ogg" : mimeType.includes("mp4") ? "mp4" : mimeType.includes("wav") ? "wav" : "webm";
+      const form = new FormData();
+      form.append("audio", new Blob([bytes], { type: mimeType }), `turn.${ext}`);
+      form.append("language_code", msg.autoLanguage ? "auto" : (msg.languageCode || state.languageCode));
+      form.append("auto_language", msg.autoLanguage ? "true" : "false");
+      form.append("tone", msg.tone || "direct");
+      form.append("include_audio", msg.includeAudio === false ? "false" : "true");
+      if (msg.merchant) form.append("merchant", String(msg.merchant).slice(0, 60));
+      if (msg.subtotal_paise != null) form.append("subtotal_paise", String(Math.round(Number(msg.subtotal_paise) || 0)));
+      if (msg.total_paise != null) form.append("total_paise", String(Math.round(Number(msg.total_paise) || 0)));
+      form.append("fees_json", JSON.stringify(Array.isArray(msg.fees) ? msg.fees.slice(0, 50) : []));
+      form.append("items_json", JSON.stringify(Array.isArray(msg.items) ? msg.items.slice(0, 50) : []));
+      form.append("history_json", JSON.stringify(Array.isArray(msg.history) ? msg.history.slice(-8) : []));
+
+      let resp = await fetch(`${state.apiBase}/api/voice/chat/stream`, {
+        method: "POST",
+        signal: ctrl.signal,
+        body: form,
+      });
+      if (resp.status === 404) {
+        const fbForm = new FormData();
+        fbForm.append("audio", new Blob([bytes], { type: mimeType }), `turn.${ext}`);
+        fbForm.append("language_code", state.languageCode || "hi-IN");
+        fbForm.append("include_audio", msg.includeAudio === false ? "false" : "true");
+        if (msg.merchant) fbForm.append("merchant", String(msg.merchant).slice(0, 60));
+        if (msg.subtotal_paise != null) fbForm.append("subtotal_paise", String(Math.round(Number(msg.subtotal_paise) || 0)));
+        if (msg.total_paise != null) fbForm.append("total_paise", String(Math.round(Number(msg.total_paise) || 0)));
+        fbForm.append("fees_json", JSON.stringify(Array.isArray(msg.fees) ? msg.fees.slice(0, 50) : []));
+        fbForm.append("items_json", JSON.stringify(Array.isArray(msg.items) ? msg.items.slice(0, 50) : []));
+        fbForm.append("history_json", JSON.stringify(Array.isArray(msg.history) ? msg.history.slice(-8) : []));
+        const fbResp = await fetch(`${state.apiBase}/api/voice/chat`, { method: "POST", signal: ctrl.signal, body: fbForm });
+        const d = await fbResp.json().catch(() => ({}));
+        if (!fbResp.ok) throw new Error(d.detail || `Backend returned HTTP ${fbResp.status}`);
+        if (!aborted) {
+          if (d.status === "NO_SPEECH" || !d.transcript) {
+            port.postMessage({ event: "no_speech", stt_ms: d.timings_ms?.stt || 0 });
+          } else {
+            port.postMessage({ event: "stt", transcript: d.transcript, detected_language: d.stt?.language_code, effective_language: d.language_code, stt_ms: d.timings_ms?.stt || 0 });
+            port.postMessage({ event: "answer", answer: d.answer, model: d.model, llm_ms: d.timings_ms?.llm || 0 });
+            port.postMessage({ event: "audio", audio: d.audio, audio_error: d.audio_error, timings_ms: d.timings_ms });
+          }
+          port.postMessage({ event: "done" });
+        }
+        return;
+      }
+      if (!resp.ok || !resp.body) {
+        const err = await resp.json().catch(() => ({}));
+        throw new Error(err.detail || `Backend returned HTTP ${resp.status}`);
+      }
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      while (!aborted) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf("\n")) >= 0) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line) continue;
+          try {
+            const ev = JSON.parse(line);
+            if (!aborted) port.postMessage(ev);
+          } catch {}
+        }
+      }
+      if (!aborted && buf.trim()) {
+        try { port.postMessage(JSON.parse(buf.trim())); } catch {}
+      }
+      if (!aborted) port.postMessage({ event: "done" });
+    } catch (err) {
+      if (!aborted) {
+        try { port.postMessage({ event: "error", detail: String(err.message || err) }); } catch {}
+      }
+    }
+  });
+});
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.target) return;
   (async () => {
     try {
       const state = await getState();
@@ -442,6 +621,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             total_paise: message.total_paise ?? null,
             budget_limit_paise: message.budget_limit_paise ?? state.budgetLimitPaise ?? null,
             language_code: message.languageCode || state.languageCode,
+            tone: message.tone || "direct",
             include_audio: Boolean(message.includeAudio),
             history: Array.isArray(message.history) ? message.history.slice(-8) : [],
           }),
