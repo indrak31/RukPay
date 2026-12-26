@@ -1,230 +1,122 @@
-<div align="center">
+# RukPay · Pause before you pay.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/rukpay-wordmark-dark.png" />
-  <source media="(prefers-color-scheme: light)" srcset="assets/rukpay-wordmark-light.png" />
-  <img alt="RukPay logo" src="assets/rukpay-wordmark-light.png" width="320" />
-</picture>
+[![Sarvam AI Year-End Hackathon 2026](https://img.shields.io/badge/Hackathon-Sarvam%20AI%202026-FF4D2D)](https://www.sarvam.ai/year-end-hackathon)
+[![Track](https://img.shields.io/badge/Track-Save%20More%20Money-10B981)](#)
+[![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-0C0D12)](#quick-start)
 
-### **Stop paying hidden checkout fees before you tap Pay.**
+> **RukPay v0.4.0** — An AI-powered Chrome side panel companion for Indian shoppers that reads your visible checkout bill locally, separates mandatory charges from optional extras in **integer paise**, checks your Smart Budget, scans receipts with **Sarvam Document AI**, and explains everything in **11 Indian locales** using **Sarvam AI**.
 
-A real-time Indian checkout review & voice companion built with **Sarvam AI** (`105B`, `Bulbul`, `Saaras`, and `Sarvam Translate / Mayura` counted as one translation product) — separating mandatory charges from pre-selected optional add-ons, computing every rupee deterministically in integer paise, translating breakdowns across **10 Indian languages + English**, and offering a voluntary **2-hour pause** before impulse spending.
+![RukPay homepage in dark mode](assets/screenshots/home-dark.png)
 
-[![Sarvam AI](https://img.shields.io/badge/Sarvam_AI-105B_%7C_Bulbul_%7C_Saaras_%7C_Translate-c73a18?style=flat-square)](https://indus.sarvam.ai)
-[![Languages](https://img.shields.io/badge/Languages-10_Indian_%2B_EN-047857?style=flat-square)](#supported-languages)
-[![Chrome MV3](https://img.shields.io/badge/Extension-Manifest_V3_v0.3.0-11151d?style=flat-square)](#2-install-the-chrome-extension)
-[![FastAPI](https://img.shields.io/badge/Backend-FastAPI_%2B_Docker-0284c7?style=flat-square)](#deploy-on-render--docker)
-[![Hackathon](https://img.shields.io/badge/Sarvam_Year--End_Hackathon-Resolution_03-b45309?style=flat-square)](https://github.com/indrak31/RukPay)
-
-[**Quick Start**](#quick-start) · [**Architecture**](#architecture) · [**Fixtures & Billing**](#verified-billing-fixtures) · [**Languages**](#supported-languages) · [**Privacy**](#privacy--data-flow) · [**Tests**](#automated-tests)
-
-</div>
-
-> **Live deployment status:** No verified public URL is configured in this repo yet. Run locally with the Quick Start below or deploy with [`render.yaml`](render.yaml).
+[Light homepage](assets/screenshots/home-light.png) · [Light side panel](assets/screenshots/panel-light.png) · [Dark side panel](assets/screenshots/panel-dark.png)
 
 ---
 
-## Preview
+## Problem & Solution
 
-| Zero-Install Live Web Demo (`/`) | Chrome Extension — Side Panel |
-| :---: | :---: |
-| <img src="assets/screenshots/web-demo.png" alt="RukPay Live Web Demo showing simulated Swiggy checkout and X-Ray panel" width="600" /> | <img src="assets/screenshots/sidepanel-holiday-light.png" alt="RukPay Chrome Extension Side Panel" width="235" /> |
+Indian food-delivery, quick-commerce, and e-commerce checkouts frequently layer platform fees, surge charges, handling fees, packaging charges, taxes, and pre-selected optional add-ons onto the final payable total.
 
-<details>
-<summary><strong>More views — Mobile checkout and dark extension panel</strong></summary>
-<br />
-<p align="center">
-  <img src="assets/screenshots/mobile-demo.png" alt="Mobile checkout playground" width="250" />
-  &nbsp;&nbsp;&nbsp;
-  <img src="assets/screenshots/sidepanel-holiday-dark.png" alt="RukPay Side Panel dark theme with snowfall" width="250" />
-</p>
-<p align="center"><sub>The dark panel shows a simulated checkout with sample data.</sub></p>
-</details>
+**RukPay** never replaces your shopping site. It lives inside Chrome's side panel and follows your journey:
+1. Detects the active store (`Swiggy`, `Blinkit`, `Zepto`, `Zomato`, `Amazon India`, `Flipkart`, `Myntra`) or product browsing page.
+2. Reads the visible cart & checkout DOM locally — excluding sponsored items, recommendations, saved-for-later sections, hidden nodes, struck-out prices, and unchecked add-ons.
+3. Runs **Bill X-Ray** in exact **integer paise**, tracks **What changed?**, highlights exact fee rows with **Show in store**, and checks your persisted **Smart Budget**.
+4. Explains, translates (number-locked), speaks, or answers questions via **Sarvam AI** — only when you explicitly ask.
+5. Lets you **Scan Any Bill** (screenshots/PDFs) with consent, **Defend Your Cart** by voice or text, set voluntary cooldown pauses (`15m`–`24h`), and track local **Insights**.
 
 ---
 
-## Sarvam AI Product Mapping
+## Sarvam AI Integrations
 
-| Product | Primary Model | Fallback | Code Location | Visible Output |
+| Product | Model / API | Code Location | Feature | Verification |
 | :--- | :--- | :--- | :--- | :--- |
-| **Sarvam 105B** | `sarvam-105b` (`reasoning_effort: none`) | None (raises `502` on invalid output) | `backend/sarvam_client.py` (`analyze_checkout_with_105b`, `judge_rebuttal_with_105b`) | Structured risk explanation, factual tags, `ALLOW` / `SUGGESTED PAUSE` verdict (voice & typed) |
-| **Bulbul** | `bulbul:v4-flash` | `bulbul:v3` | `backend/sarvam_client.py` (`synthesize_speech_bulbul`) | Validated WAV spoken alert & reply (`fallback_used` reported honestly) |
-| **Saaras** | `saaras:v4` (`mode=codemix`) | None | `backend/sarvam_client.py` (`transcribe_speech_saaras`) | Codemix transcript (`NO_SPEECH / RETRY` on silence — never a fake `FREEZE`) |
-| **Sarvam Translate / Mayura** *(1 product)* | `sarvam-translate:v1` (`mode: formal`) | `mayura:v1` | `backend/sarvam_client.py` (`translate_with_sarvam`) | Translated fee breakdown with numeric amount verification (`amounts_verified`) |
+| **Sarvam 105B** | `sarvam-105b` (`reasoning_effort: none`) | `backend/sarvam_client.py` | Checkout explanation, Defend Your Cart verdict, **Ask RukPay** | Mocked tests pass; live check opt-in |
+| **Bulbul TTS** | `bulbul:v4-flash` (fallback `bulbul:v3`) | `backend/sarvam_client.py` | Spoken alerts & replies (Play / Replay / Stop / Mute) | Mocked across 11 locales; live check opt-in |
+| **Saaras STT** | `saaras:v4` (`mode=codemix`) | `backend/sarvam_client.py` | Voice defense & Hinglish recognition (`NO_SPEECH` on silence) | Mocked tests pass; live mic requires user check |
+| **Sarvam Translate / Mayura** *(1 product)* | `sarvam-translate:v1` (fallback `mayura:v1`) | `backend/sarvam_client.py` | Fee breakdown translation with strict numeric amount lock | Mocked + mutation-rejection tests pass |
+| **Document AI (Sarvam Vision)** | `POST /doc-ai/v1/job/parse` | `backend/sarvam_client.py`, `backend/billing.py` | **Scan Any Bill** (consent-gated, zero retention, math check) | Mocked + parser tests pass; live job opt-in |
+| **Voice Agents (Samvaad)** | `apps.sarvam.ai/api/analytics/v1` | `backend/sarvam_client.py` | Optional workspace-gated voice agent status hook | Requires Samvaad workspace credentials |
 
-> **Honest verification note:** Default local tests and CI mock all provider calls so they pass with no API key. Re-verification of live latencies and all 11 locales on v0.3.0 is tracked in [`docs/language-matrix.md`](docs/language-matrix.md).
-
----
-
-## Verified Billing Fixtures
-
-All bill math lives in [`backend/billing.py`](backend/billing.py) (and mirrored in [`simulator/index.html`](simulator/index.html)) using **integer paise** internally. Removability is never guessed — only explicitly verified `default_selected` optional add-ons are suggested for removal.
-
-| Fixture | Items | Before | Optional Removed | After | Remaining Charges |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| **Swiggy** *(simulator)* | ₹505 | ₹686 | ₹75 | ₹611 | ₹106 |
-| **Amazon** *(simulator)* | ₹2,499 | ₹3,012 | ₹498 | ₹2,514 | ₹15 |
-| **Blinkit** *(simulator)* | ₹185 | ₹294 | ₹30 | ₹264 | ₹79 |
-| **Zomato** *(simulator)* | ₹349 | ₹418 | ₹30 | ₹388 | ₹39 |
-| **Flipkart** *(simulator)* | ₹1,499 | ₹1,717 | ₹199 | ₹1,518 | ₹19 |
-| **Zepto** *(simulator)* | ₹159 | ₹196 | ₹25 | ₹171 | ₹12 |
-| **Myntra** *(simulator)* | ₹699 | ₹768 | ₹49 | ₹719 | ₹20 |
-| **Swiggy** *(separate launch smoke fixture in `test_sarvam.py`)* | ₹465 | ₹646 | ₹75 | ₹571 | ₹106 |
-
-**Budget Pause** (local-only spending limit check):
-- On the Swiggy ₹686 cart: a **₹620** limit becomes **₹9 under** after removing ₹75 optional add-ons (₹611).
-- A **₹600** limit leaves **₹11 over** (₹611), prompting an optional voluntary 2-hour pause.
+> Fallback models are **never** counted as separate products. See [`docs/sarvam-integrations.md`](docs/sarvam-integrations.md).
 
 ---
 
-## Architecture
+## Supported Merchants (Synthetic Verification)
 
-```mermaid
-flowchart LR
-    subgraph Client["User Surfaces (Vanilla JS)"]
-        DEMO["Live Web Demo (/)"]
-        EXT["Chrome Extension (MV3 v0.3.0)"]
-    end
+| Merchant | Domains | Adapter | Live Checkout |
+| :--- | :--- | :--- | :--- |
+| Swiggy | `swiggy.com` | `extension/adapters/swiggy.js` | Unverified (synthetic pass) |
+| Blinkit | `blinkit.com` | `extension/adapters/blinkit.js` | Unverified (synthetic pass) |
+| Zepto | `zeptonow.com`, `zepto.com` | `extension/adapters/zepto.js` | Unverified (synthetic pass) |
+| Zomato | `zomato.com` | `extension/adapters/zomato.js` | Unverified (synthetic pass) |
+| Amazon India | `amazon.in` | `extension/adapters/amazon.js` | Unverified (synthetic pass) |
+| Flipkart | `flipkart.com` | `extension/adapters/flipkart.js` | Unverified (synthetic pass) |
+| Myntra | `myntra.com` | `extension/adapters/myntra.js` | Unverified (synthetic pass) |
 
-    subgraph API["FastAPI Backend (backend/main.py)"]
-        BD["billing.py (integer paise)"]
-        INT["POST /api/intercept"]
-        BDP["POST /api/breakdown"]
-        TR["POST /api/translate"]
-        REB["POST /api/rebuttal & /api/rebuttal/text"]
-        TTS["POST /api/tts"]
-    end
+See [`docs/merchant-support.md`](docs/merchant-support.md) for details and exclusions.
 
-    subgraph Sarvam["Sarvam AI Cloud (Server-Side Key)"]
-        M105["Sarvam 105B"]
-        MBUL["Bulbul v4 Flash / v3"]
-        MSAR["Saaras v4"]
-        MTRA["Sarvam Translate / Mayura"]
-    end
+## Supported Languages (11 Locales)
 
-    DEMO & EXT --> BDP & INT & TR & REB
-    DEMO --> TTS
-    INT & REB & BDP --> BD
-    INT --> M105 --> MBUL
-    TR --> MTRA
-    REB --> MSAR --> M105 --> MBUL
-    TTS --> MBUL
-```
+`hi-IN` (Hindi / Hinglish), `mr-IN` (Marathi), `ta-IN` (Tamil), `te-IN` (Telugu), `bn-IN` (Bengali), `gu-IN` (Gujarati), `kn-IN` (Kannada), `ml-IN` (Malayalam), `pa-IN` (Punjabi), `od-IN` (Odia), `en-IN` (English — India).
 
----
-
-## Supported Languages
-
-All 11 locales configured in `LANGUAGE_CONFIG`: `hi-IN`, `ta-IN`, `mr-IN`, `bn-IN`, `te-IN`, `gu-IN`, `kn-IN`, `ml-IN`, `pa-IN`, `od-IN`, `en-IN`.  
-See [`docs/language-matrix.md`](docs/language-matrix.md) for mocked vs live verification vs native human review status.
+See [`docs/language-matrix.md`](docs/language-matrix.md) for mocked vs live vs human-review status.
 
 ---
 
 ## Quick Start
 
-### 1. Boot the Backend + Live Web Demo
+### 1. Load the Chrome Extension (Unpacked MV3)
+1. Open `chrome://extensions` in desktop Chrome and enable **Developer mode**.
+2. Click **Load unpacked** and select the `extension/` folder.
+3. Pin **RukPay** and open a supported store tab. Local cart reading, Smart Budget, *What changed?*, cooldown pauses, and Insights work even without a backend.
 
-**macOS / Linux:**
+### 2. Run the Backend & Interactive Web Demo
 ```bash
-git clone https://github.com/indrak31/RukPay.git
-cd RukPay
 python3 -m venv backend/.venv
-backend/.venv/bin/pip install -r backend/requirements.txt
-cp backend/.env.example backend/.env   # add SARVAM_API_KEY from indus.sarvam.ai
-cd backend && .venv/bin/python main.py
+source backend/.venv/bin/activate
+python -m pip install -r backend/requirements.txt
+cp backend/.env.example backend/.env   # Add your SARVAM_API_KEY (never commit .env!)
+python -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
-
-**Windows (PowerShell):**
-```powershell
-git clone https://github.com/indrak31/RukPay.git
-cd RukPay\backend
-python -m venv .venv
-.\.venv\Scripts\pip install -r requirements.txt
-copy .env.example .env               # add SARVAM_API_KEY from indus.sarvam.ai
-.\.venv\Scripts\python main.py
-```
-
-Open **`http://localhost:8000/`**. Even without an API key, `/`, `/health`, `/api/breakdown`, bill math, removal previews, Budget Pause, and voluntary 2h pauses work locally (`GET /ready` returns `503` until `SARVAM_API_KEY` is configured).
-
-Pick a store logo to switch demo carts. Change quantities or tick an add-on to update the Bill X-Ray chart. **Review add-ons** shows the proposed changes before you confirm. Prices and fees are examples. Merchant icons are cached locally in `extension/stores/` from the stores’ favicons via Google’s favicon service.
-
-### 2. Install the Chrome Extension
-
-*Optional — for inspecting simulated checkouts and read-only fee extraction on supported storefronts:*
-1. Open `chrome://extensions` and enable **Developer mode**.
-2. Click **Load unpacked** and select `RukPay/extension/`.
-3. Open the **RukPay** side panel (**Shield · Activity · Settings**).
-4. Set **Backend API URL** in **Settings** if using a hosted backend.
+- Product homepage: `http://127.0.0.1:8000/`
+- Interactive Demo Mode: `http://127.0.0.1:8000/#demo`
+- Health / Readiness / Capabilities: `/health`, `/ready`, `/api/capabilities`
 
 ---
 
-## Environment Variables
-
-See [`backend/.env.example`](backend/.env.example):
-- `SARVAM_API_KEY` — required for live AI calls (`GET /ready` returns `503` when missing/placeholder)
-- `SARVAM_API_KEY_FALLBACK` — optional backup key retried on HTTP `402`/`429`
-- `RUKPAY_ALLOWED_ORIGINS` — comma-separated CORS allowlist (defaults to local dev origins + `chrome-extension://*` regex)
-- `RUKPAY_MAX_AUDIO_BYTES` — audio upload cap (default `8388608` bytes / 8 MB)
-- `RUKPAY_RATE_LIMIT_PER_MIN` — per-IP rate limit on AI endpoints (default `60`)
-- `RUKPAY_MAX_CONCURRENT_AI` — concurrency cap on AI calls (default `6`)
-- Model overrides: `SARVAM_CHAT_MODEL`, `SARVAM_REASONING_EFFORT`, `SARVAM_TTS_MODEL`, `SARVAM_TTS_FALLBACK_MODEL`, `SARVAM_STT_MODEL`, `SARVAM_TRANSLATE_MODEL`, `SARVAM_TRANSLATE_FALLBACK_MODEL`
-
----
-
-## Privacy & Data Flow
-
-- **API keys stay server-side only** — never bundled into the extension or web demo.
-- **What leaves your device:** When you trigger an AI action (Audit, Translate, Voice Defense, or Typed Defense), RukPay sends the structured cart summary (merchant, items, charges, selected language, local hour) — and, only when you record or type a defense, that audio or text — to the configured FastAPI server and **Sarvam AI**.
-- **What is stripped / never stored:** Full checkout URLs and query strings are not forwarded to Sarvam AI. RukPay stores no database and does not persist base64 audio blobs in `chrome.storage.local`.
-- **What stays local:** Ledger history, verified reductions, unverified estimates, Budget Pause limit, and voluntary 2-hour pauses live strictly in `chrome.storage.local` (extension) or `localStorage` (demo).
-
----
-
-## Automated Tests
-
-No API key or credits required for default tests:
+## Testing Commands
 
 ```bash
-# Python billing math, fixtures, validators & mocked FastAPI API tests
+# Unit & mocked API tests (zero API spend)
 backend/.venv/bin/python -m unittest discover -s tests -v
-
-# Verify opt-in live smoke fixture locally (no API call)
 backend/.venv/bin/python backend/test_sarvam.py
+node --test tests/test_ledger.mjs tests/test_services.mjs
 
-# JS paise ledger, deduplication, v1->v2 migration & fake-clock pause expiry
-node --test tests/test_ledger.mjs
-
-# Opt-in live Sarvam smoke test (spends API credits; requires SARVAM_API_KEY)
+# Opt-in live Sarvam tests (consumes API credits)
 RUN_LIVE_SARVAM_TESTS=1 backend/.venv/bin/python backend/test_sarvam.py
+RUN_LIVE_SARVAM_TESTS=1 backend/.venv/bin/python backend/test_sarvam.py --languages
+
+# Playwright branding, smoke & real MV3 extension tests (with server running & blank keys)
+node tests/branding.cjs
+node tests/browser-smoke.cjs
+node tests/extension-integration.cjs
 ```
 
 ---
 
-## 60-Second Demo Sequence
+## Documentation
 
-See [`docs/demo.md`](docs/demo.md) for the full timed recording script and evidence checklist.
+- [`docs/architecture.md`](docs/architecture.md) — System diagram, 7-state machine & module map
+- [`docs/sarvam-integrations.md`](docs/sarvam-integrations.md) — Honest Sarvam product mapping & guards
+- [`docs/merchant-support.md`](docs/merchant-support.md) — Merchant verification matrix & exclusions
+- [`docs/language-matrix.md`](docs/language-matrix.md) — 11-locale verification matrix
+- [`docs/privacy.md`](docs/privacy.md) — Privacy & security guarantees
+- [`docs/deployment.md`](docs/deployment.md) — Docker & Render deployment guide
+- [`docs/testing-report.md`](docs/testing-report.md) — Exact test outputs & scope
+- [`docs/demo-script.md`](docs/demo-script.md) — 60–90 second hackathon demo script
+- [`docs/hackathon-readiness.md`](docs/hackathon-readiness.md) — Hackathon scoring checklist
 
----
-
-## Limitations & Support Status
-
-- **Simulator vs live merchants:** Automated removal with settled-total verification is tested on the simulator's explicit `data-rukpay-*` checkout DOM. On unverified live merchant sites (Swiggy, Zomato, Amazon.in, Flipkart, Blinkit, Zepto, Myntra), ambiguous DOM rows are treated as **read-only** so RukPay never clicks unrelated checkboxes, payment choices, or submit buttons.
-- **Voluntary pauses:** A 2-hour pause is strictly a local reminder — it does not block merchants and is never counted as savings.
-- **Local-only fallback:** When Sarvam AI is unconfigured or unreachable, local bill math, removal previews, Budget Pause, and voluntary pauses continue working; AI controls clearly show `unavailable` / `Local mode`.
-
----
-
-## Deploy on Render / Docker
-
-```bash
-docker build -f backend/Dockerfile -t rukpay .
-docker run -p 8000:8000 -e SARVAM_API_KEY=your_key rukpay
-```
-
-[`.dockerignore`](.dockerignore) excludes `.env` files, virtualenvs, caches, git metadata, tests, and docs from images. [`render.yaml`](render.yaml) configures Docker deployment from repo root with `/health` health check.
-
----
-
-<div align="center">
-  <sub>Built for the <strong>Sarvam AI Year-End Hackathon</strong> (Dec 25–30, 2026) · Track: <strong>Resolution 03 — Save More Money</strong></sub>
-</div>
+## Privacy & Limitations
+- Never collects card numbers, CVV, UPI PIN, OTP, passwords, cookies, addresses, or full page HTML.
+- Product names remain local; checkout URLs are stripped before any API request.
+- Real-world authenticated merchant checkouts and live Sarvam API quality on v0.4.0 require user verification.
+- Not yet listed on the Chrome Web Store.
