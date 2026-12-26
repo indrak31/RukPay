@@ -1,10 +1,13 @@
 # RukPay · Pause before you pay.
 
 [![Sarvam AI Year-End Hackathon 2026](https://img.shields.io/badge/Hackathon-Sarvam%20AI%202026-FF4D2D)](https://www.sarvam.ai/year-end-hackathon)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-rukpay.onrender.com-0EA5E9)](https://rukpay.onrender.com)
 [![Track](https://img.shields.io/badge/Track-Save%20More%20Money-10B981)](#)
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-0C0D12)](#quick-start)
 
-> **RukPay v0.5.0** — An AI-powered Chrome side panel companion for Indian shoppers integrating all **11 Sarvam AI products** (9 implemented & mock-tested via official APIs, 2 implemented as workspace-gated integrations pending account access IDs) on top of a deterministic **integer-paise** billing engine.
+> **Live Web App & API:** **https://rukpay.onrender.com** *(Interactive demo at `/` · Health at `/health` · All 11/11 Sarvam products configured on Render)*
+>
+> **RukPay v0.5.0** — A floating AI checkout agent, streaming Hinglish/Indic voice assistant, and Chrome side panel companion for Indian shoppers integrating all **11 Sarvam AI products** (all 11 configured live; 6 live-verified/auth-verified, 5 implemented & mock-tested) on top of a deterministic **integer-paise** billing engine.
 
 ![RukPay homepage in dark mode](assets/screenshots/home-dark.png)
 
@@ -20,8 +23,8 @@ Indian food-delivery, quick-commerce, and e-commerce checkouts frequently layer 
 1. Detects the active store (`Swiggy`, `Blinkit`, `Zepto`, `Zomato`, `Amazon India`, `Flipkart`, `Myntra`) or product browsing page.
 2. Reads the visible cart & checkout DOM locally — excluding sponsored items, recommendations, saved-for-later sections, hidden nodes, struck-out prices, and unchecked add-ons.
 3. Runs **Bill X-Ray** in exact **integer paise**, tracks **What changed?**, highlights exact fee rows with **Show in store**, and checks your persisted **Smart Budget**.
-4. Explains, translates (number-locked), speaks, or answers questions via **Sarvam AI** — only when you explicitly ask.
-5. Lets you **Scan Any Bill** (screenshots/PDFs) with consent, **Defend Your Cart** by voice or text, set voluntary cooldown pauses (`15m`–`24h`), and track local **Insights**.
+4. Explains, translates (number-locked), speaks, or answers questions via **Sarvam AI** — only when you explicitly ask — through a **floating checkout AI agent** (Shadow-DOM isolated), streaming **Voice Studio** (`Saaras v4 → 105B → Bulbul v4-flash` via MV3 offscreen audio), and a 5-stage **Sarvam Toolkit** drawer.
+5. Lets you **Scan Any Bill** (screenshots/PDFs with `.zip` & split-line OCR support), **Defend Your Cart** by voice or text (including Indic/Hinglish voice actions), set voluntary cooldown pauses (`15m`–`24h`), generate a minimal weekly savings plan via deployed **Sarvam Cowork**, and track local **Insights**.
 
 ---
 
@@ -29,19 +32,19 @@ Indian food-delivery, quick-commerce, and e-commerce checkouts frequently layer 
 
 | # | Product | Model / API | Module | Feature | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | **Sarvam 105B** | `sarvam-105b` (`/v2/chat/completions`) | `backend/sarvam_client.py` | Bill explanation, Defend Your Cart, Ask RukPay | `MOCK-TESTED` |
-| 2 | **Saaras** | `saaras:v4` (`/speech-to-text`) | `backend/sarvam_client.py` | Voice defense & Hinglish STT | `MOCK-TESTED` |
-| 3 | **Bulbul** | `bulbul:v4-flash` / `v3` (`/text-to-speech`) | `backend/sarvam_client.py` | Spoken alerts & Play/Replay/Stop/Mute | `MOCK-TESTED` |
+| 1 | **Sarvam 105B** | `sarvam-105b` (`/v2/chat/completions`) | `backend/sarvam_client.py` | Bill explanation, Voice Studio replies, Ask RukPay | `LIVE-VERIFIED` |
+| 2 | **Saaras** | `saaras:v4` (`/speech-to-text`, `codemix`) | `backend/sarvam_client.py` | Streaming Voice Studio STT & Indic/Hinglish commands | `LIVE-VERIFIED` |
+| 3 | **Bulbul** | `bulbul:v4-flash` / `v3` (`/text-to-speech`) | `backend/sarvam_client.py` | Spoken alerts & offscreen extension audio replies | `LIVE-VERIFIED` |
 | 4 | **Mayura / Translate** *(1 product)* | `sarvam-translate:v1` / `mayura:v1` (`/translate`) | `backend/sarvam_client.py` | Number-locked translation (10 Indian languages) | `MOCK-TESTED` |
-| 5 | **Document AI** | `sarvam-vision` (`/doc-ai/v1/job/parse`) | `backend/sarvam_client.py` | **Scan Any Bill** (zero retention) | `MOCK-TESTED` |
+| 5 | **Document AI** | `sarvam-vision` (`/doc-ai/v1/job/parse`) | `backend/sarvam_client.py` | **Scan Any Bill** (`.zip` archive + split-line OCR) | `LIVE-VERIFIED` |
 | 6 | **Sarvam Prism** | `sarvam-prism` (`/v2/systemone`) | `backend/services/sarvam_prism.py` | **Decision Engine** (`choice`/`noul`/`score`) | `MOCK-TESTED` |
 | 7 | **Token Factory** | `gemma4` (`/v2/chat/completions` vision) | `backend/services/token_factory.py` | **Second Opinion** bill verification & diff | `MOCK-TESTED` |
 | 8 | **Dictate** | `POST /v2/dictate` | `backend/services/dictate.py` | **Plan → Voice Shopping List** (`or-IN` for Odia) | `MOCK-TESTED` |
-| 9 | **Voice Agents (Samvaad)** | `apps.sarvam.ai` + HTTPS tools | `backend/services/voice_agents.py` | **Voice → Talk to RukPay** (5 read-only tools) | `BLOCKED BY ACCESS` |
-| 10 | **Content Studio** | `/dubbing/jobs` (async 5-step) | `backend/services/content_studio.py` | **Insights → Weekly Recap** (preview + opt-in) | `MOCK-TESTED` |
-| 11 | **Cowork (Managed Agents)** | `/v1/responses` (`managed_agents`) | `backend/services/cowork.py` | **Insights → Savings Analyst** plan + cancel | `BLOCKED BY ACCESS` |
+| 9 | **Voice Agents (Samvaad)** | `apps.sarvam.ai` + HTTPS tools | `backend/services/voice_agents.py` | **Voice → Samvaad** (5 read-only tools) | `AUTH-VERIFIED` |
+| 10 | **Content Studio** | `/dubbing/jobs` (`src_lang` / `target_langs`) | `backend/services/content_studio.py` | **Insights → Weekly Recap** (preview + opt-in) | `MOCK-TESTED` |
+| 11 | **Cowork (Managed Agents)** | `/v1/conversations` → `/v1/responses` SSE | `backend/services/cowork.py` | **Insights → Minimal weekly plan card** (`v1` live agent) | `LIVE-VERIFIED` |
 
-> Fallback models are **never** counted as separate products. See [`docs/sarvam-integrations.md`](docs/sarvam-integrations.md) and run `backend/.venv/bin/python backend/verify_integrations.py` (dry-run by default).
+> Fallback models are **never** counted as separate products. All 11 products report `configured: true` live at [`https://rukpay.onrender.com/api/capabilities`](https://rukpay.onrender.com/api/capabilities). See [`docs/sarvam-integrations.md`](docs/sarvam-integrations.md).
 
 ---
 
@@ -82,8 +85,8 @@ python -m pip install -r backend/requirements.txt
 cp backend/.env.example backend/.env   # Add your SARVAM_API_KEY (never commit .env!)
 python -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
-- Product homepage: `http://127.0.0.1:8000/`
-- Interactive Demo Mode: `http://127.0.0.1:8000/#demo`
+- Point **Settings → Backend API URL** in the Chrome extension to `https://rukpay.onrender.com` (no local server required), or run locally below.
+- Live public demo: `https://rukpay.onrender.com/`
 - Health / Readiness / Capabilities: `/health`, `/ready`, `/api/capabilities`
 
 ---
@@ -123,5 +126,5 @@ node tests/extension-integration.cjs
 ## Privacy & Limitations
 - Never collects card numbers, CVV, UPI PIN, OTP, passwords, cookies, addresses, or full page HTML.
 - Product names remain local; checkout URLs are stripped before any API request.
-- Real-world authenticated merchant checkouts and live Sarvam API quality on v0.4.0 require user verification.
-- Not yet listed on the Chrome Web Store.
+- Translate, Prism, Token Factory, Dictate, and Content Studio are configured live on Render and unit/mock-tested; live per-feature verification across all 11 locales is ongoing.
+- Not yet listed on the Chrome Web Store (available unpacked + live web app at `https://rukpay.onrender.com`).
