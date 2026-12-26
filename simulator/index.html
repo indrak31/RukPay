@@ -105,16 +105,29 @@
         <section class="site-section faq-list" aria-label="Frequently asked questions">
           <h2>Privacy &amp; FAQ</h2>
           <details open><summary>Does RukPay ever touch my card, UPI PIN, OTP, or address?</summary><p>Never. RukPay reads only visible cart/checkout summary rows locally in Chrome. It never collects payment credentials, cookies, passwords, or addresses, and never clicks merchant payment buttons.</p></details>
-          <details><summary>Is this published on the Chrome Web Store?</summary><p>Not yet. You can load the unpacked Manifest V3 extension directly from the repository in under two minutes using the “Set up Chrome” guide above.</p></details>
+          <details><summary>Is this published on the Chrome Web Store?</summary><p>Not yet. Click <strong>Set up Chrome</strong> above to download the ready-to-load extension ZIP — no Python, API keys, or backend setup needed.</p></details>
           <details><summary>Does a voluntary pause guarantee savings?</summary><p>No. A cooldown pause is a local reminder only — RukPay keeps paused cart values strictly separate from verified savings.</p></details>
         </section>
 
         <footer class="site-footer">
-          <span>RukPay v0.4.0 · Pause before you pay.</span>
+          <span>RukPay v0.5.0 · Pause before you pay.</span>
           <span>Sarvam AI Year-End Hackathon 2026 · Save More Money</span>
         </footer>
 
-        <dialog id="install-guide"><h2>Set up RukPay</h2><ol><li>Extract the RukPay project ZIP. Use the version that matches this page.</li><li>Open <code>chrome://extensions</code> on desktop and enable Developer mode.</li><li>Choose <b>Load unpacked</b> and select the <code>extension</code> folder.</li><li>Open a store checkout and click RukPay. For voice and AI, follow the <a href="https://github.com/indrak31/RukPay#quick-start" target="_blank" rel="noopener">backend setup guide</a>.</li></ol><form method="dialog"><button>Done</button></form></dialog>
+        <dialog id="install-guide" style="max-width:440px;">
+          <h2 style="margin-top:0;">Install RukPay in 30 seconds</h2>
+          <p style="margin:6px 0 14px;opacity:0.8;font-size:14px;line-height:1.45;">Already connected to <code>rukpay.onrender.com</code> — <strong>no Python, no terminal, no API key needed.</strong></p>
+          <a href="/download/extension" download="RukPay-Extension.zip" style="display:flex;align-items:center;justify-content:center;gap:8px;width:100%;box-sizing:border-box;padding:12px 16px;margin-bottom:14px;border-radius:10px;background:#e35632;color:#fff;font-weight:700;font-size:14.5px;text-decoration:none;">⬇ Download Extension (.zip)</a>
+          <ol style="margin:0 0 16px;padding-left:20px;line-height:1.6;font-size:14px;">
+            <li>Unzip <code>RukPay-Extension.zip</code>.</li>
+            <li>Open <code>chrome://extensions</code> → turn on <b>Developer mode</b> → click <b>Load unpacked</b> → pick the <code>RukPay-Extension</code> folder.</li>
+            <li>Open any supported store cart — AI &amp; voice work right away.</li>
+          </ol>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <form method="dialog" style="margin:0;"><button type="submit">Done</button></form>
+            <a href="#demo" onclick="document.getElementById('install-guide').close();" style="font-size:13px;color:#e35632;text-decoration:none;font-weight:600;">Try web demo without installing →</a>
+          </div>
+        </dialog>
       </main>
     <div class="page" hidden>
       <header class="header">

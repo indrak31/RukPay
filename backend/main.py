@@ -17,7 +17,7 @@ from typing import Any, Deque, Dict, List, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -137,6 +137,7 @@ app.add_middleware(
 )
 
 BRANDING_DIR = BASE_DIR / "extension" / "branding"
+EXTENSION_DIR = BASE_DIR / "extension"
 if BRANDING_DIR.is_dir():
     app.mount("/branding", StaticFiles(directory=str(BRANDING_DIR)), name="branding")
 if ASSETS_DIR.is_dir():
@@ -145,6 +146,41 @@ if STORES_DIR.is_dir():
     app.mount("/stores", StaticFiles(directory=str(STORES_DIR)), name="stores")
 if FONTS_DIR.is_dir():
     app.mount("/fonts", StaticFiles(directory=str(FONTS_DIR)), name="fonts")
+
+
+@app.get("/download/extension")
+async def download_extension_zip() -> Response:
+    """Serve a clean, ready-to-load Chrome MV3 extension ZIP pre-pointed at the live backend."""
+    import io
+    import zipfile
+
+    if not EXTENSION_DIR.is_dir():
+        raise HTTPException(status_code=404, detail="Extension package unavailable.")
+
+    buf = io.BytesIO()
+    skip_names = {".DS_Store", "Thumbs.db", "desktop.ini"}
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for path in sorted(EXTENSION_DIR.rglob("*")):
+            if not path.is_file():
+                continue
+            if path.name in skip_names or path.suffix.lower() == ".map":
+                continue
+            if "__pycache__" in path.parts:
+                continue
+            rel = path.relative_to(EXTENSION_DIR)
+            # Exclude unused draft wordmarks that are not referenced by manifest/UI
+            if str(rel).replace("\\", "/") in ("icons/wordmark-dark.png", "icons/wordmark-light.png"):
+                continue
+            zf.write(path, arcname=f"RukPay-Extension/{rel.as_posix()}")
+
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": 'attachment; filename="RukPay-Extension.zip"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 def _check_rate_limit(request: Request) -> None:

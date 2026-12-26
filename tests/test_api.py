@@ -692,6 +692,20 @@ class TestAPIEndpoints(unittest.TestCase):
         self.assertEqual(d3["breakdown"]["discounts_paise"], 582100)
         self.assertTrue(d3["arithmetic_ok"])
 
+    def test_download_extension_zip(self):
+        import io
+        import zipfile
+
+        r = _request("GET", "/download/extension")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers.get("content-type"), "application/zip")
+        with zipfile.ZipFile(io.BytesIO(r.content)) as zf:
+            names = zf.namelist()
+            self.assertIn("RukPay-Extension/manifest.json", names)
+            self.assertIn("RukPay-Extension/sidepanel.html", names)
+            self.assertFalse(any(".env" in n for n in names))
+            self.assertNotIn("RukPay-Extension/icons/wordmark-dark.png", names)
+
 
 if __name__ == "__main__":
     unittest.main()
