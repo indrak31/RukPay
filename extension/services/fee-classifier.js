@@ -6,7 +6,7 @@
   "use strict";
 
   const FEE_LINE_RE =
-    /^(?:(?:restaurant |food |order |item |high demand |rain & high-demand |rain and high demand |delivery partner |small cart |rider |late[- ]night |cash[- ]on[- ]delivery |cod |express |priority )?(?:platform fee|handling (?:fee|charge)|surge(?: fee| charge)?|rain fee|packaging(?: charges?)?|small cart (?:fee|surcharge)|delivery (?:fee|charge|tip)|convenience fee|processing fee|gst|tax(?:es)?|cgst|sgst|igst|tip|donat(?:e|ion)|feeding india(?: donation)?|gift wrap(?:ping)?|discount|coupon|promo|surcharge|shipping(?: fee)?|other charges?|packing charges?|service fee|protection plan|extended warranty|damage (?:plan|protection)|insurance))$/i;
+    /^(?:(?:restaurant |food |order |item |high demand |rain & high-demand |rain and high demand |delivery partner |small cart |rider |late[- ]night |cash[- ]on[- ]delivery |cod |express |priority |secured |protect promise )?(?:fees?|platform fee|handling (?:fee|charge)|promise fee|surge(?: fee| charge)?|rain fee|packaging(?: (?:fee|charges?))?|small cart (?:fee|surcharge)|delivery (?:fee|charge|tip)|convenience fee|processing fee|gst|tax(?:es)?|cgst|sgst|igst|tip|donat(?:e|ion)|feeding india(?: donation)?|gift wrap(?:ping)?|discount|coupon|promo|surcharge|shipping(?: fee)?|other charges?|packing charges?|service fee|protection plan|extended warranty|damage (?:plan|protection)|insurance))$/i;
 
   const TAX_RE = /\b(gst|cgst|sgst|igst|tax(?:es)?|cess|vat)\b/i;
   const DISCOUNT_RE = /\b(discount|coupon|promo|offer|cashback|savings?)\b/i;

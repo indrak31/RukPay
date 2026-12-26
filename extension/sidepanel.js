@@ -2819,10 +2819,22 @@ function lvGetCartContext() {
   const last = currentState?.lastIntercept;
   const fresh = typeof isCartFresh === "function" ? isCartFresh(last) : Boolean(last);
   if (fresh && last) {
+    const rawSub = last.raw?.subtotal ?? last.raw?.computed ?? null;
+    const bdSub = last.breakdown?.items_subtotal_paise ?? null;
+    const sub =
+      rawSub && rawSub > 0
+        ? rawSub
+        : bdSub && bdSub > 0
+          ? bdSub
+          : last.subtotal_paise && last.subtotal_paise > 0
+            ? last.subtotal_paise
+            : last.subtotal != null && Number(last.subtotal) > 0
+              ? Math.round(Number(last.subtotal) * 100)
+              : null;
     return {
       merchant: last.merchant || "",
-      subtotal_paise: last.subtotal_paise ?? (last.subtotal != null ? Math.round(Number(last.subtotal) * 100) : null),
-      total_paise: last.total_paise ?? (last.total != null ? Math.round(Number(last.total) * 100) : null),
+      subtotal_paise: sub,
+      total_paise: last.raw?.total ?? last.breakdown?.total_before_paise ?? last.total_paise ?? (last.total != null ? Math.round(Number(last.total) * 100) : null),
       fees: last.fees || [],
       items: last.items || [],
     };

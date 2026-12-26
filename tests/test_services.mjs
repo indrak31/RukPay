@@ -79,3 +79,10 @@ test("ledger supports 15m, 30m, 1h, 2h, and 24h pause presets without inflating 
     assert.equal(after.verifiedSavedPaise, 0);
   }
 });
+
+test("fee classifier matches Flipkart Fees, Protect Promise Fee, and Secured Packaging Fee", () => {
+  for (const label of ["Fees", "Fee", "Protect Promise Fee", "Secured Packaging Fee", "Platform Fee"]) {
+    assert.equal(FeeClassifier.FEE_LINE_RE.test(label), true, `Expected FEE_LINE_RE to match '${label}'`);
+  }
+  assert.equal(FeeClassifier.FEE_LINE_RE.test("Delivery by Jan 1, Fri"), false);
+});

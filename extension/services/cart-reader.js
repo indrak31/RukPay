@@ -7,7 +7,7 @@
   const TOTAL_LABEL_RE =
     /^(?:to pay|grand total|order total|total payable|amount payable|total amount|payable amount|total|you pay)$/i;
   const SUBTOTAL_LABEL_RE =
-    /^(?:items? total|sub\s?total|bag total|total mrp|price)(?:\s*\(\d+ items?\))?$/i;
+    /^(?:items?\s*(?:sub\s?)?total|sub\s?total|bag total|total mrp|selling price|seller price|product price|cart total|price)(?:\s*\(\d+\s*items?\))?$/i;
 
   function readPageSnapshot(adapter, feeTargetsOut = null) {
     const A = root.RukPayAdapters;
@@ -104,6 +104,39 @@
       });
       seen.add(row);
       if (items.length === 50) break;
+    }
+
+    // Fallback for React/obfuscated cart rows (e.g. Flipkart viewcart) with product links + Remove/Save for later
+    if (items.length === 0) {
+      const linkSeen = new Set();
+      for (const link of area.querySelectorAll('a[href*="/p/"],a[href*="/dp/"]')) {
+        if (!A.isVisible(link) || linkSeen.has(link)) continue;
+        const name = A.safeText(A.visibleText(link), 120);
+        if (!name || name.length < 4) continue;
+        let card = link.parentElement;
+        for (let depth = 0; card && depth < 8; depth += 1) {
+          if (card === area || card === document.body) { card = null; break; }
+          const cardTxt = A.visibleText(card);
+          if (cardTxt.length > 600) { card = null; break; }
+          if (/\b(?:remove|save for later|move to wishlist)\b/i.test(cardTxt) && A.parseSingleMoney(cardTxt) !== null) break;
+          card = card.parentElement;
+        }
+        if (!card || seen.has(card)) continue;
+        const cardTxt = A.visibleText(card);
+        const qtyNum = Number(cardTxt.match(/(?:qty|quantity)\s*:?\s*(\d{1,2})\b/i)?.[1]) || 1;
+        const price = A.parseSingleMoney(cardTxt);
+        if (price == null) continue;
+        linkSeen.add(link);
+        seen.add(card);
+        items.push({
+          name,
+          variant: "",
+          qty: qtyNum,
+          price,
+          kind: "each",
+        });
+        if (items.length === 50) break;
+      }
     }
 
     const fees = [];
@@ -212,7 +245,7 @@
     }
 
     const knownItems =
-      items.length && items.every((i) => i.price != null && (i.kind === "line" || (i.kind === "each" && i.qty)));
+      items.length && items.every((i) => i.price != null && (i.kind === "line" || (i.kind === "each" && i.qty) || (i.kind === "shown" && (i.qty == null || i.qty === 1))));
     const computed = knownItems
       ? items.reduce((n, i) => n + i.price * (i.kind === "each" ? i.qty : 1), 0)
       : null;
