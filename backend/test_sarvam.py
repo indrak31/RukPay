@@ -127,6 +127,35 @@ async def run_live_smoke() -> None:
     print("All 4 Sarvam live smoke checks PASSED.")
 
 
+async def run_language_matrix_check() -> None:
+    """Opt-in live check across all configured Indian languages (consumes API credits)."""
+    bd = build_launch_fixture_breakdown()
+    summary_text = build_trusted_summary_text(bd)
+    print(f"Testing {len(LANGUAGE_CONFIG)} languages for Translate + amount preservation + Bulbul TTS...")
+    results = []
+    for locale, info in LANGUAGE_CONFIG.items():
+        row = {"locale": locale, "label": info["label"], "translate": "skip", "amounts_ok": None, "tts": "fail"}
+        if locale != "en-IN":
+            try:
+                tr = await translate_with_sarvam(text=summary_text, source_language_code="en-IN", target_language_code=locale)
+                ok_nums, missing = verify_amounts_preserved(summary_text, tr["translated_text"])
+                row["translate"] = f"ok ({tr['model']})"
+                row["amounts_ok"] = ok_nums
+                if not ok_nums:
+                    row["missing"] = missing
+            except Exception as exc:
+                row["translate"] = f"err: {exc}"
+        try:
+            tts = await synthesize_speech_bulbul(text=f"Total is Rs 646.", language_code=locale)
+            wav_bytes = base64.b64decode(tts["audio_base64"], validate=True)
+            row["tts"] = f"ok ({tts['model']}, {len(wav_bytes)}B)" if is_valid_wav(wav_bytes) else "invalid_wav"
+        except Exception as exc:
+            row["tts"] = f"err: {exc}"
+        results.append(row)
+        print(json.dumps(row, ensure_ascii=False))
+    print(f"\nCompleted {len(results)} locale checks.")
+
+
 if __name__ == "__main__":
     live_enabled = "--live" in sys.argv or os.getenv("RUN_LIVE_SARVAM_TESTS") == "1"
     if not live_enabled:
@@ -139,5 +168,9 @@ if __name__ == "__main__":
             f"After={bd['total_after_rupees']}"
         )
         print("Run live with: RUN_LIVE_SARVAM_TESTS=1 python backend/test_sarvam.py")
+        print("Run all-locale live matrix with: RUN_LIVE_SARVAM_TESTS=1 python backend/test_sarvam.py --languages")
         sys.exit(0)
-    asyncio.run(run_live_smoke())
+    if "--languages" in sys.argv:
+        asyncio.run(run_language_matrix_check())
+    else:
+        asyncio.run(run_live_smoke())
