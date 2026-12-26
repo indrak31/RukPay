@@ -334,7 +334,7 @@
 
   async function sendTurnToBackend(blob, mimeType, mySeq) {
     emit({ event: "transcribing" });
-    const apiBase = String(currentCfg.apiBase || "http://localhost:8000").trim().replace(/\/+$/, "");
+    const apiBase = String(currentCfg.apiBase || "https://rukpay.onrender.com").trim().replace(/\/+$/, "");
     const ext = mimeType.includes("ogg") ? "ogg" : mimeType.includes("mp4") ? "mp4" : "webm";
     const fd = new FormData();
     fd.append("audio", blob, `turn.${ext}`);

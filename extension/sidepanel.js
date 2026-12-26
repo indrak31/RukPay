@@ -491,7 +491,7 @@ function buildIdleHtml() {
     ${buildStoreGrid()}
     ${buildWorkflowRail()}
     <p class="fine">Bill details are read locally on this device. No payment data is ever collected.</p>
-    <a class="sample" href="${escapeHtml(currentState?.apiBase || "http://localhost:8000")}/?overlay=1#demo" target="_blank" rel="noopener noreferrer" ${demoServerAvailable ? "" : "hidden"}>Try a sample checkout</a>
+    <a class="sample" href="${escapeHtml(currentState?.apiBase || "https://rukpay.onrender.com")}/?overlay=1#demo" target="_blank" rel="noopener noreferrer" ${demoServerAvailable ? "" : "hidden"}>Try a sample checkout</a>
   </div>`;
 }
 
@@ -966,7 +966,7 @@ async function followTab(manual = false) {
       } else if (!result) {
         hint("Open a cart with one visible order total, then check again.");
       }
-      checkBackendHealth(currentState?.apiBase || "http://localhost:8000");
+      checkBackendHealth(currentState?.apiBase || "https://rukpay.onrender.com");
       return;
     }
 
@@ -976,7 +976,7 @@ async function followTab(manual = false) {
       activeMerchantHint = result.merchant;
       resetContext();
       updateStatusDrawer();
-      checkBackendHealth(currentState?.apiBase || "http://localhost:8000");
+      checkBackendHealth(currentState?.apiBase || "https://rukpay.onrender.com");
       return;
     }
 
@@ -1033,7 +1033,7 @@ activeCartEl.addEventListener("click", (e) => {
   if (target) activePort?.postMessage({ show: target.dataset.show });
   if (e.target.closest("[data-scan]")) {
     const status = document.getElementById("bill-status");
-    if (activeTabUrl && /^https?:\/\/(localhost|127\.0\.0\.1):8000\//.test(activeTabUrl) && currentTab != null) {
+    if (activeTabUrl && (/^https?:\/\/(localhost|127\.0\.0\.1):8000\//.test(activeTabUrl) || activeTabUrl.startsWith("https://rukpay.onrender.com/")) && currentTab != null) {
       chrome.tabs.sendMessage(currentTab, { type: "RUKPAY_TRIGGER_AGENT" }, () => {
         if (chrome.runtime.lastError) {
           hint("Reload the sample tab (add ?overlay=1#demo to launch the floating AI agent).");
@@ -1253,7 +1253,7 @@ function renderState(state, summary, totals) {
   if (prefWeeklyInput) prefWeeklyInput.value = state.weeklyLimitPaise != null ? String(state.weeklyLimitPaise / 100) : "";
 
   const lang = state.languageCode || "hi-IN";
-  const apiBase = state.apiBase || "http://localhost:8000";
+  const apiBase = state.apiBase || "https://rukpay.onrender.com";
   langSelect.value = lang;
   langSelectSettings.value = lang;
   apiBaseInput.value = apiBase;
@@ -1790,7 +1790,7 @@ function renderToolsDrawer() {
   const readyCount = products.filter((p) => p.configured).length;
   if (toolsSummaryEl) {
     toolsSummaryEl.textContent = offline
-      ? "Backend offline — start FastAPI (localhost:8000) or update API URL in Settings."
+      ? "Backend offline — wait a few seconds if waking up, or check API URL in Settings."
       : `${readyCount} of 11 Sarvam tools connected · Read-only, consent-gated.`;
   }
   if (stToolsBtn) {
@@ -2115,7 +2115,7 @@ insightsSubActivity?.addEventListener("click", () => setInsightsSubTab("activity
 // ---- v0.5.0: Server capabilities sync (honest per-product status) ----
 async function syncServerCapabilities() {
   try {
-    const caps = await ApiClient.capabilities(currentState?.apiBase || "http://localhost:8000");
+    const caps = await ApiClient.capabilities(currentState?.apiBase || "https://rukpay.onrender.com");
     lastCapabilities = caps;
     const va = (caps.products || []).find((p) => p.id === "voice_agents");
     const cw = (caps.products || []).find((p) => p.id === "cowork");
@@ -3097,7 +3097,7 @@ async function lvSendTurn(blob, mimeType, seq) {
   if (!lvActive || seq !== lvTurnSeq) return;
   lvSetVisualState("thinking", "Thinking…", "Transcribing with Saaras v4…");
 
-  const apiBase = String(currentState?.apiBase || "http://localhost:8000").trim().replace(/\/+$/, "");
+  const apiBase = String(currentState?.apiBase || "https://rukpay.onrender.com").trim().replace(/\/+$/, "");
   const ctx = lvGetCartContext();
   const chosenLang = lvLangSelect?.value || "auto";
   const isAuto = chosenLang === "auto";
@@ -3258,7 +3258,7 @@ async function lvAskWithVoice(question) {
   lvCleanupTurnAudio();
   const seq = ++lvTurnSeq;
 
-  const apiBase = String(currentState?.apiBase || "http://localhost:8000").trim().replace(/\/+$/, "");
+  const apiBase = String(currentState?.apiBase || "https://rukpay.onrender.com").trim().replace(/\/+$/, "");
   const ctx = lvGetCartContext();
   const chosenLang = lvLangSelect?.value || langSelect?.value || "hi-IN";
   const langCode = chosenLang === "auto" ? (lvLastDetectedLang || langSelect?.value || "hi-IN") : chosenLang;
@@ -3567,7 +3567,7 @@ lvTranscriptEl?.addEventListener("click", async (e) => {
   }
   btn.disabled = true;
   try {
-    const apiBase = String(currentState?.apiBase || "http://localhost:8000").trim().replace(/\/+$/, "");
+    const apiBase = String(currentState?.apiBase || "https://rukpay.onrender.com").trim().replace(/\/+$/, "");
     const resp = await fetch(`${apiBase}/api/tts`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -3584,7 +3584,7 @@ lvTranscriptEl?.addEventListener("click", async (e) => {
 });
 
 lvConfessBtn?.addEventListener("click", async () => {
-  const apiBase = String(currentState?.apiBase || "http://localhost:8000").trim().replace(/\/+$/, "");
+  const apiBase = String(currentState?.apiBase || "https://rukpay.onrender.com").trim().replace(/\/+$/, "");
   const ctx = lvGetCartContext();
   const langCode = lvLangSelect?.value || langSelect?.value || "hi-IN";
   const payload = ctx

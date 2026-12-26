@@ -10,6 +10,7 @@
     "offscreen"
   ],
   "host_permissions": [
+    "https://rukpay.onrender.com/*",
     "http://localhost:8000/*",
     "http://127.0.0.1:8000/*"
   ],
@@ -57,6 +58,7 @@
   "content_scripts": [
     {
       "matches": [
+        "https://rukpay.onrender.com/*",
         "http://localhost:8000/*",
         "http://127.0.0.1:8000/*"
       ],

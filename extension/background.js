@@ -3,7 +3,7 @@ importScripts("ledger.js");
 const Ledger = self.RukPayLedger;
 
 const DEFAULT_STATE = {
-  apiBase: "http://localhost:8000",
+  apiBase: "https://rukpay.onrender.com",
   languageCode: "hi-IN",
   theme: "light",
   holidaySnow: false,

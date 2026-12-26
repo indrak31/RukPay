@@ -35,7 +35,7 @@
   }
 
   function cleanBase(apiBase) {
-    return String(apiBase || "http://localhost:8000").trim().replace(/\/+$/, "");
+    return String(apiBase || "https://rukpay.onrender.com").trim().replace(/\/+$/, "");
   }
 
   const api = {
