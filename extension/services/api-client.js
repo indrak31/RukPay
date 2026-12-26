@@ -129,6 +129,95 @@
         30000,
       );
     },
+    capabilities(apiBase) {
+      return fetchJson(`${cleanBase(apiBase)}/api/capabilities`, {}, 4500);
+    },
+    prismAssess(apiBase, payload, signal) {
+      return fetchJson(
+        `${cleanBase(apiBase)}/api/prism/assess`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal,
+        },
+        25000,
+      );
+    },
+    verifyBillSecondOpinion(apiBase, formData, signal) {
+      return fetchJson(
+        `${cleanBase(apiBase)}/api/token-factory/verify-bill`,
+        { method: "POST", body: formData, signal },
+        45000,
+      );
+    },
+    dictateShoppingList(apiBase, formData, signal) {
+      return fetchJson(
+        `${cleanBase(apiBase)}/api/dictate/shopping-list`,
+        { method: "POST", body: formData, signal },
+        35000,
+      );
+    },
+    createVoiceSession(apiBase, payload, signal) {
+      return fetchJson(
+        `${cleanBase(apiBase)}/api/voice-agents/session`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal,
+        },
+        15000,
+      );
+    },
+    endVoiceSession(apiBase, sessionId, token) {
+      return fetchJson(
+        `${cleanBase(apiBase)}/api/voice-agents/session/${encodeURIComponent(sessionId)}`,
+        { method: "DELETE", headers: { Authorization: `Bearer ${token}` } },
+        10000,
+      );
+    },
+    callVoiceTool(apiBase, sessionId, toolName, token) {
+      return fetchJson(
+        `${cleanBase(apiBase)}/api/voice-agents/tools/${encodeURIComponent(sessionId)}/${encodeURIComponent(toolName)}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+        10000,
+      );
+    },
+    contentStudioRecap(apiBase, payload, signal) {
+      return fetchJson(
+        `${cleanBase(apiBase)}/api/content-studio/recap`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal,
+        },
+        45000,
+      );
+    },
+    contentStudioJobStatus(apiBase, jobId) {
+      return fetchJson(`${cleanBase(apiBase)}/api/content-studio/jobs/${encodeURIComponent(jobId)}`, {}, 15000);
+    },
+    coworkWeeklyPlan(apiBase, payload, signal) {
+      return fetchJson(
+        `${cleanBase(apiBase)}/api/cowork/weekly-plan`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal,
+        },
+        50000,
+      );
+    },
+    coworkCancelJob(apiBase, jobId) {
+      return fetchJson(
+        `${cleanBase(apiBase)}/api/cowork/jobs/${encodeURIComponent(jobId)}/cancel`,
+        { method: "POST" },
+        10000,
+      );
+    },
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;
