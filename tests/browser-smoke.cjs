@@ -316,7 +316,8 @@ const base = "http://127.0.0.1:8000/";
     await panel.waitForFunction(
       () => document.querySelector("#pause-cart-btn").disabled,
     );
-    await panel.click("#tab-activity");
+    await panel.click("#tab-insights");
+    await panel.click("#insights-sub-activity");
     await panel.click(".resume-pause-btn");
     await panel.click("#tab-shield");
     await shop
@@ -360,10 +361,11 @@ const base = "http://127.0.0.1:8000/";
     await panel.waitForTimeout(200);
     assert.equal(await panel.inputValue("#typed-defense"),"");
     assert.doesNotMatch(await panel.innerText("body"),/Old decision/);
-    await panel.click("#tab-activity");
+    await panel.click("#tab-insights");
+    await panel.click("#insights-sub-activity");
     await panel.click("#reset-btn");
     await panel.click("#reset-btn");
-    await panel.waitForSelector(".radar-empty");
+    await panel.waitForSelector("#radar-stats.radar-empty");
     await panel.click("#tab-shield");
     await panel.waitForSelector("#hint");
     assert.doesNotMatch(
