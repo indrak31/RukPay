@@ -2815,6 +2815,23 @@ function lvSyncCartAndLang() {
   }
 }
 
+function sanitizeFeesForApi(fees) {
+  return (Array.isArray(fees) ? fees : [])
+    .filter((f) => f && typeof f.label === "string" && f.label.trim())
+    .map(({ target: _t, insight_type: _it, ...f }) => ({
+      label: String(f.label).slice(0, 120),
+      amount: Number.isFinite(Number(f.amount))
+        ? Number(f.amount)
+        : (Number(f.amount_paise) || 0) / 100,
+      amount_paise: Number.isFinite(Number(f.amount_paise)) ? Math.round(Number(f.amount_paise)) : 0,
+      category: f.category || "required_charge",
+      selection_state: f.selection_state || "unknown",
+      selected: f.selected !== false,
+      removable: f.removable === true,
+      source: f.source || "merchant_dom",
+    }));
+}
+
 function lvGetCartContext() {
   const last = currentState?.lastIntercept;
   const fresh = typeof isCartFresh === "function" ? isCartFresh(last) : Boolean(last);
@@ -2835,8 +2852,8 @@ function lvGetCartContext() {
       merchant: last.merchant || "",
       subtotal_paise: sub,
       total_paise: last.raw?.total ?? last.breakdown?.total_before_paise ?? last.total_paise ?? (last.total != null ? Math.round(Number(last.total) * 100) : null),
-      fees: last.fees || [],
-      items: last.items || [],
+      fees: sanitizeFeesForApi(last.fees),
+      items: [], // Product names remain local
     };
   }
   if (typeof localCart !== "undefined" && localCart?.raw?.total) {
@@ -2844,7 +2861,7 @@ function lvGetCartContext() {
       merchant: localCart.raw.merchant || "",
       subtotal_paise: localCart.raw.subtotal ?? localCart.raw.computed ?? null,
       total_paise: localCart.raw.total,
-      fees: (localCart.raw.fees || []).map(({ target, ...f }) => ({ ...f, amount: (Number(f.amount_paise) || 0) / 100 })),
+      fees: sanitizeFeesForApi(localCart.raw.fees),
       items: [],
     };
   }

@@ -545,6 +545,24 @@ class TestAPIEndpoints(unittest.TestCase):
         )
         self.assertEqual(r_json.status_code, 400)
 
+        # Null price/qty/amount from merchant DOM (e.g. Myntra) normalize cleanly instead of 400
+        with patch.object(app_module, "transcribe_speech_saaras", mock_stt), patch.object(
+            app_module, "ask_rukpay_with_105b", mock_ask
+        ), patch.object(app_module, "synthesize_speech_bulbul", mock_tts):
+            r_null = _request(
+                "POST",
+                "/api/voice/chat",
+                files={"audio": ("turn.webm", b"fake-audio", "audio/webm")},
+                data={
+                    "merchant": "Myntra",
+                    "total_paise": "326900",
+                    "items_json": '[{"name":"Watch","price":null,"qty":null}]',
+                    "fees_json": '[{"label":"Platform Fee","amount":null,"amount_paise":0}]',
+                    "language_code": "en-IN",
+                },
+            )
+            self.assertEqual(r_null.status_code, 200)
+
     def test_voice_auto_lang_actions_tone_and_stream(self):
         import json as _json
         import sarvam_client as sc

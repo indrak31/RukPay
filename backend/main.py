@@ -763,8 +763,30 @@ async def _prepare_voice_chat_context(
     raw_history = _parse_json_list(history_json, "history_json", 8)
 
     try:
-        items = [CartItem(**it).model_dump() for it in raw_items]
-        fees = [FeeItem(**fe).model_dump() for fe in raw_fees]
+        items = []
+        for it in raw_items:
+            if not isinstance(it, dict):
+                continue
+            clean_it = dict(it)
+            if clean_it.get("price") is None:
+                clean_it["price"] = 0.0
+            if clean_it.get("qty") is None:
+                clean_it["qty"] = 1
+            if clean_it.get("name") is None:
+                clean_it["name"] = ""
+            items.append(CartItem(**clean_it).model_dump())
+
+        fees = []
+        for fe in raw_fees:
+            if not isinstance(fe, dict):
+                continue
+            clean_fe = dict(fe)
+            if clean_fe.get("amount") is None:
+                ap = clean_fe.get("amount_paise")
+                clean_fe["amount"] = (float(ap) / 100.0) if ap is not None else 0.0
+            if clean_fe.get("label") is None:
+                continue
+            fees.append(FeeItem(**clean_fe).model_dump())
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Invalid cart item or fee entry.") from exc
 
