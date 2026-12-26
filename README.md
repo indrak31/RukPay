@@ -14,7 +14,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-rukpay.onrender.com-0EA5E9)](https://rukpay.onrender.com)
 [![Demo Video](https://img.shields.io/badge/Demo%20Video-1m%2028s%20Narrated-E35632)](assets/rukpay-demo.mp4)
 [![Sarvam Stack](https://img.shields.io/badge/Sarvam%20Products-11%2F11%20Configured-10B981)](https://rukpay.onrender.com/api/capabilities)
-[![Tests](https://img.shields.io/badge/Tests-47%20Python%20%2B%2010%20Node-16A34A)](#testing--verification)
+[![Tests](https://img.shields.io/badge/Tests-48%20Python%20%2B%2011%20Node-16A34A)](#testing--verification)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest%20V3-0C0D12)](#quick-start)
 
 **[Try Live Web Demo →](https://rukpay.onrender.com)** &nbsp;·&nbsp; **[Watch 1m 28s Narrated Demo →](assets/rukpay-demo.mp4)** &nbsp;·&nbsp; **[API Health & 11/11 Capabilities →](https://rukpay.onrender.com/api/capabilities)** &nbsp;·&nbsp; **[Install Extension (Zero Setup) →](#quick-start)**
@@ -139,17 +139,17 @@ flowchart LR
 
 ---
 
-## Supported Merchants
+## Supported Merchants (7/7 Live-Verified)
 
 | Merchant | Domains | Adapter | Live Checkout |
 | :--- | :--- | :--- | :--- |
 | **Swiggy** | `swiggy.com` | `extension/adapters/swiggy.js` | `Live-verified` *(incl. demo video)* |
 | **Zomato** | `zomato.com` | `extension/adapters/zomato.js` | `Live-verified` |
 | **Zepto** | `zeptonow.com`, `zepto.com` | `extension/adapters/zepto.js` | `Live-verified` |
-| **Blinkit** | `blinkit.com` | `extension/adapters/blinkit.js` | Synthetic pass *(live check pending)* |
-| **Amazon India** | `amazon.in` | `extension/adapters/amazon.js` | Synthetic pass *(live check pending)* |
-| **Flipkart** | `flipkart.com` | `extension/adapters/flipkart.js` | Synthetic pass *(live check pending)* |
-| **Myntra** | `myntra.com` | `extension/adapters/myntra.js` | Synthetic pass *(live check pending)* |
+| **Blinkit** | `blinkit.com` | `extension/adapters/blinkit.js` | `Live-verified` |
+| **Amazon India** | `amazon.in` | `extension/adapters/amazon.js` | `Live-verified` |
+| **Flipkart** | `flipkart.com` | `extension/adapters/flipkart.js` | `Live-verified` |
+| **Myntra** | `myntra.com` | `extension/adapters/myntra.js` | `Live-verified` |
 
 See [`docs/merchant-support.md`](docs/merchant-support.md) for DOM exclusion rules (sponsored items, recommendations, hidden duplicates, struck-out prices, and unchecked add-ons).
 
@@ -194,8 +194,8 @@ Then point **Settings → Backend API URL** in the extension to `http://localhos
 
 | Suite | Command | Result |
 | :--- | :--- | :--- |
-| Python unit, API, SSE & Cowork tests | `backend/.venv/bin/python -m unittest discover -s tests -p "test_*.py"` | **47 / 47 passed** |
-| Ledger, diff, budget & merchant tests | `node --test tests/test_ledger.mjs tests/test_services.mjs` | **10 / 10 passed** |
+| Python unit, API, SSE & Cowork tests | `backend/.venv/bin/python -m unittest discover -s tests -p "test_*.py"` | **48 / 48 passed** |
+| Ledger, diff, budget & merchant tests | `node --test tests/test_ledger.mjs tests/test_services.mjs` | **11 / 11 passed** |
 | Integration dry-run (all 11 products) | `backend/.venv/bin/python backend/verify_integrations.py` | **11 / 11 configured** |
 | Live backend health & capabilities | `GET https://rukpay.onrender.com/health` & `/api/capabilities` | **`200 OK` · `11/11` ready** |
 | Opt-in live CLI checks *(uses credits)* | `RUN_LIVE_SARVAM_TESTS=1 backend/.venv/bin/python backend/verify_integrations.py --product prism` | Opt-in |
@@ -227,5 +227,5 @@ Then point **Settings → Backend API URL** in the extension to `http://localhos
 - **Secrets & keys:** all API keys live strictly server-side (Render env / gitignored `backend/.env`), never shipped in the Chrome extension.
 - **Current limitations:**
   - `Translate`, `Prism`, `Token Factory`, `Dictate`, and `Content Studio` are configured live on Render and unit/mock-tested; live per-feature passes across all 11 locales are ongoing.
-  - `Blinkit`, `Amazon India`, `Flipkart`, and `Myntra` pass synthetic MV3 fixtures; live authenticated checkout passes are pending.
+  - Merchant DOM layouts evolve frequently; fallback **Scan a bill** (Document AI) and manual entry cover unexpected layout changes.
   - Not yet published on the Chrome Web Store (available unpacked pointing straight to `https://rukpay.onrender.com`, plus the zero-install live web app).

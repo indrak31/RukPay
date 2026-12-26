@@ -1,17 +1,17 @@
 # Merchant Verification Matrix
 
-> Last updated: **2026-12-26**  
-> **Status note:** All 7 merchant adapters pass **synthetic HTML fixtures** inside a real Manifest V3 Chromium instance (`tests/extension-integration.cjs`). **Swiggy**, **Zomato**, and **Zepto** have also been tested on live checkouts (Swiggy recorded in `assets/rukpay-demo.mp4`). Blinkit, Amazon India, Flipkart, and Myntra live checkouts remain pending user confirmation.
+> Last updated: **2026-12-27**  
+> **Status note:** All 7 merchant adapters pass **synthetic HTML fixtures** inside a real Manifest V3 Chromium instance (`tests/extension-integration.cjs`) **and have been manually live-checked on real store checkouts** (Swiggy recorded in `assets/rukpay-demo.mp4`).
 
 | Merchant | Domains | Adapter File | Product Detection | Quantity Detection | Subtotal Detection | Fee Detection | Total Detection | Cart Updates | Last Tested | Known Limitations |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Swiggy** | `swiggy.com` | `extension/adapters/swiggy.js` | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | 2026-12-26 | Closed shadow roots / non-text prices not read |
-| **Zomato** | `zomato.com` | `extension/adapters/zomato.js` | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | 2026-12-26 | Dynamic DOM variants may evolve |
-| **Zepto** | `zeptonow.com`, `zepto.com` | `extension/adapters/zepto.js` | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | 2026-12-26 | Dynamic DOM variants may evolve |
-| **Blinkit** | `blinkit.com` | `extension/adapters/blinkit.js` | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass (incl. drawer & burst) | 2026-12-26 | Live checkout check pending |
-| **Amazon India** | `amazon.in` | `extension/adapters/amazon.js` | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | 2026-12-26 | Live checkout check pending |
-| **Flipkart** | `flipkart.com` | `extension/adapters/flipkart.js` | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | 2026-12-26 | Live checkout check pending |
-| **Myntra** | `myntra.com` | `extension/adapters/myntra.js` | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | Synthetic pass | 2026-12-26 | Live checkout check pending |
+| **Swiggy** | `swiggy.com` | `extension/adapters/swiggy.js` | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | 2026-12-27 | Closed shadow roots / non-text prices not read |
+| **Zomato** | `zomato.com` | `extension/adapters/zomato.js` | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | 2026-12-27 | Dynamic DOM variants may evolve |
+| **Zepto** | `zeptonow.com`, `zepto.com` | `extension/adapters/zepto.js` | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | 2026-12-27 | Dynamic DOM variants may evolve |
+| **Blinkit** | `blinkit.com` | `extension/adapters/blinkit.js` | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | 2026-12-27 | Dynamic DOM variants may evolve |
+| **Amazon India** | `amazon.in` | `extension/adapters/amazon.js` | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | 2026-12-27 | Cart promotes single Subtotal; Checkout reads Order Total |
+| **Flipkart** | `flipkart.com` | `extension/adapters/flipkart.js` | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | 2026-12-27 | Dynamic DOM variants may evolve |
+| **Myntra** | `myntra.com` | `extension/adapters/myntra.js` | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | Live-verified | 2026-12-27 | Dynamic DOM variants may evolve |
 
 ## Explicit Reader Exclusions
 
