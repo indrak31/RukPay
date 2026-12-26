@@ -27,6 +27,11 @@ The local 0.3.1 run exercised mocked Bulbul request routing and WAV handling for
 - The repository README prior to v0.3.1 reported `sarvam-translate:v1` (`mode: formal`) as preferred over `mayura:v1` because earlier testing noted mistranslations of *"Pre-ticked tip"* in `kn-IN`, `ml-IN`, `pa-IN`, and `od-IN`.
 - Re-verification of all 11 locales on v0.3.1 requires server-side `SARVAM_API_KEY` approval and is **pending**.
 
+## API-Specific Language Code Notes
+
+- **Translate / Bulbul TTS / Saaras REST**: Odia uses **`od-IN`**.
+- **Dictate (`POST /v2/dictate`)**: Odia uses **`or-IN`** (automatically normalized by `backend/core/privacy.py:normalize_odia_code()`). All other target Indian locales (`hi-IN`, `mr-IN`, `ta-IN`, `te-IN`, `bn-IN`, `gu-IN`, `kn-IN`, `ml-IN`, `pa-IN`, `en-IN`) match across products.
+
 ## How to Verify Live (Opt-In, Consumes API Credits)
 
 ```bash

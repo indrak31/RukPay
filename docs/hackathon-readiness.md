@@ -1,17 +1,14 @@
-# Sarvam AI Year-End Hackathon 2026 — Readiness Checklist
+# RukPay — Hackathon Readiness Checklist (v0.5.0)
 
-> Verified against official site guidance (`sarvam.ai/year-end-hackathon`, Dec 25–30, 2026).  
-> **Scoring split:** **10% Leaderboard** · **90% Judges' Review** (prioritize real execution, utility, originality, and trustworthy engineering).
+> **Track:** Save More Money · **Scoring:** 10% Leaderboard · 90% Judges' Review (`sarvam.ai/year-end-hackathon`, Dec 25–30, 2026)
 
-| Category | Status | Evidence / Action Needed |
+| Category | Status | Details |
 | :--- | :--- | :--- |
-| **Shipped stage (MV3 extension + FastAPI + web demo)** | Ready | Installable unpacked `extension/` v0.4.0, runnable `backend/`, interactive `/` and `/#demo` |
-| **Genuine Sarvam product integrations (target 6)** | 5 implemented + 1 config-gated | **105B**, **Bulbul TTS**, **Saaras STT**, **Translate/Mayura** *(1 product)*, **Document AI (`doc-ai/v1/job/parse`)**, plus optional **Samvaad** status hook |
-| **Working Indian languages (target 10+)** | 11 locales configured | `hi-IN`, `mr-IN`, `ta-IN`, `te-IN`, `bn-IN`, `gu-IN`, `kn-IN`, `ml-IN`, `pa-IN`, `od-IN`, `en-IN` (live check opt-in via `--languages`) |
-| **Deterministic financial accuracy** | Verified (unit + API) | Integer paise internally; all 3 mandatory regression fixtures pass |
-| **Public deployment** | Config ready | `backend/Dockerfile` + `render.yaml` ready; push & deploy when approved |
-| **Working demo video (60–90s)** | Script ready | Record using [`docs/demo-script.md`](demo-script.md) |
-| **Professional README & docs** | Ready | `README.md` + full `docs/` suite |
-| **Live API verification** | Requires user authorization | Run `RUN_LIVE_SARVAM_TESTS=1 python backend/test_sarvam.py` and `--languages` with your Indus key |
-| **Real authenticated store checkout testing** | Requires user verification | Test on real Swiggy/Blinkit/Zepto/Zomato/Amazon/Flipkart/Myntra carts (currently synthetic fixtures) |
-| **Build streak & social updates** | User action | Post real daily build progress with `#SarvamYearEndHackathon` (up to 5/day on X/Twitter) |
+| Shipped Chrome MV3 extension + FastAPI + web demo | Ready | Unified **Shield · Plan · Voice · Insights** side panel v0.5.0 |
+| All 11 Sarvam products integrated | 9 `MOCK-TESTED` + 2 `BLOCKED BY ACCESS` | 105B, Saaras, Bulbul, Translate/Mayura, Document AI, Prism, Token Factory (`gemma4`), Dictate, Content Studio implemented; Voice Agents & Cowork tool/session layers implemented awaiting workspace/agent IDs |
+| Indian languages (10 + English + Hinglish) | 11 configured (`or-IN` handled for Dictate) | Live checks opt-in via `--languages` |
+| Financial integrity (integer paise) | Verified | `₹465→₹646→₹571`, `₹505→₹686→₹611 vs ₹620`, `₹1,200.75−₹10.50=₹1,190.25` |
+| Unit & API tests | **42 Python + 10 Node passing** | Full error/timeout/consent/isolation coverage |
+| Real MV3 Chrome integration tests | Passing (see `docs/testing-report.md`) | Unpacked extension, toolbar action, 7 synthetic layouts, 320–500px |
+| Live API verification | Pending user authorization | Use `backend/verify_integrations.py --live --product <id>` |
+| Public deployment & demo video | Config & 90s script ready | Deploy via `docs/deployment.md`; record via `docs/demo-script.md` |

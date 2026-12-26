@@ -1,23 +1,28 @@
-# Sarvam AI Integrations
+# Sarvam AI Integrations (All 11 Products — RukPay v0.5.0)
 
 > Last updated: **2026-12-26**  
-> **Honest counting rule:** Fallback models (e.g. `mayura:v1` behind `sarvam-translate:v1`, or `bulbul:v3` behind `bulbul:v4-flash`) are counted as **one product**, never separately. All default CI/local tests run with mocked responses and blank keys to prevent unintended API spend.
+> **Honest status rule:** Fallback models (e.g. `mayura:v1` behind `sarvam-translate:v1`, or `bulbul:v3` behind `bulbul:v4-flash`) are counted as **one product**. Mocked tests never count as live verification.
 
-| # | Product | Endpoint / Model | Source Location | User-Facing Feature | Error Handling & Guards | Verification Status |
+| # | Product | Official API / Model | Backend Module | User-Facing Feature | Env Vars | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | **Sarvam 105B** | `POST /v2/chat/completions` (`sarvam-105b`, `reasoning_effort: none`) | `backend/sarvam_client.py` (`analyze_checkout_with_105b`, `judge_rebuttal_with_105b`, `ask_rukpay_with_105b`) | Checkout explanation, Defend Your Cart verdict (`ALLOW` / `SUGGESTED PAUSE`), **Ask RukPay** grounded Q&A | Strict JSON schema validation, HTTP `402/429` backup key failover, invented/altered paise amounts replaced by deterministic code copy | Tested with mocks (`test_api.py`). Live re-run requires `RUN_LIVE_SARVAM_TESTS=1`. |
-| 2 | **Bulbul TTS** | `POST /text-to-speech` (`bulbul:v4-flash`, fallback `bulbul:v3`) | `backend/sarvam_client.py` (`synthesize_speech_bulbul`) | Spoken checkout alerts & defense replies with Play / Replay / Stop / Mute controls (auto-play OFF by default) | RIFF/WAVE header verification, `fallback_used` reported honestly, graceful audio failure message | Tested with mocks across all 11 locales. Live audio check opt-in. |
-| 3 | **Saaras STT** | `POST /speech-to-text` (`saaras:v4`, `mode=codemix`) | `backend/sarvam_client.py` (`transcribe_speech_saaras`) | Voice defense & Hinglish/multilingual speech recognition | 8 MB upload cap, MIME allow-list, silence returns neutral `NO_SPEECH / RETRY` (never fake `FREEZE`), mic tracks stopped immediately | Tested with mocks. Hardware mic & live STT require user verification. |
-| 4 | **Sarvam Translate / Mayura** *(1 product)* | `POST /translate` (`sarvam-translate:v1`, `mode: formal`, fallback `mayura:v1`) | `backend/sarvam_client.py` (`translate_with_sarvam`) + `backend/main.py` (`/api/translate`) | Fee breakdown & summary translation across 10 Indian languages | Strict numeric token order/multiplicity check — rejects translations that drop, replace, add, or swap rupee amounts (`HTTP 502`) | Tested with mocks (including mutated amount rejection). Live check opt-in. |
-| 5 | **Document AI (Sarvam Vision)** | `POST /doc-ai/v1/job/parse` → poll `/status` → fetch `/results` or `/download-url` | `backend/sarvam_client.py` (`parse_document_with_sarvam_doc_ai`) + `backend/billing.py` (`parse_bill_text_to_draft`) | **Scan Any Bill** (screenshots, receipts, grocery/restaurant bills, PDFs) with deterministic arithmetic validation & uncertainty notes | Explicit `consent=true` gate, PNG/JPEG/WEBP/PDF allow-list, 10 MB limit, zero disk retention, manual entry fallback | Tested with mocks (`test_api.py`, `test_billing.py`). Live Vision job requires API credits/verification. |
-| 6 | **Voice Agents (Samvaad)** | `https://apps.sarvam.ai/api/analytics/v1/{org}/{workspace}/{app}` | `backend/sarvam_client.py` (`get_samvaad_status`) | Optional workspace-gated hook reported via `/api/capabilities` | Never fakes live access; requires `SAMVAAD_API_KEY`, `SAMVAAD_ORG_ID`, `SAMVAAD_WORKSPACE_ID`, `SAMVAAD_APP_ID` | Config-gated; requires Samvaad workspace credentials. **Ask RukPay** uses Saaras v4 + 105B + Bulbul directly in the meantime. |
+| 1 | **Sarvam 105B** | `POST /v2/chat/completions` (`sarvam-105b`) | `backend/sarvam_client.py` | Bill explanation, Defend Your Cart, Ask RukPay | `SARVAM_API_KEY` | `MOCK-TESTED` |
+| 2 | **Saaras** | `POST /speech-to-text` (`saaras:v4`, `mode=codemix`) | `backend/sarvam_client.py` | Voice defense & Hinglish transcription (`NO_SPEECH` on silence) | `SARVAM_API_KEY` | `MOCK-TESTED` |
+| 3 | **Bulbul** | `POST /text-to-speech` (`bulbul:v4-flash`, fallback `bulbul:v3`) | `backend/sarvam_client.py` | Spoken alerts & replies (Play / Replay / Stop / Mute) | `SARVAM_API_KEY` | `MOCK-TESTED` |
+| 4 | **Mayura / Sarvam Translate** *(1 product)* | `POST /translate` (`sarvam-translate:v1`, fallback `mayura:v1`) | `backend/sarvam_client.py` | Number-locked bill translation across 10 Indian languages | `SARVAM_API_KEY` | `MOCK-TESTED` |
+| 5 | **Document AI** | `POST /doc-ai/v1/job/parse` → `/status` → `/results` | `backend/sarvam_client.py`, `backend/billing.py` | **Scan Any Bill** (screenshots, receipts, PDFs; zero retention) | `SARVAM_API_KEY` | `MOCK-TESTED` |
+| 6 | **Sarvam Prism** | `POST /v2/systemone` (`sarvam-prism`) | `backend/services/sarvam_prism.py` | **Decision Engine** (`noul`/`choice`/`score` probabilities + 105B explanation) | `SARVAM_API_KEY`, `SARVAM_PRISM_MODEL` | `MOCK-TESTED` |
+| 7 | **Token Factory** | `POST /v2/chat/completions` (`gemma4` multimodal base64) | `backend/services/token_factory.py` | **Second Opinion** bill verification & Document AI field diff | `SARVAM_API_KEY`, `SARVAM_TOKEN_FACTORY_MODEL` | `MOCK-TESTED` |
+| 8 | **Dictate** | `POST /v2/dictate` (uses `or-IN` for Odia) | `backend/services/dictate.py` | **Plan → Shopping List** voice planning & budget proposal (confirm-required) | `SARVAM_API_KEY`, `SARVAM_DICTATE_MODEL` | `MOCK-TESTED` |
+| 9 | **Voice Agents (Samvaad)** | `https://apps.sarvam.ai/api/analytics/v1/...` + HTTPS tools | `backend/services/voice_agents.py` | **Voice → Talk to RukPay** isolated bearer session & 5 read-only HTTPS tools | `SAMVAAD_API_KEY`, `SAMVAAD_ORG_ID`, `SAMVAAD_WORKSPACE_ID`, `SAMVAAD_APP_ID` | `BLOCKED BY ACCESS` *(tools & session auth mock-tested)* |
+| 10 | **Content Studio** | `POST /dubbing/jobs` → `PUT upload_url` → `/start` → `/live-status` → `/export-status` | `backend/services/content_studio.py` | **Insights → Weekly Recap** (preview free; opt-in paid dubbing, `voice_cloning=false`) | `SARVAM_API_KEY` | `MOCK-TESTED` |
+| 11 | **Cowork (Managed Agents)** | `POST https://chat.sarvamclaw.sarvam.ai/v1/responses` (`X-Panja-Origin: managed_agents`) | `backend/services/cowork.py` | **Insights → Savings Analyst** aggregate weekly plan + cancel | `SARVAM_API_KEY`, `SARVAM_COWORK_AGENT_ID` | `BLOCKED BY ACCESS` *(consent, tool outputs & cancel mock-tested)* |
 
-## Opt-In Live Verification
+## Opt-In Verification CLI (Zero Spend by Default)
 
 ```bash
-# Single-fixture live check (Sarvam 105B, Bulbul, Saaras, Translate)
-RUN_LIVE_SARVAM_TESTS=1 python backend/test_sarvam.py
+# Dry run (all 11 statuses)
+backend/.venv/bin/python backend/verify_integrations.py
 
-# All 11 locales Translate + amount preservation + Bulbul WAV check
-RUN_LIVE_SARVAM_TESTS=1 python backend/test_sarvam.py --languages
+# Single product live check (requires authorization / consumes credits)
+RUN_LIVE_SARVAM_TESTS=1 backend/.venv/bin/python backend/verify_integrations.py --product prism
 ```

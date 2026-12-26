@@ -1,4 +1,4 @@
-# Testing Report (RukPay v0.4.0)
+# Testing Report (RukPay v0.5.0)
 
 > Executed: **2026-12-26** (macOS, Python 3.14.7 `backend/.venv`, Node v26.8.2, Playwright 1.66.1 with Chromium 1260, **blank Sarvam API keys** — zero paid API calls).
 
@@ -6,22 +6,21 @@
 
 | Command | Result | Coverage |
 | :--- | :--- | :--- |
-| `backend/.venv/bin/python -m unittest discover -s tests -v` | **31 passed** | Integer-paise math, Swiggy/Amazon/Blinkit/₹465/₹620/₹600/₹1,200.75−₹10.50 fixtures, `parse_bill_text_to_draft`, `/health`, `/ready`, `/api/capabilities`, `/api/breakdown`, `/api/intercept`, `/api/translate` (incl. numeric mutation rejection), `/api/ask` (with & without cart), `/api/bill/scan` (consent, MIME, mocked Document AI parse), `/api/bill/explain`, `/api/rebuttal` (NO_SPEECH, MIME, size), `/api/rebuttal/text`, budget numbers in rebuttal validator, mocked Bulbul across all 11 locales, invalid WAV check |
-| `backend/.venv/bin/python backend/test_sarvam.py` | **Passed (offline fixture)** | Verifies ₹465 items, ₹646 before, ₹75 optional, ₹106 remaining, ₹571 after without spending credits |
-| `node --test tests/test_ledger.mjs tests/test_services.mjs` | **10 passed** | Ledger v1 migration, verified vs unverified savings separation, duplicate prevention, pause presets (`15m`, `30m`, `1h`, `2h`, `24h`) expiry & resume, fee classifier, cart diff, budget engine, 7-merchant URL detection |
-| `node --check` (all extension, adapter, service, branding, and test scripts + simulator inline scripts) | **Passed** | Zero syntax errors |
+| `backend/.venv/bin/python -m unittest discover -s tests -v` | **42 passed** | Integer-paise billing, receipt parser, **all 11 Sarvam products** (`sarvam_105b`, `saaras`, `bulbul`, `translate`, `document_ai`, `prism`, `token_factory`, `dictate`, `voice_agents`, `content_studio`, `cowork`), error/rate-limit/access/timeout mapping, bearer session isolation & cross-session denial, consent gates, PII redaction |
+| `backend/.venv/bin/python backend/test_sarvam.py` | **Passed** | Offline ₹465→₹646→₹571 fixture |
+| `backend/.venv/bin/python backend/verify_integrations.py` | **Passed (dry run)** | Reports 9 `MOCK_OR_DRY_RUN_READY` + 2 `BLOCKED_BY_ACCESS` (`voice_agents`, `cowork`) |
+| `node --test tests/test_ledger.mjs tests/test_services.mjs` | **10 passed** | Ledger migration, duplicate savings prevention, `15m–24h` pauses, fee classifier, cart diff, budget engine, 7-merchant URL detection |
+| `node --check` | **Passed** | All extension, adapter, service, branding, and test scripts |
 
 ## Browser & Real MV3 Extension Verification
 
-| Command | Result | Verified Flows |
-| :--- | :--- | :--- |
-| `node tests/branding.cjs` | **Passed (`BRANDING_OK`)** | Original MP4 splash fade at 2,006 ms, 1× & 2× light/dark wordmarks, favicons, skip, repeat suppression, reduced motion |
-| `node tests/browser-smoke.cjs` | **Passed (`SMOKE_OK`)** | Homepage, mobile, interactive demo, ₹686 → ₹611 optional removal confirm, side panel, dark mode, Swiggy Bill X-Ray fixture, **zero horizontal overflow at 320px / 360px / 390px / 430px / 500px** and 200% CSS zoom, conflicting totals (`incomplete_checkout`), ₹1,200.75 − ₹10.50 = ₹1,190.25, tab isolation, mocked WAV playback & mic cancel |
-| `node tests/extension-integration.cjs` | **Passed (`INTEGRATION_OK`)** | Unpacked Chrome MV3 with real service worker, CDP toolbar action, 7 synthetic merchant layouts (Swiggy, Blinkit, Amazon, Flipkart, Zomato, Zepto, Myntra), mutation burst & *What changed?*, *Show in store* outline without merchant clicks, SPA drawer, closed tab & two-window isolation, worker stop/reconnect, intro skip/repeat, **16/32/48/128px light & dark icon decoding**, settings, missing reader, overlay opt-in |
+| Command | Result |
+| :--- | :--- |
+| `node tests/branding.cjs` | **Passed (`BRANDING_OK`)** |
+| `node tests/browser-smoke.cjs` | **Passed (`SMOKE_OK`)** — including `Shield · Plan · Voice · Insights`, 320–500px & 200% zoom, `#radar-stats.radar-empty` |
+| `node tests/extension-integration.cjs` | **Passed (`INTEGRATION_OK`)** — real MV3 service worker, 7 synthetic merchant layouts, two windows, worker stop/reconnect, 16/32/48/128px icons |
 
-## Explicitly Unverified (Requires User Authorization / Hardware)
-- Live Sarvam API responses, latency, and voice/translation quality (run opt-in `RUN_LIVE_SARVAM_TESTS=1 backend/.venv/bin/python backend/test_sarvam.py` and `--languages`).
-- Live Sarvam Document AI (`POST /doc-ai/v1/job/parse`) with real receipt photos/PDFs.
-- Sarvam Voice Agents (Samvaad) — requires workspace credentials.
-- Live authenticated merchant checkouts (all 7 store adapters verified against synthetic fixtures only).
-- Physical microphone hardware & native browser zoom / VoiceOver.
+## Status Summary (Honest Classification)
+- **`MOCK-TESTED` (9 products)**: Sarvam 105B, Saaras, Bulbul, Mayura/Sarvam Translate, Document AI, Sarvam Prism, Token Factory (`gemma4`), Dictate, Content Studio.
+- **`BLOCKED BY ACCESS` (2 products)**: Voice Agents (Samvaad — needs `SAMVAAD_*` workspace/app IDs) and Cowork (Managed Agents — needs `SARVAM_COWORK_AGENT_ID`). Their tool endpoints, session isolation, consent gates, and cancellation logic are implemented and mock-tested.
+- **`LIVE-VERIFIED`**: None executed without explicit credit-spend authorization. Use `RUN_LIVE_SARVAM_TESTS=1 backend/.venv/bin/python backend/verify_integrations.py --product <id>`.

@@ -4,7 +4,7 @@
 [![Track](https://img.shields.io/badge/Track-Save%20More%20Money-10B981)](#)
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-0C0D12)](#quick-start)
 
-> **RukPay v0.4.0** — An AI-powered Chrome side panel companion for Indian shoppers that reads your visible checkout bill locally, separates mandatory charges from optional extras in **integer paise**, checks your Smart Budget, scans receipts with **Sarvam Document AI**, and explains everything in **11 Indian locales** using **Sarvam AI**.
+> **RukPay v0.5.0** — An AI-powered Chrome side panel companion for Indian shoppers integrating all **11 Sarvam AI products** (9 implemented & mock-tested via official APIs, 2 implemented as workspace-gated integrations pending account access IDs) on top of a deterministic **integer-paise** billing engine.
 
 ![RukPay homepage in dark mode](assets/screenshots/home-dark.png)
 
@@ -25,18 +25,23 @@ Indian food-delivery, quick-commerce, and e-commerce checkouts frequently layer 
 
 ---
 
-## Sarvam AI Integrations
+## Sarvam AI Integrations (All 11 Products)
 
-| Product | Model / API | Code Location | Feature | Verification |
-| :--- | :--- | :--- | :--- | :--- |
-| **Sarvam 105B** | `sarvam-105b` (`reasoning_effort: none`) | `backend/sarvam_client.py` | Checkout explanation, Defend Your Cart verdict, **Ask RukPay** | Mocked tests pass; live check opt-in |
-| **Bulbul TTS** | `bulbul:v4-flash` (fallback `bulbul:v3`) | `backend/sarvam_client.py` | Spoken alerts & replies (Play / Replay / Stop / Mute) | Mocked across 11 locales; live check opt-in |
-| **Saaras STT** | `saaras:v4` (`mode=codemix`) | `backend/sarvam_client.py` | Voice defense & Hinglish recognition (`NO_SPEECH` on silence) | Mocked tests pass; live mic requires user check |
-| **Sarvam Translate / Mayura** *(1 product)* | `sarvam-translate:v1` (fallback `mayura:v1`) | `backend/sarvam_client.py` | Fee breakdown translation with strict numeric amount lock | Mocked + mutation-rejection tests pass |
-| **Document AI (Sarvam Vision)** | `POST /doc-ai/v1/job/parse` | `backend/sarvam_client.py`, `backend/billing.py` | **Scan Any Bill** (consent-gated, zero retention, math check) | Mocked + parser tests pass; live job opt-in |
-| **Voice Agents (Samvaad)** | `apps.sarvam.ai/api/analytics/v1` | `backend/sarvam_client.py` | Optional workspace-gated voice agent status hook | Requires Samvaad workspace credentials |
+| # | Product | Model / API | Module | Feature | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | **Sarvam 105B** | `sarvam-105b` (`/v2/chat/completions`) | `backend/sarvam_client.py` | Bill explanation, Defend Your Cart, Ask RukPay | `MOCK-TESTED` |
+| 2 | **Saaras** | `saaras:v4` (`/speech-to-text`) | `backend/sarvam_client.py` | Voice defense & Hinglish STT | `MOCK-TESTED` |
+| 3 | **Bulbul** | `bulbul:v4-flash` / `v3` (`/text-to-speech`) | `backend/sarvam_client.py` | Spoken alerts & Play/Replay/Stop/Mute | `MOCK-TESTED` |
+| 4 | **Mayura / Translate** *(1 product)* | `sarvam-translate:v1` / `mayura:v1` (`/translate`) | `backend/sarvam_client.py` | Number-locked translation (10 Indian languages) | `MOCK-TESTED` |
+| 5 | **Document AI** | `sarvam-vision` (`/doc-ai/v1/job/parse`) | `backend/sarvam_client.py` | **Scan Any Bill** (zero retention) | `MOCK-TESTED` |
+| 6 | **Sarvam Prism** | `sarvam-prism` (`/v2/systemone`) | `backend/services/sarvam_prism.py` | **Decision Engine** (`choice`/`noul`/`score`) | `MOCK-TESTED` |
+| 7 | **Token Factory** | `gemma4` (`/v2/chat/completions` vision) | `backend/services/token_factory.py` | **Second Opinion** bill verification & diff | `MOCK-TESTED` |
+| 8 | **Dictate** | `POST /v2/dictate` | `backend/services/dictate.py` | **Plan → Voice Shopping List** (`or-IN` for Odia) | `MOCK-TESTED` |
+| 9 | **Voice Agents (Samvaad)** | `apps.sarvam.ai` + HTTPS tools | `backend/services/voice_agents.py` | **Voice → Talk to RukPay** (5 read-only tools) | `BLOCKED BY ACCESS` |
+| 10 | **Content Studio** | `/dubbing/jobs` (async 5-step) | `backend/services/content_studio.py` | **Insights → Weekly Recap** (preview + opt-in) | `MOCK-TESTED` |
+| 11 | **Cowork (Managed Agents)** | `/v1/responses` (`managed_agents`) | `backend/services/cowork.py` | **Insights → Savings Analyst** plan + cancel | `BLOCKED BY ACCESS` |
 
-> Fallback models are **never** counted as separate products. See [`docs/sarvam-integrations.md`](docs/sarvam-integrations.md).
+> Fallback models are **never** counted as separate products. See [`docs/sarvam-integrations.md`](docs/sarvam-integrations.md) and run `backend/.venv/bin/python backend/verify_integrations.py` (dry-run by default).
 
 ---
 
