@@ -5,34 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RukPay</title>
     <link rel="stylesheet" href="sidepanel.css" />
+    <link rel="stylesheet" href="branding/intro.css">
+    <script defer src="branding/intro.js"></script>
   </head>
   <body>
-    <div id="splash-screen" class="splash-overlay" role="presentation" aria-label="RukPay launch animation">
-      <video
-        id="splash-video"
-        class="splash-video"
-        src="rukpay-splash.mp4"
-        autoplay
-        muted
-        playsinline
-        preload="auto"
-      ></video>
-      <button id="splash-skip" class="splash-skip" type="button" aria-label="Skip intro">Skip</button>
-    </div>
-
     <div class="app">
       <canvas id="snow-canvas" class="snow-canvas" aria-hidden="true"></canvas>
+
       <!-- Top Bar -->
       <header class="topbar">
         <div class="brand">
-          <img id="brand-logo" class="brand-logo" src="icons/icon48-light.png" alt="RukPay" />
-          <span class="brand-name">Ruk<span class="brand-pay">Pay</span></span>
+          <img id="brand-logo" class="brand-logo" src="icons/rukpay-wordmark-light.png" alt="RukPay" />
         </div>
         <div class="topbar-right">
-          <span id="conn-badge" class="status-inline status-idle" role="status">
+          <button id="conn-badge" class="status-inline status-idle status-trigger" type="button" aria-expanded="false" aria-controls="status-drawer" title="View connection & AI status">
             <span class="status-dot" aria-hidden="true"></span>
-            <span id="conn-label">Checking</span>
-          </span>
+            <span id="conn-label">Status</span>
+          </button>
           <button id="settings-toggle" class="tool-btn" type="button" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="view-settings">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
@@ -42,6 +31,17 @@
         </div>
       </header>
 
+      <!-- Honest Separate Status Drawer -->
+      <section id="status-drawer" class="status-drawer hidden" aria-label="Connection status details">
+        <div class="status-grid">
+          <div class="s-row"><span>Website</span><strong id="st-site">Checking…</strong></div>
+          <div class="s-row"><span>Cart reader</span><strong id="st-cart">Idle</strong></div>
+          <div class="s-row"><span>Backend</span><strong id="st-backend">Checking…</strong></div>
+          <div class="s-row"><span>Sarvam AI</span><strong id="st-ai">Checking…</strong></div>
+          <div class="s-row"><span>Microphone</span><strong id="st-mic">Ask on use</strong></div>
+        </div>
+      </section>
+
       <!-- Minimal Underline View Tabs -->
       <nav class="tabs" role="tablist" aria-label="Views">
         <button id="tab-shield" class="tab is-active" type="button" role="tab" aria-selected="true" aria-controls="view-shield">Shield</button>
@@ -49,56 +49,116 @@
           <span>Activity</span>
           <span id="activity-count" class="tab-count hidden">0</span>
         </button>
+        <button id="tab-insights" class="tab" type="button" role="tab" aria-selected="false" aria-controls="view-insights">Insights</button>
       </nav>
 
       <!-- VIEW 1: SHIELD -->
       <main id="view-shield" class="view">
-        <!-- Typographic Savings Ledger -->
+        <!-- Typographic Savings Ledger (only shown in simulator overlay mode or when active) -->
         <section class="ledger-hero" aria-label="Savings total">
           <div class="hero-line">
             <strong id="junk-saved" class="hero-num">₹0</strong>
             <span class="hero-unit">verified saved</span>
           </div>
           <div class="hero-meta">
-            <span><strong id="frozen-saved">₹0</strong> paused (2h)</span>
+            <span><strong id="frozen-saved">₹0</strong> paused</span>
             <span class="sep" aria-hidden="true">·</span>
             <span><strong id="intercept-count">0</strong> scans</span>
           </div>
           <div id="estimate-meta" class="hero-meta hidden"></div>
         </section>
 
-        <!-- Active Checkout Stage -->
-        <section id="active-cart" class="stage" aria-label="Active checkout">
-        </section>
+        <!-- Dynamic State Machine Stage -->
+        <section id="active-cart" class="stage" aria-label="Active page and checkout"></section>
 
         <!-- Translate + Pause row (only visible when active cart exists) -->
         <div id="replay-row" class="replay-row hidden">
           <button id="translate-btn" class="text-action" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="m5 8 6 6" />
-              <path d="m4 14 6-6 2-3" />
-              <path d="M2 5h12" />
-              <path d="M7 2h1" />
-              <path d="m22 22-5-10-5 10" />
-              <path d="M14 18h6" />
+              <path d="m5 8 6 6" /><path d="m4 14 6-6 2-3" /><path d="M2 5h12" /><path d="M7 2h1" />
+              <path d="m22 22-5-10-5 10" /><path d="M14 18h6" />
             </svg>
             <span id="translate-label">Translate breakdown</span>
           </button>
-          <button id="pause-cart-btn" class="text-action text-action-muted" type="button">
-            <span>Start 2h pause</span>
-          </button>
+          <div class="pause-controls">
+            <label for="pause-duration-select" class="sr-only">Pause duration</label>
+            <select id="pause-duration-select" class="mini-select" aria-label="Pause duration">
+              <option value="900000">15m</option>
+              <option value="1800000">30m</option>
+              <option value="3600000">1h</option>
+              <option value="7200000" selected>2h</option>
+              <option value="86400000">24h</option>
+            </select>
+            <button id="pause-cart-btn" class="text-action text-action-muted" type="button">Pause</button>
+          </div>
         </div>
         <div id="translated-box" class="translated-box hidden" role="status" aria-live="polite"></div>
 
+        <!-- Audio Playback Bar (Play / Replay / Stop / Mute) -->
+        <div id="audio-bar" class="audio-bar hidden" aria-label="Voice alert playback">
+          <button id="audio-play-btn" class="chip-btn" type="button">Play</button>
+          <button id="audio-stop-btn" class="chip-btn" type="button">Stop</button>
+          <button id="audio-mute-btn" class="chip-btn" type="button" aria-pressed="false">Mute</button>
+          <span id="audio-status" class="audio-status"></span>
+        </div>
+
         <!-- Verdict output sits cleanly above the voice dock -->
         <div id="rebuttal-result" class="verdict hidden" role="status" aria-live="polite"></div>
+
+        <!-- Voice & Text Defense Dock (visible when cart is detected) -->
+        <footer id="voice-dock" class="voice-dock hidden">
+          <div class="dock-meta">
+            <label for="lang-select" class="sr-only">Voice language</label>
+            <select id="lang-select" class="lang-inline">
+              <option value="hi-IN">Hindi / Hinglish</option>
+              <option value="mr-IN">Marathi</option>
+              <option value="ta-IN">Tamil</option>
+              <option value="te-IN">Telugu</option>
+              <option value="bn-IN">Bengali</option>
+              <option value="gu-IN">Gujarati</option>
+              <option value="kn-IN">Kannada</option>
+              <option value="ml-IN">Malayalam</option>
+              <option value="pa-IN">Punjabi</option>
+              <option value="od-IN">Odia</option>
+              <option value="en-IN">English (India)</option>
+            </select>
+            <span id="dock-hint" class="dock-hint">Scan a cart to enable</span>
+          </div>
+
+          <div class="privacy-note">Defend your purchase — voice or text goes to your server and Sarvam AI. Cancel to discard audio.</div>
+
+          <div class="typed-defense-row">
+            <label for="typed-defense" class="sr-only">Or type your reason</label>
+            <input id="typed-defense" class="field-input typed-input" type="text" maxlength="400" placeholder="Or type why you need this cart…" disabled />
+            <button id="typed-send-btn" class="flat-btn" type="button" disabled>Check</button>
+          </div>
+
+          <button id="cancel-mic" class="text-action" type="button" hidden>Cancel recording</button>
+          <button id="mic-btn" class="mic-btn" type="button" disabled>
+            <span id="mic-visual" class="mic-visual" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" x2="12" y1="19" y2="22" />
+              </svg>
+            </span>
+            <span id="mic-label">Scan a cart first</span>
+            <span id="mic-timer" class="mic-timer hidden">0:00</span>
+          </button>
+        </footer>
+
+        <!-- Compact privacy footer for idle/merchant views -->
+        <footer id="shield-footer" class="shield-footer">
+          <span>Local-first reading · No payment access</span>
+          <button type="button" class="link-quiet" data-open-drawer="ask">Ask RukPay</button>
+        </footer>
       </main>
 
       <!-- VIEW 2: ACTIVITY -->
-      <section id="view-activity" class="view view-scroll hidden" aria-label="Activity and radar">
+      <section id="view-activity" class="view view-scroll hidden" aria-label="Activity and pauses">
         <div class="section-block">
           <div class="block-head">
-            <h2 class="block-title">This week</h2>
+            <h2 class="block-title">Last 7 days</h2>
           </div>
           <div id="radar-stats" class="radar-empty">
             No checkouts scanned yet. History stays in local Chrome storage.
@@ -109,18 +169,31 @@
           <div class="block-head">
             <h2 class="block-title">Active voluntary pauses</h2>
           </div>
+          <p id="activity-values" class="muted-line"></p>
           <div id="frozen-list" class="frozen-list">
             <p class="muted-line">No active pauses right now.</p>
           </div>
         </div>
 
         <div class="section-block block-footer">
-          <p class="muted-line">Voluntary pauses are reminders only — they never inflate verified savings and expire into history after 2 hours.</p>
-          <button id="reset-btn" class="danger-link" type="button">Reset all local data</button>
+          <p class="muted-line">Voluntary pauses are reminders only — they never inflate verified savings and expire into history automatically.</p>
+          <button id="reset-btn" class="danger-link" type="button">Clear activity</button>
         </div>
       </section>
 
-      <!-- VIEW 3: SETTINGS -->
+      <!-- VIEW 3: INSIGHTS -->
+      <section id="view-insights" class="view view-scroll hidden" aria-label="Spending insights">
+        <div class="section-block">
+          <div class="block-head">
+            <h2 class="block-title">Weekly spending insights</h2>
+          </div>
+          <div id="insights-content" class="radar-empty">
+            No store checkouts recorded yet. Browse a store cart to build local insights.
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: SETTINGS -->
       <section id="view-settings" class="view view-scroll hidden" aria-label="Settings">
         <div class="section-block settings-head-row">
           <h2 class="settings-title">Settings</h2>
@@ -151,15 +224,15 @@
 
         <div class="setting-row">
           <div class="setting-info">
-            <label for="lang-select-settings" class="setting-label">Voice language</label>
-            <span class="setting-desc">Spoken alerts &amp; defense replies</span>
+            <label for="lang-select-settings" class="setting-label">Language</label>
+            <span class="setting-desc">AI explanations, translation &amp; voice</span>
           </div>
           <select id="lang-select-settings" class="field-select">
             <option value="hi-IN">Hindi / Hinglish</option>
-            <option value="ta-IN">Tamil</option>
             <option value="mr-IN">Marathi</option>
-            <option value="bn-IN">Bengali</option>
+            <option value="ta-IN">Tamil</option>
             <option value="te-IN">Telugu</option>
+            <option value="bn-IN">Bengali</option>
             <option value="gu-IN">Gujarati</option>
             <option value="kn-IN">Kannada</option>
             <option value="ml-IN">Malayalam</option>
@@ -171,64 +244,115 @@
 
         <div class="setting-stack">
           <div class="setting-info">
+            <span class="setting-label">Smart Budget (stored locally)</span>
+            <span class="setting-desc">Used to flag carts &amp; product prices</span>
+          </div>
+          <div class="budget-grid">
+            <label class="mini-field"><span>Per cart (₹)</span><input id="pref-budget" class="field-input" type="number" min="0" step="1" placeholder="e.g. 500" /></label>
+            <label class="mini-field"><span>Daily (₹)</span><input id="pref-daily" class="field-input" type="number" min="0" step="1" placeholder="Optional" /></label>
+            <label class="mini-field"><span>Weekly (₹)</span><input id="pref-weekly" class="field-input" type="number" min="0" step="1" placeholder="Optional" /></label>
+          </div>
+          <button id="save-budget-prefs-btn" class="flat-btn" type="button" style="height:34px;">Save budget limits</button>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-label">Voice playback</span>
+            <span class="setting-desc">Auto-play stays off unless enabled</span>
+          </div>
+          <div class="segmented" role="group" aria-label="Auto-play voice alerts">
+            <button id="autoplay-off-btn" class="seg-btn is-active" type="button">Manual</button>
+            <button id="autoplay-on-btn" class="seg-btn" type="button">Auto</button>
+          </div>
+        </div>
+
+        <div class="setting-stack">
+          <div class="setting-info">
             <label for="api-base" class="setting-label">Backend API URL</label>
             <span id="backend-detail" class="setting-desc">Checking connection…</span>
           </div>
           <div class="url-row">
             <input id="api-base" class="field-input" type="text" value="http://localhost:8000" spellcheck="false" autocomplete="off" />
-            <button id="api-test-btn" class="flat-btn" type="button">Test</button>
+            <button id="api-test-btn" class="flat-btn" type="button">Save &amp; test</button>
           </div>
         </div>
 
         <div class="setting-colophon">
-          <span>RukPay v0.3.0</span>
-          <span>105B · Bulbul · Saaras · Translate</span>
+          <span>RukPay v0.4.0</span>
+          <span>105B · Bulbul · Saaras · Translate · Doc AI</span>
         </div>
       </section>
 
-      <!-- Pinned Defense Dock (only on Shield view) -->
-      <footer id="voice-dock" class="voice-dock">
-        <div class="dock-meta">
-          <label for="lang-select" class="sr-only">Voice language</label>
-          <select id="lang-select" class="lang-inline">
-            <option value="hi-IN">Hindi / Hinglish</option>
-            <option value="ta-IN">Tamil</option>
-            <option value="mr-IN">Marathi</option>
-            <option value="bn-IN">Bengali</option>
-            <option value="te-IN">Telugu</option>
-            <option value="gu-IN">Gujarati</option>
-            <option value="kn-IN">Kannada</option>
-            <option value="ml-IN">Malayalam</option>
-            <option value="pa-IN">Punjabi</option>
-            <option value="od-IN">Odia</option>
-            <option value="en-IN">English (India)</option>
-          </select>
-          <span id="dock-hint" class="dock-hint">Scan a cart to enable</span>
+      <!-- DRAWER: ASK RUKPAY -->
+      <section id="drawer-ask" class="drawer hidden" role="dialog" aria-label="Ask RukPay assistant">
+        <div class="drawer-head">
+          <h2>Ask RukPay</h2>
+          <button type="button" class="tool-btn" data-close-drawer aria-label="Close Ask RukPay">✕</button>
+        </div>
+        <div id="ask-context-pill" class="context-pill">No active cart detected — general spending answers only.</div>
+        <div class="quick-prompts">
+          <button type="button" class="chip-btn" data-prompt="Explain my current cart.">Explain my cart</button>
+          <button type="button" class="chip-btn" data-prompt="What is a platform fee?">What is a platform fee?</button>
+          <button type="button" class="chip-btn" data-prompt="Can I afford this within my shopping budget?">Check budget</button>
+          <button type="button" class="chip-btn" data-prompt="How do I avoid unnecessary charges?">Avoid extra fees</button>
+        </div>
+        <div id="ask-messages" class="ask-messages" role="log" aria-live="polite"></div>
+        <form id="ask-form" class="ask-form">
+          <label for="ask-input" class="sr-only">Ask a question</label>
+          <input id="ask-input" class="field-input" type="text" maxlength="400" placeholder="Ask about fees, budget, or this cart…" required />
+          <button id="ask-send-btn" class="flat-btn" type="submit">Ask</button>
+        </form>
+        <p class="fine" style="margin:6px 0 0;">Read-only assistant. Cannot place orders, pay, or change store selections.</p>
+      </section>
+
+      <!-- DRAWER: SCAN ANY BILL (DOCUMENT AI + MANUAL ENTRY) -->
+      <section id="drawer-scan" class="drawer hidden" role="dialog" aria-label="Scan any bill">
+        <div class="drawer-head">
+          <h2>Scan a bill</h2>
+          <button type="button" class="tool-btn" data-close-drawer aria-label="Close Scan a bill">✕</button>
+        </div>
+        <div class="segmented" style="width:100%;margin-bottom:10px;">
+          <button id="scan-tab-upload" class="seg-btn is-active" type="button" style="flex:1;">Upload image / PDF</button>
+          <button id="scan-tab-manual" class="seg-btn" type="button" style="flex:1;">Manual entry</button>
         </div>
 
-        <div class="privacy-note">Audio or typed reason is sent to your backend &amp; Sarvam AI for processing; not stored by RukPay.</div>
-
-        <div class="typed-defense-row">
-          <label for="typed-defense" class="sr-only">Or type your reason</label>
-          <input id="typed-defense" class="field-input typed-input" type="text" maxlength="400" placeholder="Or type why you need this cart…" disabled />
-          <button id="typed-send-btn" class="flat-btn" type="button" disabled>Check</button>
+        <div id="scan-panel-upload">
+          <label class="upload-zone" for="bill-file-input">
+            <input id="bill-file-input" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" />
+            <span id="bill-file-label">Choose receipt, screenshot or PDF (max 10 MB)</span>
+          </label>
+          <div id="bill-preview" class="bill-preview hidden"></div>
+          <label class="consent-row">
+            <input id="bill-consent" type="checkbox" />
+            <span>I consent to sending this bill to my backend and Sarvam Document AI. It is not retained after parsing.</span>
+          </label>
+          <button id="bill-extract-btn" class="call" type="button" disabled>Extract bill with Document AI</button>
         </div>
 
-        <button id="mic-btn" class="mic-btn" type="button" disabled>
-          <span id="mic-visual" class="mic-visual" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-              <line x1="12" x2="12" y1="19" y2="22" />
-            </svg>
-          </span>
-          <span id="mic-label">Scan a cart first</span>
-          <span id="mic-timer" class="mic-timer hidden">0:00</span>
-        </button>
-      </footer>
+        <div id="scan-panel-manual" class="hidden">
+          <p class="fine" style="margin-top:0;">Enter amounts locally (works offline too).</p>
+          <div class="manual-grid">
+            <input id="man-merchant" class="field-input" type="text" placeholder="Merchant (e.g. Swiggy)" />
+            <input id="man-subtotal" class="field-input" type="number" min="0" step="0.01" placeholder="Items subtotal (₹)" />
+            <input id="man-mandatory" class="field-input" type="number" min="0" step="0.01" placeholder="Mandatory fees & taxes (₹)" />
+            <input id="man-optional" class="field-input" type="number" min="0" step="0.01" placeholder="Optional extras (₹)" />
+            <input id="man-discount" class="field-input" type="number" min="0" step="0.01" placeholder="Discount (₹)" />
+            <input id="man-total" class="field-input" type="number" min="0" step="0.01" placeholder="Final total (₹)" />
+          </div>
+          <button id="man-calc-btn" class="call" type="button">Calculate breakdown</button>
+        </div>
+
+        <div id="bill-scan-status" class="fine" role="status" aria-live="polite"></div>
+        <div id="bill-scan-result" class="bill-scan-result hidden"></div>
+      </section>
     </div>
 
     <script src="ledger.js"></script>
+    <script src="services/storage.js"></script>
+    <script src="services/fee-classifier.js"></script>
+    <script src="services/cart-diff.js"></script>
+    <script src="services/budget-engine.js"></script>
+    <script src="services/api-client.js"></script>
     <script src="sidepanel.js"></script>
   </body>
 </html>

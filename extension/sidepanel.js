@@ -1,27 +1,54 @@
 const Ledger = globalThis.RukPayLedger;
+const StoreHelpers = globalThis.RukPayStorage;
+const FeeClassifier = globalThis.RukPayFeeClassifier;
+const CartDiff = globalThis.RukPayCartDiff;
+const BudgetEngine = globalThis.RukPayBudget;
+const ApiClient = globalThis.RukPayApi;
 
 const brandLogoEl = document.getElementById("brand-logo");
 const stores = ["Swiggy", "Zomato", "Amazon", "Flipkart", "Zepto", "Myntra", "Blinkit"];
+const shops = StoreHelpers?.STORE_URLS || {
+  Swiggy: "www.swiggy.com",
+  Zomato: "www.zomato.com",
+  Amazon: "www.amazon.in",
+  Flipkart: "www.flipkart.com",
+  Zepto: "www.zepto.com",
+  Myntra: "www.myntra.com",
+  Blinkit: "blinkit.com",
+};
 
 function storeIcon(name) {
   if (!stores.includes(name)) return "";
-  return `<img class="store-icon" src="stores/${name.toLowerCase()}.png" alt="${name}" title="${name}">`;
+  return `<img class="store-icon" src="stores/${name.toLowerCase()}.png" alt="" title="${name}">`;
 }
+
+// Header & status drawer
 const connBadge = document.getElementById("conn-badge");
 const connLabel = document.getElementById("conn-label");
+const statusDrawer = document.getElementById("status-drawer");
+const stSiteEl = document.getElementById("st-site");
+const stCartEl = document.getElementById("st-cart");
+const stBackendEl = document.getElementById("st-backend");
+const stAiEl = document.getElementById("st-ai");
+const stMicEl = document.getElementById("st-mic");
 const backendDetailEl = document.getElementById("backend-detail");
 
+// Tabs & views
 const tabShieldBtn = document.getElementById("tab-shield");
 const tabActivityBtn = document.getElementById("tab-activity");
+const tabInsightsBtn = document.getElementById("tab-insights");
 const activityCountEl = document.getElementById("activity-count");
 const settingsToggleBtn = document.getElementById("settings-toggle");
 const settingsCloseBtn = document.getElementById("settings-close");
 
 const viewShield = document.getElementById("view-shield");
 const viewActivity = document.getElementById("view-activity");
+const viewInsights = document.getElementById("view-insights");
 const viewSettings = document.getElementById("view-settings");
 const voiceDock = document.getElementById("voice-dock");
+const shieldFooter = document.getElementById("shield-footer");
 
+// Shield elements
 const junkSavedEl = document.getElementById("junk-saved");
 const frozenSavedEl = document.getElementById("frozen-saved");
 const interceptCountEl = document.getElementById("intercept-count");
@@ -30,14 +57,25 @@ const activeCartEl = document.getElementById("active-cart");
 const replayRowEl = document.getElementById("replay-row");
 const translateBtn = document.getElementById("translate-btn");
 const translateLabelEl = document.getElementById("translate-label");
+const pauseDurationSelect = document.getElementById("pause-duration-select");
 const pauseCartBtn = document.getElementById("pause-cart-btn");
 const translatedBoxEl = document.getElementById("translated-box");
 const rebuttalEl = document.getElementById("rebuttal-result");
 
+// Audio controls
+const audioBarEl = document.getElementById("audio-bar");
+const audioPlayBtn = document.getElementById("audio-play-btn");
+const audioStopBtn = document.getElementById("audio-stop-btn");
+const audioMuteBtn = document.getElementById("audio-mute-btn");
+const audioStatusEl = document.getElementById("audio-status");
+
+// Activity & Insights
 const radarEl = document.getElementById("radar-stats");
 const frozenListEl = document.getElementById("frozen-list");
+const insightsContentEl = document.getElementById("insights-content");
 const resetBtn = document.getElementById("reset-btn");
 
+// Settings
 const langSelect = document.getElementById("lang-select");
 const langSelectSettings = document.getElementById("lang-select-settings");
 const apiBaseInput = document.getElementById("api-base");
@@ -47,7 +85,14 @@ const themeDarkBtn = document.getElementById("theme-dark-btn");
 const snowCanvas = document.getElementById("snow-canvas");
 const snowOnBtn = document.getElementById("snow-on-btn");
 const snowOffBtn = document.getElementById("snow-off-btn");
+const prefBudgetInput = document.getElementById("pref-budget");
+const prefDailyInput = document.getElementById("pref-daily");
+const prefWeeklyInput = document.getElementById("pref-weekly");
+const saveBudgetPrefsBtn = document.getElementById("save-budget-prefs-btn");
+const autoplayOffBtn = document.getElementById("autoplay-off-btn");
+const autoplayOnBtn = document.getElementById("autoplay-on-btn");
 
+// Defense controls
 const micBtn = document.getElementById("mic-btn");
 const micVisual = document.getElementById("mic-visual");
 const micLabel = document.getElementById("mic-label");
@@ -56,7 +101,29 @@ const dockHintEl = document.getElementById("dock-hint");
 const typedDefenseInput = document.getElementById("typed-defense");
 const typedSendBtn = document.getElementById("typed-send-btn");
 
-// Limited-edition holiday snowfall (active Dec 15 – Jan 2)
+// Drawers
+const drawerAsk = document.getElementById("drawer-ask");
+const drawerScan = document.getElementById("drawer-scan");
+const askContextPill = document.getElementById("ask-context-pill");
+const askMessages = document.getElementById("ask-messages");
+const askForm = document.getElementById("ask-form");
+const askInput = document.getElementById("ask-input");
+const askSendBtn = document.getElementById("ask-send-btn");
+
+const scanTabUpload = document.getElementById("scan-tab-upload");
+const scanTabManual = document.getElementById("scan-tab-manual");
+const scanPanelUpload = document.getElementById("scan-panel-upload");
+const scanPanelManual = document.getElementById("scan-panel-manual");
+const billFileInput = document.getElementById("bill-file-input");
+const billFileLabel = document.getElementById("bill-file-label");
+const billPreview = document.getElementById("bill-preview");
+const billConsent = document.getElementById("bill-consent");
+const billExtractBtn = document.getElementById("bill-extract-btn");
+const billScanStatus = document.getElementById("bill-scan-status");
+const billScanResult = document.getElementById("bill-scan-result");
+const manCalcBtn = document.getElementById("man-calc-btn");
+
+// Holiday snowfall (Dec 15 – Jan 2)
 const HOLIDAY_START = new Date("2026-12-15T00:00:00").getTime();
 const HOLIDAY_END = new Date("2027-01-03T00:00:00").getTime();
 const inHolidayWindow = (() => {
@@ -81,19 +148,19 @@ function resizeSnowCanvas() {
   if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-function initFlakes(count = 28) {
+function initFlakes(count = 24) {
   const w = window.innerWidth || 380;
   const h = window.innerHeight || 680;
   snowFlakes = Array.from({ length: count }, () => ({
     x: Math.random() * w,
     y: Math.random() * h,
-    r: 1.4 + Math.random() * 2.4,
-    vy: 0.35 + Math.random() * 0.7,
+    r: 1.4 + Math.random() * 2.2,
+    vy: 0.35 + Math.random() * 0.65,
     vx: -0.25 + Math.random() * 0.5,
     phase: Math.random() * Math.PI * 2,
-    sway: 0.25 + Math.random() * 0.4,
-    alpha: 0.4 + Math.random() * 0.4,
-    soft: Math.random() < 0.35
+    sway: 0.25 + Math.random() * 0.35,
+    alpha: 0.38 + Math.random() * 0.36,
+    soft: Math.random() < 0.35,
   }));
 }
 
@@ -114,7 +181,10 @@ function drawSnowFrame(ts = 0) {
     if (!reducedMotion) {
       f.y += f.vy;
       f.x += f.vx + Math.sin(t * 0.9 + f.phase) * f.sway;
-      if (f.y > h + 8) { f.y = -8; f.x = Math.random() * w; }
+      if (f.y > h + 8) {
+        f.y = -8;
+        f.x = Math.random() * w;
+      }
       if (f.x < -10) f.x = w + 8;
       if (f.x > w + 10) f.x = -8;
     }
@@ -128,14 +198,19 @@ function drawSnowFrame(ts = 0) {
 
 function syncSnow() {
   const active = isSnowActive();
+  const row = snowOnBtn?.closest(".setting-row");
+  if (row) row.hidden = !inHolidayWindow;
   document.documentElement.classList.toggle("is-holiday", active);
   snowOnBtn?.classList.toggle("is-active", snowPref);
   snowOffBtn?.classList.toggle("is-active", !snowPref);
-  if (snowRaf) { cancelAnimationFrame(snowRaf); snowRaf = null; }
+  if (snowRaf) {
+    cancelAnimationFrame(snowRaf);
+    snowRaf = null;
+  }
   if (!snowCanvas) return;
   if (active) {
     resizeSnowCanvas();
-    if (snowFlakes.length === 0) initFlakes(28);
+    if (snowFlakes.length === 0) initFlakes(24);
     drawSnowFrame(0);
   } else {
     const ctx = snowCanvas.getContext("2d");
@@ -143,28 +218,39 @@ function syncSnow() {
   }
 }
 
-window.addEventListener("resize", () => { if (isSnowActive()) resizeSnowCanvas(); });
+window.addEventListener("resize", () => {
+  if (isSnowActive()) resizeSnowCanvas();
+});
 
-const MIC_SVG = `
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-    <line x1="12" x2="12" y1="19" y2="22" />
-  </svg>
-`;
+const MIC_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" x2="12" y1="19" y2="22" /></svg>`;
 const EQ_HTML = `<span class="eq-bars"><i></i><i></i><i></i></span>`;
-const SPINNER_SVG = `
-  <svg class="spin-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
-    <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-  </svg>
-`;
+const SPINNER_SVG = `<svg class="spin-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg>`;
 const ALLOW_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>`;
 const PAUSE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>`;
 const RETRY_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 8v4m0 4h.01" /></svg>`;
 
 let currentState = null;
+let currentSummary = null;
+let currentTotals = null;
 let currentView = "shield";
 let lastPrimaryTab = "shield";
+let backendOnline = false;
+let sarvamReady = false;
+let demoServerAvailable = false;
+let activeTabUrl = "";
+let activeMerchantHint = null;
+let pageState = { state: "unsupported" }; // unsupported | merchant_browsing | product_browsing | cart_detected | checkout_detected | incomplete_checkout
+
+let activePort = null;
+let currentTab = null;
+let panelWindow = null;
+let localCart = null;
+let budgetDraft = "";
+let changes = [];
+let refreshSeq = 0;
+let connectSeq = 0;
+let contextSeq = 0;
+
 let mediaRecorder = null;
 let activeStream = null;
 let recordedChunks = [];
@@ -175,73 +261,687 @@ let recordStartTs = 0;
 let resetArmed = false;
 let resetTimeout = null;
 let countdownTimer = null;
+let lastAudioData = null;
+let activeSound = null;
+let isMuted = false;
+let autoPlayAudio = false;
+let askHistory = [];
+let lastScannedDraft = null;
+let lastBackendStatusText = "Checking…";
 
 function formatPaise(paise) {
   const abs = Math.max(0, Math.round(Number(paise) || 0));
   const r = Math.floor(abs / 100);
   const p = abs % 100;
-  return p === 0 ? `₹${r.toLocaleString("en-IN")}` : `₹${r.toLocaleString("en-IN")}.${String(p).padStart(2, "0")}`;
+  return p === 0
+    ? `₹${r.toLocaleString("en-IN")}`
+    : `₹${r.toLocaleString("en-IN")}.${String(p).padStart(2, "0")}`;
 }
 
 function escapeHtml(s) {
-  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-
-function getLogoPath(size, theme) {
-  return `icons/icon${size}-${theme === "dark" ? "dark" : "light"}.png`;
-}
-
-function getMascotPath(theme) {
-  return `icons/mascot-${theme === "dark" ? "dark" : "light"}.png`;
+  return String(s ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+  );
 }
 
 function applyTheme(theme) {
   const mode = theme === "dark" ? "dark" : "light";
   document.documentElement.setAttribute("data-theme", mode);
-  if (brandLogoEl) brandLogoEl.src = getLogoPath(48, mode);
-  const idleImg = document.getElementById("idle-mascot");
-  if (idleImg) idleImg.src = getMascotPath(mode);
+  if (brandLogoEl) brandLogoEl.src = "icons/rukpay-wordmark-" + mode + ".png";
+  themeLightBtn.setAttribute("aria-pressed", String(mode === "light"));
+  themeDarkBtn.setAttribute("aria-pressed", String(mode === "dark"));
   themeLightBtn?.classList.toggle("is-active", mode === "light");
   themeDarkBtn?.classList.toggle("is-active", mode === "dark");
 }
 
+function updateStatusDrawer() {
+  const siteMerchant = activeMerchantHint || StoreHelpers?.detectMerchantFromUrl?.(activeTabUrl);
+  if (stSiteEl) stSiteEl.textContent = siteMerchant ? `${siteMerchant} connected` : (activeTabUrl ? "Unsupported site" : "No tab");
+
+  const cartLabels = {
+    unsupported: "Inactive",
+    merchant_browsing: "Listening for cart",
+    product_browsing: "Product visible",
+    cart_detected: "Cart detected",
+    checkout_detected: "Bill X-Ray active",
+    incomplete_checkout: "Incomplete bill",
+  };
+  if (stCartEl) stCartEl.textContent = localCart ? cartLabels[pageState.state] || "Bill detected" : cartLabels[pageState.state] || "Idle";
+  if (stBackendEl) stBackendEl.textContent = backendOnline ? "Online" : "Offline (local mode)";
+  if (stAiEl) stAiEl.textContent = sarvamReady ? "Configured" : backendOnline ? "Key missing" : "Unavailable";
+
+  if (navigator.permissions?.query) {
+    navigator.permissions
+      .query({ name: "microphone" })
+      .then((p) => {
+        if (!stMicEl) return;
+        stMicEl.textContent = p.state === "granted" ? "Allowed" : p.state === "denied" ? "Blocked" : "Ask on use";
+      })
+      .catch(() => {
+        if (stMicEl) stMicEl.textContent = currentState?.micGrantedAt ? "Allowed" : "Ask on use";
+      });
+  } else if (stMicEl) {
+    stMicEl.textContent = currentState?.micGrantedAt ? "Allowed" : "Ask on use";
+  }
+
+  // Honest topbar summary label (never misleading "Ready" when offline!)
+  if (sarvamReady && backendOnline) {
+    connLabel.textContent = siteMerchant ? `${siteMerchant}` : "AI online";
+    connBadge.className = "status-inline status-ok status-trigger";
+  } else if (backendOnline) {
+    connLabel.textContent = "Local mode";
+    connBadge.className = "status-inline status-warn status-trigger";
+  } else {
+    connLabel.textContent = siteMerchant ? `${siteMerchant} · Local` : "Offline";
+    connBadge.className = "status-inline status-warn status-trigger";
+  }
+}
+
 function switchView(view) {
+  if (view !== "shield" && isRecording) cancelRecording();
   currentView = view;
   const isSettings = view === "settings";
   if (!isSettings) lastPrimaryTab = view;
   viewShield.classList.toggle("hidden", view !== "shield");
   viewActivity.classList.toggle("hidden", view !== "activity");
+  viewInsights.classList.toggle("hidden", view !== "insights");
   viewSettings.classList.toggle("hidden", view !== "settings");
-  voiceDock.classList.toggle("hidden", view !== "shield");
+  const showDock = view === "shield" && isCartFresh(currentState?.lastIntercept);
+  voiceDock.classList.toggle("hidden", !showDock);
+  shieldFooter.classList.toggle("hidden", showDock);
   tabShieldBtn.classList.toggle("is-active", view === "shield");
   tabShieldBtn.setAttribute("aria-selected", String(view === "shield"));
   tabActivityBtn.classList.toggle("is-active", view === "activity");
   tabActivityBtn.setAttribute("aria-selected", String(view === "activity"));
+  tabInsightsBtn.classList.toggle("is-active", view === "insights");
+  tabInsightsBtn.setAttribute("aria-selected", String(view === "insights"));
   settingsToggleBtn.setAttribute("aria-expanded", String(isSettings));
+  if (view === "insights") renderInsights();
 }
 
-function buildIdleHtml(theme) {
-  return `
-    <div class="idle">
-      <div class="idle-mascot-wrap">
-        <img id="idle-mascot" class="idle-mascot" src="${getMascotPath(theme)}" alt="" aria-hidden="true" />
-        <svg class="holiday-cap" viewBox="0 0 64 44" aria-hidden="true">
-          <path d="M16 30 C19 9, 41 6, 52 24 Z" fill="#c23817" />
-          <path d="M21 15 C14 14, 9 18, 8 24" fill="none" stroke="#c23817" stroke-width="9" stroke-linecap="round" />
-          <circle cx="8" cy="25" r="5" fill="#f8fafc" stroke="#d4d9e1" stroke-width="1.4" />
-          <ellipse cx="34" cy="29" rx="19" ry="5.2" transform="rotate(-9 34 29)" fill="#f8fafc" stroke="#d4d9e1" stroke-width="1.4" />
-        </svg>
-      </div>
-      <h2 class="idle-title">Ready to check your cart?</h2>
-      <p class="idle-desc">
-        Open a supported checkout or try the demo at <code>localhost:8000</code> to review fees before you pay.
-      </p>
-      <p class="idle-stores">
-        ${stores.map(storeIcon).join("")}
-      </p>
-    </div>
-  `;
+function billChanges(old, next) {
+  if (CartDiff) return CartDiff.diffBills(old, next).notes;
+  return [];
 }
+
+function getEffectiveBudgetPaise() {
+  if (budgetDraft !== "" && Number.isFinite(Number(budgetDraft)) && Number(budgetDraft) >= 0) {
+    return Math.round(Number(budgetDraft) * 100);
+  }
+  return currentState?.budgetLimitPaise ?? null;
+}
+
+function renderBudgetPill(limitPaise, totalPaise = null, removablePaise = 0) {
+  if (limitPaise == null) {
+    return `<div class="budget-strip"><span>No shopping budget set</span><button type="button" class="link-quiet" data-focus-budget>Set budget</button></div>`;
+  }
+  if (totalPaise == null) {
+    return `<div class="budget-strip"><span>Shopping budget</span><span class="budget-strip-val">${formatPaise(limitPaise)}</span></div>`;
+  }
+  const ev = BudgetEngine.evaluateBudget({ totalPaise, removablePaise, limitPaise });
+  const over = !ev.underBefore;
+  const pct = Math.min(100, ev.pctUsed);
+  const msg = ev.before_delta === 0 || ev.deltaBeforePaise === 0
+    ? "On budget"
+    : over
+      ? `${formatPaise(Math.abs(ev.deltaBeforePaise))} over`
+      : `${formatPaise(ev.deltaBeforePaise)} left`;
+  return `
+    <div class="budget-strip" style="display:block;">
+      <div style="display:flex;justify-content:space-between;gap:8px;">
+        <span>Budget ${formatPaise(limitPaise)} · ${ev.pctUsed}% used</span>
+        <strong style="color:${over ? "var(--danger)" : "var(--ok)"};">${msg}</strong>
+      </div>
+      <div class="budget-bar"><div class="budget-bar-fill ${over ? "over" : ""}" style="width:${pct}%"></div></div>
+      ${ev.removalBringsUnder ? `<div class="fine" style="margin:4px 0 0;color:var(--ok);">Removing ${formatPaise(removablePaise)} optional extras brings you ${formatPaise(ev.deltaAfterPaise)} under budget.</div>` : ""}
+    </div>`;
+}
+
+function buildQuickActions(includeScan = true) {
+  return `<div class="quick-actions">
+    <button type="button" class="qa-btn" data-open-drawer="ask">Ask RukPay</button>
+    ${includeScan ? `<button type="button" class="qa-btn" data-open-drawer="scan">Scan a bill</button>` : ""}
+  </div>`;
+}
+
+function buildStoreGrid() {
+  return `<h2 class="shop-head">Supported stores</h2>
+    <div class="stores">${stores.map((n) => `<a href="${shops[n]}" target="_blank" rel="noopener noreferrer">${storeIcon(n)}<span>${n}</span></a>`).join("")}</div>`;
+}
+
+// STATE 1 — Unsupported Website
+function buildIdleHtml() {
+  const host = StoreHelpers?.safeHostname?.(activeTabUrl);
+  const statusLine = host
+    ? `<strong>${escapeHtml(host)}</strong> isn’t a supported checkout site yet.`
+    : "Open a cart on a supported store, then check the visible order summary.";
+  const budgetPaise = getEffectiveBudgetPaise();
+  return `<div class="start">
+    <section class="welcome">
+      <img src="icons/checkout-bot.png" alt="">
+      <h1>Pause before<br>you pay<span>.</span></h1>
+      <p>See what’s in your bill before you place an order.</p>
+    </section>
+    <button class="call" data-scan>Check this tab</button>
+    <p class="note" role="status" id="hint">${statusLine}</p>
+    ${renderBudgetPill(budgetPaise)}
+    ${buildQuickActions(true)}
+    ${buildStoreGrid()}
+    <p class="fine">Bill details are read locally on this device. No payment data is ever collected.</p>
+    <a class="sample" href="${escapeHtml(currentState?.apiBase || "http://localhost:8000")}/#demo" target="_blank" rel="noopener noreferrer" ${demoServerAvailable ? "" : "hidden"}>Try a sample checkout</a>
+  </div>`;
+}
+
+// STATE 2 — Merchant Detected (browsing, no cart visible yet)
+function buildMerchantBrowsingHtml(snap) {
+  const budgetPaise = getEffectiveBudgetPaise();
+  return `<div class="start">
+    <div class="state-card">
+      <div class="state-card-head">
+        <span class="state-title">${storeIcon(snap.merchant)}${escapeHtml(snap.merchant)} connected</span>
+        <span class="state-pill ok">Watching</span>
+      </div>
+      <p class="fine" style="margin:4px 0 0;">You are currently browsing ${escapeHtml(snap.merchant)}. Add products to your cart — RukPay will automatically review your bill when it becomes visible.</p>
+      ${renderBudgetPill(budgetPaise)}
+    </div>
+    <button class="call" data-scan>Check this tab</button>
+    <p class="note" role="status" id="hint">${escapeHtml(snap.hint || "Open your cart drawer or checkout page when ready.")}</p>
+    ${buildQuickActions(true)}
+    <div class="quick-actions" style="margin-top:-2px;">
+      <button type="button" class="qa-btn" data-go-tab="activity">View activity</button>
+      <button type="button" class="qa-btn" data-go-tab="settings">Language &amp; budget</button>
+    </div>
+    <p class="fine">No products or totals are fabricated while you browse.</p>
+  </div>`;
+}
+
+// STATE 3 — Product Browsing (visible product & price only)
+function buildProductBrowsingHtml(snap) {
+  const p = snap.product;
+  const budgetPaise = getEffectiveBudgetPaise();
+  const fit = BudgetEngine.evaluateProductFit({
+    pricePaise: p.price_paise,
+    shoppingBudgetPaise: budgetPaise,
+    dailyLimitPaise: currentState?.dailyLimitPaise ?? null,
+  });
+  let fitHtml = "";
+  if (fit?.fitsShoppingBudget === true) {
+    fitHtml = `<p class="fine" style="color:var(--ok);margin:6px 0 0;">Fits your ${formatPaise(budgetPaise)} budget (${formatPaise(fit.shoppingRemainingPaise)} remaining before fees).</p>`;
+  } else if (fit?.fitsShoppingBudget === false) {
+    fitHtml = `<p class="fine" style="color:var(--danger);margin:6px 0 0;">${formatPaise(Math.abs(fit.shoppingRemainingPaise))} over your ${formatPaise(budgetPaise)} budget (before delivery/fees).</p>`;
+  } else {
+    fitHtml = `<p class="fine" style="margin:6px 0 0;">Set a shopping budget in Settings to check if this fits.</p>`;
+  }
+  return `<div class="start">
+    <div class="state-card">
+      <div class="state-card-head">
+        <span class="state-title">${storeIcon(snap.merchant)}${escapeHtml(snap.merchant)}</span>
+        <span class="state-pill">Product page</span>
+      </div>
+      <div style="font-weight:700;font-size:14px;margin-top:6px;">${escapeHtml(p.name)}</div>
+      <div style="font-size:24px;font-weight:800;letter-spacing:-0.03em;margin-top:2px;">${formatPaise(p.price_paise)}</div>
+      ${fitHtml}
+    </div>
+    <button class="call" data-scan>Check cart on this tab</button>
+    <p class="note" role="status" id="hint">Add to cart to inspect delivery, platform &amp; optional fees.</p>
+    ${buildQuickActions(true)}
+    <button type="button" class="qa-btn" style="width:100%;" data-ask-prompt="Does ${escapeHtml(p.name)} at ${formatPaise(p.price_paise)} fit my shopping budget?">Ask RukPay about this item</button>
+  </div>`;
+}
+
+// STATE 6 — Incomplete Checkout
+function buildIncompleteHtml(snap) {
+  const missingList = (snap.missing || ["Single visible payable total"])
+    .map((m) => `<li>${escapeHtml(m)}</li>`)
+    .join("");
+  return `<div class="start">
+    <div class="state-card">
+      <div class="state-card-head">
+        <span class="state-title">${storeIcon(snap.merchant)}${escapeHtml(snap.merchant)}</span>
+        <span class="state-pill warn">Incomplete bill</span>
+      </div>
+      <p class="fine" style="margin:4px 0 0;">RukPay detected a checkout screen, but could not verify:</p>
+      <ul class="missing-list">${missingList}</ul>
+      <p class="fine" style="margin:4px 0 0;">${escapeHtml(snap.hint || "Expand the bill summary so one payable total is visible, then refresh.")}</p>
+    </div>
+    <button class="call" data-scan>Refresh</button>
+    <p class="note" role="status" id="hint">${snap.conflict ? "Several totals are visible. Expand one bill, then refresh." : "Scroll to the order summary or upload a screenshot below."}</p>
+    <div class="quick-actions">
+      <button type="button" class="qa-btn" data-open-drawer="scan">Upload screenshot</button>
+      <button type="button" class="qa-btn" data-open-manual="1">Manual bill entry</button>
+    </div>
+  </div>`;
+}
+
+// STATE 4 & 5 — Cart & Checkout (Bill X-Ray)
+function receipt(cart) {
+  const signed = (n) => (n < 0 ? "−" : "") + formatPaise(Math.abs(n));
+  const row = (k, v) =>
+    `<div class="entry"><span>${escapeHtml(k)}</span><b>${escapeHtml(v)}</b></div>`;
+  const rows = cart.items
+    .map((it) =>
+      row(
+        [it.name, it.variant].filter(Boolean).join(" · ") + (it.qty ? " × " + it.qty : ""),
+        it.price === null
+          ? "—"
+          : formatPaise(it.price) +
+              (it.kind === "each" ? " ea." : it.kind === "shown" ? " shown" : ""),
+      ),
+    )
+    .join("");
+
+  const renderFeeRow = (f) =>
+    `<div class="charge">${row(f.label, signed(f.amount_paise))}${
+      f.target
+        ? `<button class="locate" data-show="${escapeHtml(f.target)}" aria-label="Show ${escapeHtml(f.label)} in store">Show in store</button>`
+        : ""
+    }</div>`;
+
+  const mandatoryFees = cart.fees.filter((f) => f.category === "required_charge" || !f.category);
+  const taxFees = cart.fees.filter((f) => f.category === "tax");
+  const optionalFees = cart.fees.filter((f) => f.category === "optional_addon");
+  const discountFees = cart.fees.filter((f) => f.category === "discount");
+
+  const summary = FeeClassifier ? FeeClassifier.summarizeBreakdown(cart) : null;
+  const gap =
+    (cart.subtotal ?? cart.computed) == null
+      ? null
+      : cart.total - (cart.subtotal ?? cart.computed) - cart.fees.reduce((n, f) => n + f.amount_paise, 0);
+
+  const isCheckout = cart.state === "checkout_detected" || cart.fees.length > 0;
+  const badgeText = isCheckout ? "Bill X-Ray" : "Cart";
+
+  return `<div class="real">
+    <div class="receipt-head">
+      <strong>${storeIcon(cart.merchant)}${escapeHtml(cart.merchant)} <span class="state-pill ${isCheckout ? "ok" : ""}" style="margin-left:4px;">${badgeText}</span></strong>
+      <button class="refresh-tab" data-scan>Refresh</button>
+    </div>
+    <div id="bill-status" class="fine" role="status"></div>
+    <div class="due"><span>Order total</span><strong>${formatPaise(cart.total)}</strong></div>
+    ${changes.length ? `<section class="changes" role="status"><b>What changed?</b><p>${escapeHtml(changes.join(" · "))}</p></section>` : ""}
+
+    <h3>In your cart</h3>
+    ${rows || '<p class="fine">Product names aren’t visible in this layout. Review them in the store.</p>'}
+
+    <h3>Bill X-Ray</h3>
+    ${cart.subtotal != null ? row("Item subtotal", formatPaise(cart.subtotal)) : ""}
+    ${cart.computed != null && cart.subtotal == null ? row("Calculated item total", signed(cart.computed)) : ""}
+    ${cart.computed != null && cart.subtotal != null && cart.computed !== cart.subtotal ? row("Item subtotal difference", signed(cart.subtotal - cart.computed)) : ""}
+
+    ${mandatoryFees.length ? `<div class="xray-group"><div class="xray-group-label">Mandatory charges</div>${mandatoryFees.map(renderFeeRow).join("")}</div>` : ""}
+    ${taxFees.length ? `<div class="xray-group"><div class="xray-group-label">Taxes</div>${taxFees.map(renderFeeRow).join("")}</div>` : ""}
+    ${optionalFees.length ? `<div class="xray-group"><div class="xray-group-label">Optional / user-selected extras</div>${optionalFees.map(renderFeeRow).join("")}</div>` : ""}
+    ${discountFees.length ? `<div class="xray-group"><div class="xray-group-label">Coupons &amp; discounts</div>${discountFees.map(renderFeeRow).join("")}</div>` : ""}
+    ${!cart.fees.length ? '<p class="fine">No individual charges identified.</p>' : ""}
+    ${gap ? row("Unexplained difference", signed(gap)) : ""}
+    ${summary?.confirmedRemovablePaise > 0 ? row("Possible revised total", formatPaise(summary.revisedPaise)) : ""}
+
+    <p class="fine">Read-only snapshot. Change quantities and add-ons in the store. Check the final total there.</p>
+
+    <form id="limit-form">
+      <label for="limit">Check my budget</label>
+      <div><input id="limit" type="number" min="0" max="5000000" step=".01" placeholder="Limit in ₹" required><button class="flat-btn">Check</button></div>
+      <output aria-live="polite"></output>
+    </form>
+
+    <div class="quick-actions" style="margin-bottom:6px;">
+      <button type="button" class="qa-btn" data-open-drawer="ask">Ask RukPay</button>
+      <button type="button" class="qa-btn" data-open-drawer="scan">Scan bill</button>
+    </div>
+
+    ${cart.subtotal != null
+      ? `<button class="call" id="ask">Explain my bill with Sarvam</button><p class="fine">Sends the store, totals and recognised fees to your configured server and Sarvam. Product names stay here.</p>`
+      : '<p class="fine">AI bill review needs a visible subtotal and total.</p>'}
+    <div id="ai-result" role="status"></div>
+  </div>`;
+}
+
+function signedSummary(s) {
+  return [
+    s.merchant + " total " + formatPaise(s.total),
+    s.subtotal == null ? "" : "Subtotal " + formatPaise(s.subtotal),
+    ...s.fees.map(
+      (f) => f.label + " " + (f.amount_paise < 0 ? "minus " : "") + formatPaise(Math.abs(f.amount_paise)),
+    ),
+  ]
+    .filter(Boolean)
+    .join(". ");
+}
+
+function localEntry(s) {
+  const id = "cart-" + s.merchant + "-" + s.session;
+  return {
+    ...s,
+    total: s.total / 100,
+    subtotal: s.subtotal == null ? null : s.subtotal / 100,
+    products: s.items,
+    raw: s,
+    source: "merchant_dom",
+    cartId: id,
+    tabId: currentTab,
+    capturedAt: Date.now(),
+    summary_text: signedSummary(s),
+    junk_total: s.subtotal == null ? 0 : Math.max(0, s.total - s.subtotal) / 100,
+    breakdown: {
+      total_before_paise: s.total,
+      items_subtotal_paise: s.subtotal,
+      rows: s.fees.map((r) => ({ ...r, active: true })),
+      items: [],
+    },
+  };
+}
+
+function setupReceipt(last) {
+  const form = document.querySelector("#limit-form");
+  const input = form.querySelector("input");
+  input.value = budgetDraft || (currentState?.budgetLimitPaise != null ? String(currentState.budgetLimitPaise / 100) : "");
+  function updateBudget() {
+    budgetDraft = input.value;
+    if (!budgetDraft || !input.validity.valid) {
+      form.querySelector("output").textContent = "";
+      return;
+    }
+    const gap = Math.round(Number(input.value) * 100) - last.raw.total;
+    form.querySelector("output").textContent =
+      gap === 0
+        ? "Exactly on budget."
+        : formatPaise(Math.abs(gap)) + (gap < 0 ? " over budget." : " under budget.");
+  }
+  input.oninput = updateBudget;
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    updateBudget();
+  };
+  updateBudget();
+
+  const ask = document.querySelector("#ask");
+  if (!ask) return;
+  ask.onclick = async () => {
+    const target = document.querySelector("#ai-result");
+    const snap = contextSeq;
+    ask.disabled = true;
+    target.textContent = "Reviewing charges…";
+    try {
+      const data = await ApiClient.intercept(currentState.apiBase, {
+        merchant: last.merchant,
+        source: "merchant_dom",
+        fees: last.fees.map(({ target: _t, ...fee }) => fee),
+        subtotal_paise: last.raw.subtotal,
+        total_paise: last.raw.total,
+        budget_limit_paise: getEffectiveBudgetPaise(),
+        language_code: langSelect.value,
+        hour_local: new Date().getHours(),
+        include_audio: true,
+      });
+      if (snap !== contextSeq || !target.isConnected) return;
+      if (!data?.analysis?.voice_script && !data?.summary_text) throw new Error("Empty response");
+      target.textContent = data.analysis?.voice_script || data.summary_text;
+      if (data.audio?.audio_base64) {
+        registerAudio(data.audio, { autoPlay: autoPlayAudio });
+        const play = document.createElement("button");
+        play.className = "flat-btn";
+        play.textContent = "Play alert";
+        play.onclick = () => playCurrentAudio();
+        target.append(play);
+      }
+    } catch {
+      target.textContent = "AI unavailable. Check your backend in Settings. Your local bill is still available.";
+    } finally {
+      ask.disabled = false;
+    }
+  };
+}
+
+function registerAudio(audioObj, { autoPlay = false } = {}) {
+  if (!audioObj?.audio_base64) return;
+  lastAudioData = audioObj;
+  audioBarEl.classList.remove("hidden");
+  audioStatusEl.textContent = audioObj.model ? `${audioObj.model}` : "Ready";
+  if (autoPlay && !isMuted) playCurrentAudio();
+}
+
+function playCurrentAudio() {
+  if (!lastAudioData?.audio_base64 || isMuted) {
+    if (isMuted) audioStatusEl.textContent = "Muted";
+    return;
+  }
+  stopCurrentAudio();
+  const audio = new Audio(`data:${lastAudioData.mime_type || "audio/wav"};base64,${lastAudioData.audio_base64}`);
+  activeSound = audio;
+  audioStatusEl.textContent = "Playing…";
+  audio.onended = () => {
+    audioStatusEl.textContent = "Replay ready";
+  };
+  audio.onerror = () => {
+    audioStatusEl.textContent = "Playback failed";
+  };
+  audio.play().catch(() => {
+    audioStatusEl.textContent = "Tap Play to listen";
+  });
+}
+
+function stopCurrentAudio() {
+  if (activeSound) {
+    activeSound.pause();
+    activeSound.currentTime = 0;
+    activeSound = null;
+  }
+  if (lastAudioData) audioStatusEl.textContent = "Stopped";
+}
+
+function playBase64Audio(base64, mimeType = "audio/wav") {
+  registerAudio({ audio_base64: base64, mime_type: mimeType }, { autoPlay: !isMuted });
+}
+
+function renderActiveStageHtml() {
+  if (pageState.state === "merchant_browsing") return buildMerchantBrowsingHtml(pageState);
+  if (pageState.state === "product_browsing") return buildProductBrowsingHtml(pageState);
+  if (pageState.state === "incomplete_checkout") return buildIncompleteHtml(pageState);
+  return buildIdleHtml();
+}
+
+function resetContext(sameCart = false) {
+  if (!sameCart) {
+    viewShield.scrollTop = 0;
+    budgetDraft = "";
+    changes = [];
+  }
+  refreshSeq++;
+  clearInterval(countdownTimer);
+  typedSendBtn.textContent = "Check";
+  typedDefenseInput.setCustomValidity("");
+  rebuttalEl.replaceChildren();
+  translatedBoxEl.replaceChildren();
+  contextSeq++;
+  stopCurrentAudio();
+  lastAudioData = null;
+  audioBarEl.classList.add("hidden");
+  if (mediaRecorder) {
+    mediaRecorder.onstop = null;
+    mediaRecorder.ondataavailable = null;
+    mediaRecorder.onerror = null;
+  }
+  cleanupMicStream();
+  setMicIdle();
+  typedDefenseInput.value = "";
+  activeCartEl.classList.remove("is-active");
+  viewShield.classList.remove("merchant-view");
+  rebuttalEl.classList.add("hidden");
+  translatedBoxEl.classList.add("hidden");
+  translateBtn.disabled = false;
+  translateLabelEl.textContent = "Translate breakdown";
+  if (currentState) currentState.lastIntercept = null;
+  activeCartEl.innerHTML = renderActiveStageHtml();
+  replayRowEl.classList.add("hidden");
+  viewShield.classList.remove("has-cart");
+  voiceDock.classList.add("hidden");
+  shieldFooter.classList.toggle("hidden", currentView !== "shield");
+  updateStatusDrawer();
+}
+
+function clearTab() {
+  connectSeq++;
+  activePort?.disconnect();
+  activePort = null;
+  localCart = null;
+  pageState = { state: "unsupported" };
+  activeMerchantHint = null;
+  resetContext();
+}
+
+async function followTab(manual = false) {
+  clearTab();
+  const seq = connectSeq;
+  const [tab] = await chrome.tabs.query(
+    panelWindow == null ? { active: true, currentWindow: true } : { active: true, windowId: panelWindow },
+  );
+  if (seq !== connectSeq || tab?.id == null) return;
+  panelWindow = tab.windowId;
+  currentTab = tab.id;
+  activeTabUrl = tab.url || "";
+  activeMerchantHint = StoreHelpers?.detectMerchantFromUrl?.(activeTabUrl) || null;
+  if (activeMerchantHint) {
+    pageState = { state: "merchant_browsing", merchant: activeMerchantHint };
+  }
+  await refresh();
+  if (seq !== connectSeq) return;
+  function hint(msg) {
+    const h = document.querySelector("#hint");
+    if (h) h.textContent = msg;
+  }
+  if (manual) hint("Reading the visible bill…");
+  let port;
+  try {
+    port = chrome.tabs.connect(tab.id, { name: "rukpay-bill", frameId: 0 });
+  } catch {
+    updateStatusDrawer();
+    if (manual || activeTabUrl.startsWith("https:")) {
+      hint("Can’t access this bill. Check site access in Chrome, reload the cart and retry.");
+    }
+    return;
+  }
+  activePort = port;
+  port.onMessage.addListener(async ({ result }) => {
+    if (seq !== connectSeq) return;
+    if (!result || result.conflict || result.state === "incomplete_checkout") {
+      localCart = null;
+      pageState = result
+        ? { ...result, state: "incomplete_checkout", merchant: result.merchant || activeMerchantHint || "Checkout" }
+        : { state: activeMerchantHint ? "merchant_browsing" : "unsupported", merchant: activeMerchantHint };
+      resetContext();
+      if (result?.conflict) {
+        hint("Several totals are visible. Expand one bill, then refresh.");
+        const scanBtn = activeCartEl.querySelector("[data-scan]");
+        if (scanBtn) scanBtn.textContent = "Refresh";
+      } else if (!result) {
+        hint("Open a cart with one visible order total, then check again.");
+      }
+      checkBackendHealth(currentState?.apiBase || "http://localhost:8000");
+      return;
+    }
+
+    if (result.state === "merchant_browsing" || result.state === "product_browsing") {
+      localCart = null;
+      pageState = result;
+      activeMerchantHint = result.merchant;
+      resetContext();
+      updateStatusDrawer();
+      checkBackendHealth(currentState?.apiBase || "http://localhost:8000");
+      return;
+    }
+
+    // Cart or Checkout detected!
+    pageState = { ...result, state: result.state || (result.fees?.length ? "checkout_detected" : "cart_detected") };
+    activeMerchantHint = result.merchant;
+    window.dispatchEvent(new Event("rukpay:bill"));
+    const old = localCart?.raw;
+    const same = old && old.session === result.session && old.merchant === result.merchant;
+    if (same && JSON.stringify(old) === JSON.stringify(result)) {
+      const status = document.querySelector("#bill-status");
+      if (status) status.textContent = "Bill checked. No changes.";
+      updateStatusDrawer();
+      return;
+    }
+    if (same) changes = billChanges(old, result);
+    resetContext(same);
+    localCart = localEntry(result);
+    refresh();
+    if (!same) {
+      const sum = FeeClassifier ? FeeClassifier.summarizeBreakdown(result) : {};
+      chrome.runtime
+        .sendMessage({
+          type: "LOCAL_REVIEW",
+          merchant: result.merchant,
+          session: result.session,
+          totalPaise: result.total || 0,
+          platformPaise: sum.platformPaise || 0,
+          deliveryPaise: sum.deliveryPaise || 0,
+          optionalPaise: sum.optionalPaise || 0,
+          extraChargesPaise: (sum.mandatoryPaise || 0) + (sum.taxesPaise || 0) + (sum.optionalPaise || 0),
+        })
+        .catch(() => {});
+    }
+  });
+  port.onDisconnect.addListener(() => {
+    void chrome.runtime.lastError;
+    if (seq !== connectSeq) return;
+    activePort = null;
+    if (localCart) {
+      localCart = null;
+      pageState = { state: activeMerchantHint ? "merchant_browsing" : "unsupported", merchant: activeMerchantHint };
+      resetContext();
+    }
+    updateStatusDrawer();
+    if (manual || tab.url?.startsWith("https:")) {
+      hint("Can’t access this bill. Check site access in Chrome, reload the cart and retry.");
+    }
+  });
+}
+
+activeCartEl.addEventListener("click", (e) => {
+  const target = e.target.closest("[data-show]");
+  if (target) activePort?.postMessage({ show: target.dataset.show });
+  if (e.target.closest("[data-scan]")) {
+    const status = document.getElementById("bill-status");
+    if (activePort && localCart && status) {
+      status.textContent = "Checking…";
+      activePort.postMessage({ refresh: true });
+    } else {
+      followTab(true);
+    }
+  }
+  const openDrawer = e.target.closest("[data-open-drawer]");
+  if (openDrawer) openOverlayDrawer(openDrawer.dataset.openDrawer);
+  if (e.target.closest("[data-open-manual]")) {
+    openOverlayDrawer("scan");
+    setScanTab("manual");
+  }
+  const goTab = e.target.closest("[data-go-tab]");
+  if (goTab) switchView(goTab.dataset.goTab);
+  if (e.target.closest("[data-focus-budget]")) {
+    switchView("settings");
+    setTimeout(() => prefBudgetInput?.focus(), 60);
+  }
+  const askPrompt = e.target.closest("[data-ask-prompt]");
+  if (askPrompt) {
+    openOverlayDrawer("ask");
+    askInput.value = askPrompt.dataset.askPrompt;
+    askInput.focus();
+  }
+});
+
+chrome.tabs.onActivated.addListener((info) => {
+  if (panelWindow == null || info?.windowId == null || info.windowId === panelWindow) followTab();
+});
+chrome.tabs.onRemoved.addListener((id) => {
+  if (id === currentTab) followTab();
+});
+chrome.tabs.onUpdated.addListener((id, change) => {
+  if (id !== currentTab) return;
+  if (change.status === "loading") clearTab();
+  if (change.status === "complete") followTab();
+});
 
 function formatRemaining(unlockAt) {
   const diffMs = Math.max(0, Number(unlockAt || 0) - Date.now());
@@ -266,22 +966,17 @@ function cleanupMicStream() {
     activeStream = null;
   }
   isRecording = false;
+  document.getElementById("cancel-mic").hidden = true;
   mediaRecorder = null;
 }
 
 window.addEventListener("pagehide", cleanupMicStream);
 window.addEventListener("beforeunload", cleanupMicStream);
 
-function playBase64Audio(base64, mimeType = "audio/wav") {
-  if (!base64) return;
-  const audio = new Audio(`data:${mimeType};base64,${base64}`);
-  audio.play().catch(() => {});
-}
-
 function isCartFresh(intercept) {
   if (!intercept || !intercept.merchant) return false;
+  if (intercept === localCart) return true;
   const ageMs = Date.now() - Number(intercept.capturedAt || 0);
-  // Treat carts older than 30 minutes as stale
   return ageMs <= 30 * 60 * 1000;
 }
 
@@ -290,38 +985,34 @@ function setDefenseEnabled(enabled, hintText) {
   typedDefenseInput.disabled = !enabled;
   typedSendBtn.disabled = !enabled;
   dockHintEl.textContent = hintText;
-  if (!enabled) {
-    micLabel.textContent = "Scan a cart first";
-  } else if (!isRecording) {
-    micLabel.textContent = "Hold or tap to speak";
-  }
+  if (!enabled) micLabel.textContent = "Scan a cart first";
+  else if (!isRecording) micLabel.textContent = "Tap to speak";
 }
 
 async function checkBackendHealth(apiBase) {
-  const cleaned = (apiBase || "http://localhost:8000").replace(/\/+$/, "");
+  const cleaned = ApiClient.cleanBase(apiBase);
   try {
-    const resp = await fetch(`${cleaned}/health`);
-    const data = await resp.json();
-    if (resp.ok && data.ready) {
-      connLabel.textContent = "Ready";
-      connBadge.className = "status-inline status-ok";
-      backendDetailEl.textContent = data.fallback_key_configured
+    const data = await ApiClient.health(cleaned);
+    backendOnline = true;
+    demoServerAvailable = data.service === "rukpay-checkout-intercept";
+    const sample = document.querySelector(".sample");
+    if (sample) sample.hidden = !demoServerAvailable;
+    if (data.ready) {
+      sarvamReady = true;
+      lastBackendStatusText = data.fallback_key_configured
         ? "Connected · Primary + backup key ready"
         : "Connected · Sarvam API key ready";
-    } else if (resp.ok) {
-      connLabel.textContent = "No key";
-      connBadge.className = "status-inline status-warn";
-      backendDetailEl.textContent = "Server up, but SARVAM_API_KEY is missing";
     } else {
-      connLabel.textContent = "Error";
-      connBadge.className = "status-inline status-warn";
-      backendDetailEl.textContent = `Server returned HTTP ${resp.status}`;
+      sarvamReady = false;
+      lastBackendStatusText = "Server up, but SARVAM_API_KEY is missing";
     }
   } catch {
-    connLabel.textContent = "Offline";
-    connBadge.className = "status-inline status-warn";
-    backendDetailEl.textContent = "Start backend with: python backend/main.py";
+    backendOnline = false;
+    sarvamReady = false;
+    lastBackendStatusText = "Start backend with: python backend/main.py";
   }
+  backendDetailEl.textContent = lastBackendStatusText;
+  updateStatusDrawer();
 }
 
 function renderFrozenList(vault) {
@@ -339,7 +1030,7 @@ function renderFrozenList(vault) {
             <span class="frozen-amt">${formatPaise(item.amountPaise)}</span>
             <button type="button" class="danger-link resume-pause-btn" data-cart-id="${escapeHtml(item.cartId)}">Resume</button>
           </div>
-        </div>`
+        </div>`,
       )
       .join("");
     frozenListEl.querySelectorAll(".resume-pause-btn").forEach((btn) => {
@@ -353,12 +1044,69 @@ function renderFrozenList(vault) {
   }
 }
 
+function renderInsights() {
+  const s = currentSummary;
+  const t = currentTotals;
+  if (!insightsContentEl) return;
+  if (!s || s.checkouts_this_week === 0) {
+    insightsContentEl.className = "radar-empty";
+    insightsContentEl.textContent = "No store checkouts recorded in the last 7 days. Open a store cart to build local spending insights.";
+    return;
+  }
+  const spendEntries = Object.entries(s.merchant_spend_paise || {}).sort((a, b) => b[1] - a[1]);
+  const maxSpend = Math.max(1, ...spendEntries.map(([, v]) => v));
+  const merchantBars = spendEntries
+    .map(
+      ([m, v]) => `<div class="m-bar-row">
+        <span>${storeIcon(m)}${escapeHtml(m)}</span>
+        <div class="m-bar-track"><div class="m-bar-fill" style="width:${Math.round((v / maxSpend) * 100)}%"></div></div>
+        <span class="m-bar-count">${formatPaise(v)}</span>
+      </div>`,
+    )
+    .join("");
+
+  const weeklyLimit = currentState?.weeklyLimitPaise ?? null;
+  let budgetRow = "";
+  if (weeklyLimit != null) {
+    const ev = BudgetEngine.evaluateBudget({ totalPaise: s.total_reviewed_paise || 0, limitPaise: weeklyLimit });
+    budgetRow = renderBudgetPill(weeklyLimit, s.total_reviewed_paise || 0);
+  }
+
+  insightsContentEl.className = "";
+  insightsContentEl.innerHTML = `
+    <div class="insight-grid">
+      <div class="insight-tile"><span>Reviewed (7d)</span><strong>${formatPaise(s.total_reviewed_paise || 0)}</strong></div>
+      <div class="insight-tile"><span>Verified saved</span><strong style="color:var(--ok);">${formatPaise(t?.liveVerifiedSavedPaise || 0)}</strong></div>
+      <div class="insight-tile"><span>Platform &amp; handling</span><strong>${formatPaise(s.platform_fees_paise || 0)}</strong></div>
+      <div class="insight-tile"><span>Delivery &amp; surge</span><strong>${formatPaise(s.delivery_fees_paise || 0)}</strong></div>
+      <div class="insight-tile"><span>Optional extras seen</span><strong>${formatPaise(s.optional_expenses_paise || 0)}</strong></div>
+      <div class="insight-tile"><span>Late-night (10p–3a)</span><strong>${s.late_night_checkouts}</strong></div>
+    </div>
+    ${budgetRow}
+    <h3 class="block-title" style="margin:12px 0 8px;">By merchant</h3>
+    <div class="merchant-bars" style="margin-top:0;border-top:0;padding-top:0;">${merchantBars || '<p class="muted-line">No merchant amounts captured yet.</p>'}</div>
+    <p class="fine" style="margin-top:12px;">All insights stay in local Chrome storage. Paused carts (${formatPaise(t?.activePausedPaise || 0)}) are excluded from verified savings.</p>
+  `;
+}
+
 function renderState(state, summary, totals) {
   currentState = state;
+  currentSummary = summary;
   const theme = state.theme === "dark" ? "dark" : "light";
   snowPref = state.holidaySnow !== false;
+  autoPlayAudio = state.autoPlayAudio === true;
+  isMuted = state.muted === true;
   applyTheme(theme);
   syncSnow();
+
+  autoplayOnBtn?.classList.toggle("is-active", autoPlayAudio);
+  autoplayOffBtn?.classList.toggle("is-active", !autoPlayAudio);
+  audioMuteBtn?.setAttribute("aria-pressed", String(isMuted));
+  if (audioMuteBtn) audioMuteBtn.textContent = isMuted ? "Unmute" : "Mute";
+
+  if (prefBudgetInput) prefBudgetInput.value = state.budgetLimitPaise != null ? String(state.budgetLimitPaise / 100) : "";
+  if (prefDailyInput) prefDailyInput.value = state.dailyLimitPaise != null ? String(state.dailyLimitPaise / 100) : "";
+  if (prefWeeklyInput) prefWeeklyInput.value = state.weeklyLimitPaise != null ? String(state.weeklyLimitPaise / 100) : "";
 
   const lang = state.languageCode || "hi-IN";
   const apiBase = state.apiBase || "http://localhost:8000";
@@ -367,8 +1115,9 @@ function renderState(state, summary, totals) {
   apiBaseInput.value = apiBase;
 
   const t = totals || Ledger.getActiveTotals(state.savingsVault, Date.now());
-  junkSavedEl.textContent = formatPaise(t.verifiedSavedPaise);
-  junkSavedEl.classList.toggle("has-savings", t.verifiedSavedPaise > 0);
+  currentTotals = t;
+  junkSavedEl.textContent = formatPaise(t.liveVerifiedSavedPaise);
+  junkSavedEl.classList.toggle("has-savings", t.liveVerifiedSavedPaise > 0);
   frozenSavedEl.textContent = formatPaise(t.activePausedPaise);
   interceptCountEl.textContent = String(t.interceptCount);
 
@@ -383,9 +1132,13 @@ function renderState(state, summary, totals) {
   activityCountEl.textContent = String(activityTotal);
   activityCountEl.classList.toggle("hidden", activityTotal === 0);
 
-  // Active intercept view — NO fabricated Swiggy / ₹644 / ₹179 fallbacks!
   const last = state.lastIntercept;
   const fresh = isCartFresh(last);
+  viewShield.classList.toggle("has-cart", fresh);
+  viewShield.classList.toggle("merchant-view", Boolean(last?.raw));
+  voiceDock.classList.toggle("hidden", !fresh || currentView !== "shield");
+  shieldFooter.classList.toggle("hidden", (fresh && currentView === "shield") || currentView !== "shield");
+
   if (last && fresh) {
     const bd = last.breakdown || {};
     const a = last.analysis || {};
@@ -394,21 +1147,30 @@ function renderState(state, summary, totals) {
     const remainingPaise = bd.remaining_charges_paise ?? 0;
     const afterPaise = bd.total_after_paise ?? beforePaise;
     const itemsPaise = bd.items_subtotal_paise ?? Ledger.rupeesToPaise(last.subtotal || 0);
-    const risk = Number(a.risk_score ?? 0);
-    const level = String(a.risk_level || "LOW").toUpperCase();
+    const risk = a.risk_score;
+    const level = String(a.risk_level || "UNRATED").toUpperCase();
     const riskClass =
-      level === "CRITICAL" || level === "HIGH" ? "risk-tag risk-high" : level === "MEDIUM" ? "risk-tag risk-med" : "risk-tag risk-low";
-
+      !Number.isFinite(risk) || level === "UNRATED"
+        ? "risk-tag"
+        : level === "CRITICAL" || level === "HIGH"
+          ? "risk-tag risk-high"
+          : level === "MEDIUM"
+            ? "risk-tag risk-med"
+            : "risk-tag risk-low";
     const denom = Math.max(1, beforePaise);
     const basePct = Math.round((itemsPaise / denom) * 100);
     const extraPct = Math.max(beforePaise > itemsPaise ? 5 : 0, 100 - basePct);
-    const isPaused = (state.savingsVault?.activePauses || []).some((p) => p.cartId === last.cartId && p.unlockAt > Date.now());
+    const isPaused = (state.savingsVault?.activePauses || []).some(
+      (p) => p.cartId === last.cartId && p.unlockAt > Date.now(),
+    );
 
     activeCartEl.classList.add("is-active");
-    activeCartEl.innerHTML = `
+    activeCartEl.innerHTML = last.raw
+      ? receipt(last.raw)
+      : `
       <div class="receipt-head">
         <span class="receipt-merchant">${storeIcon(last.merchant)}${escapeHtml(last.merchant)} ${last.source === "simulator" ? `<span style="font-size:11px;font-weight:500;color:var(--ink-3);">· Demo</span>` : ""}</span>
-        <span class="${riskClass}">${risk}/100 · ${escapeHtml(level)}</span>
+        <span class="${riskClass}">${Number.isFinite(risk) ? risk + "/100 · " + escapeHtml(level) : "Unrated"}</span>
       </div>
       <div class="receipt-total-row">
         <span class="receipt-total">${formatPaise(beforePaise)}</span>
@@ -422,39 +1184,46 @@ function renderState(state, summary, totals) {
         <span>Items ${formatPaise(itemsPaise)}</span>
         <span>Other ${formatPaise(remainingPaise)}</span>
       </div>
-      ${removablePaise > 0 ? `
-        <div class="metric-rows" style="margin-top:8px;">
-          <div class="metric-row"><span>Original total</span><strong>${formatPaise(beforePaise)}</strong></div>
-          <div class="metric-row accent"><span>Pre-selected add-ons</span><strong>−${formatPaise(removablePaise)}</strong></div>
-          <div class="metric-row"><span>Revised total</span><strong>${formatPaise(afterPaise)}</strong></div>
-        </div>` : ""}
+      ${
+        removablePaise > 0
+          ? `<div class="metric-rows" style="margin-top:8px;">
+              <div class="metric-row"><span>Original total</span><strong>${formatPaise(beforePaise)}</strong></div>
+              <div class="metric-row accent"><span>Pre-selected add-ons</span><strong>−${formatPaise(removablePaise)}</strong></div>
+              <div class="metric-row"><span>Revised total</span><strong>${formatPaise(afterPaise)}</strong></div>
+            </div>`
+          : ""
+      }
       <p class="receipt-quote">“${escapeHtml(a.voice_script || a.headline || "Checkout scanned.")}”</p>
     `;
+    if (last.raw) setupReceipt(last);
+    window.dispatchEvent(new Event("rukpay:bill"));
     replayRowEl.classList.remove("hidden");
-    pauseCartBtn.disabled = isPaused;
-    pauseCartBtn.textContent = isPaused ? "Pause active (2h)" : "Start 2h pause";
+    pauseCartBtn.disabled = isPaused || !beforePaise;
+    pauseDurationSelect.disabled = isPaused || !beforePaise;
+    pauseCartBtn.textContent = isPaused ? "Paused" : "Pause";
     translatedBoxEl.classList.add("hidden");
     setDefenseEnabled(true, `Active cart: ${last.merchant} (${formatPaise(beforePaise)})`);
   } else {
     activeCartEl.classList.remove("is-active");
-    activeCartEl.innerHTML = buildIdleHtml(theme);
+    activeCartEl.innerHTML = renderActiveStageHtml();
     replayRowEl.classList.add("hidden");
     translatedBoxEl.classList.add("hidden");
     setDefenseEnabled(false, last ? "Last scan is stale — re-scan checkout" : "Scan a cart to enable");
   }
 
-  // Activity — weekly summary
+  // Activity summary
   if (summary && summary.checkouts_this_week > 0) {
-    const entries = Object.entries(summary.merchant_counts || {}).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const entries = Object.entries(summary.merchant_counts || {})
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
     const maxCount = Math.max(1, ...entries.map(([, c]) => c));
     const barsHtml = entries
       .map(
-        ([m, c]) => `
-        <div class="m-bar-row">
+        ([m, c]) => `<div class="m-bar-row">
           <span>${storeIcon(m)}${escapeHtml(m)}</span>
           <div class="m-bar-track"><div class="m-bar-fill" style="width:${Math.round((c / maxCount) * 100)}%"></div></div>
           <span class="m-bar-count">${c}</span>
-        </div>`
+        </div>`,
       )
       .join("");
     radarEl.className = "";
@@ -462,22 +1231,29 @@ function renderState(state, summary, totals) {
       <div class="metric-rows">
         <div class="metric-row"><span>Checkouts scanned</span><strong>${summary.checkouts_this_week}</strong></div>
         <div class="metric-row"><span>Late-night (10 PM–3 AM)</span><strong>${summary.late_night_checkouts}</strong></div>
-        <div class="metric-row"><span>Verified saved</span><strong>${formatPaise(t.verifiedSavedPaise)}</strong></div>
+        <div class="metric-row"><span>Verified saved</span><strong>${formatPaise(t.liveVerifiedSavedPaise)}</strong></div>
       </div>
       ${barsHtml ? `<div class="merchant-bars">${barsHtml}</div>` : ""}
     `;
   } else {
     radarEl.className = "radar-empty";
-    radarEl.textContent = "No checkouts scanned yet. History stays in local Chrome storage.";
+    radarEl.textContent = "No recent store checkouts. Activity stays on this device.";
   }
 
+  document.getElementById("activity-values").textContent =
+    `Verified ${formatPaise(t.liveVerifiedSavedPaise)} · Demo ${formatPaise(t.simVerifiedSavedPaise)} · Estimated ${formatPaise(t.estimatedUnverifiedPaise)} · Paused ${formatPaise(t.activePausedPaise)}`;
   renderFrozenList(state.savingsVault);
+  if (currentView === "insights") renderInsights();
   checkBackendHealth(apiBase);
 
   clearInterval(countdownTimer);
   if ((state.savingsVault?.activePauses || []).length > 0) {
     countdownTimer = setInterval(() => {
       const pruned = Ledger.migrateLedger(currentState?.savingsVault, Date.now());
+      if (last && pauseCartBtn.disabled && last.total > 0 && !pruned.activePauses.some((p) => p.cartId === last?.cartId)) {
+        refresh();
+        return;
+      }
       renderFrozenList(pruned);
       const nextTotals = Ledger.getActiveTotals(pruned, Date.now());
       frozenSavedEl.textContent = formatPaise(nextTotals.activePausedPaise);
@@ -485,15 +1261,27 @@ function renderState(state, summary, totals) {
   }
 }
 
-function refresh() {
-  if (typeof chrome === "undefined" || !chrome.runtime?.sendMessage) return;
-  chrome.runtime.sendMessage({ type: "GET_STATE" }, (resp) => {
-    if (chrome.runtime.lastError) return;
-    if (resp?.ok) renderState(resp.state, resp.summary, resp.totals);
-  });
+async function refresh() {
+  const id = ++refreshSeq;
+  const resp = await chrome.runtime
+    .sendMessage({ type: "GET_STATE", activeTabId: currentTab })
+    .catch(() => null);
+  if (id === refreshSeq && !resp?.ok) {
+    const hint = document.getElementById("hint");
+    if (hint) hint.textContent = "Extension unavailable. Check this tab again to retry.";
+  }
+  if (id !== refreshSeq || !resp?.ok) return;
+  const last = resp.state.lastIntercept;
+  if (!localCart && currentState?.lastIntercept?.source === "simulator" && last?.capturedAt !== currentState.lastIntercept.capturedAt) {
+    resetContext();
+  }
+  resp.state.lastIntercept =
+    localCart || (last?.source === "simulator" && last.tabId === currentTab ? last : null);
+  renderState(resp.state, resp.summary, resp.totals);
 }
 
 function setLanguage(lang) {
+  resetContext(true);
   langSelect.value = lang;
   langSelectSettings.value = lang;
   if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
@@ -513,7 +1301,7 @@ function setMicIdle() {
   micBtn.disabled = !canUse;
   micBtn.classList.remove("recording");
   micVisual.innerHTML = MIC_SVG;
-  micLabel.textContent = canUse ? "Hold or tap to speak" : "Scan a cart first";
+  micLabel.textContent = canUse ? "Tap to speak" : "Scan a cart first";
   micTimerEl.classList.add("hidden");
   clearInterval(timerInterval);
   timerInterval = null;
@@ -530,6 +1318,7 @@ function startMicTimer() {
 }
 
 function renderDefenseOutcome(data, lastCart) {
+  if (lastCart?.cartId !== currentState?.lastIntercept?.cartId) return;
   if (data.status === "NO_SPEECH" || data.decision === "RETRY") {
     rebuttalEl.className = "verdict";
     rebuttalEl.innerHTML = `
@@ -556,18 +1345,19 @@ function renderDefenseOutcome(data, lastCart) {
   rebuttalEl.innerHTML = `
     <div class="verdict-title">
       ${isAllow ? ALLOW_SVG : PAUSE_SVG}
-      <span>${isAllow ? "ALLOW" : "SUGGESTED PAUSE"} · ${escapeHtml(v.verdict_title || "")}</span>
+      <span>${isAllow ? "WITHIN REASON" : "SUGGESTED PAUSE"} · ${escapeHtml(v.verdict_title || "")}</span>
     </div>
     <p class="verdict-heard">“${escapeHtml(data.transcript || "")}”</p>
     <p class="verdict-body">${escapeHtml(v.voice_reply || v.reason || "")}</p>
-    ${!isAllow && lastCart ? `<button type="button" id="verdict-pause-btn" class="flat-btn" style="margin-top:8px;">Confirm 2h voluntary pause</button>` : ""}
+    ${!isAllow && lastCart ? `<button type="button" id="verdict-pause-btn" class="flat-btn" style="margin-top:8px;">Confirm voluntary pause</button>` : ""}
   `;
   rebuttalEl.classList.remove("hidden");
   rebuttalEl.querySelector("#verdict-pause-btn")?.addEventListener("click", () => startPauseForActiveCart());
-  if (data.audio?.audio_base64) playBase64Audio(data.audio.audio_base64, data.audio.mime_type);
+  if (data.audio?.audio_base64) registerAudio(data.audio, { autoPlay: autoPlayAudio });
 }
 
 async function submitAudioBlob(blob) {
+  const epoch = contextSeq;
   const last = currentState?.lastIntercept;
   if (!isCartFresh(last)) {
     setMicIdle();
@@ -581,7 +1371,6 @@ async function submitAudioBlob(blob) {
   clearInterval(timerInterval);
   timerInterval = null;
 
-  const apiBase = (currentState?.apiBase || "http://localhost:8000").replace(/\/+$/, "");
   const fd = new FormData();
   fd.append("audio", blob, "defense.webm");
   fd.append("merchant", String(last.merchant));
@@ -590,11 +1379,11 @@ async function submitAudioBlob(blob) {
   fd.append("language_code", langSelect.value || "hi-IN");
 
   try {
-    const resp = await fetch(`${apiBase}/api/rebuttal`, { method: "POST", body: fd });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+    const data = await ApiClient.rebuttalAudio(currentState?.apiBase, fd);
+    if (epoch !== contextSeq) return;
     renderDefenseOutcome(data, last);
   } catch (err) {
+    if (epoch !== contextSeq) return;
     rebuttalEl.className = "verdict freeze";
     rebuttalEl.innerHTML = `
       <div class="verdict-title">${RETRY_SVG}<span>Defense unavailable</span></div>
@@ -602,45 +1391,47 @@ async function submitAudioBlob(blob) {
     `;
     rebuttalEl.classList.remove("hidden");
   } finally {
-    setMicIdle();
+    if (epoch === contextSeq) setMicIdle();
   }
 }
 
 async function submitTypedDefense() {
+  const epoch = contextSeq;
   const last = currentState?.lastIntercept;
   const text = typedDefenseInput.value.trim();
-  if (!isCartFresh(last) || text.length < 2) return;
+  if (!isCartFresh(last) || typedSendBtn.disabled) return;
+  if (text.length < 2) {
+    typedDefenseInput.setCustomValidity("Please enter a reason.");
+    typedDefenseInput.reportValidity();
+    return;
+  }
   typedSendBtn.disabled = true;
   typedSendBtn.textContent = "…";
 
-  const apiBase = (currentState?.apiBase || "http://localhost:8000").replace(/\/+$/, "");
   try {
-    const resp = await fetch(`${apiBase}/api/rebuttal/text`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        explanation: text,
-        merchant: last.merchant,
-        items: last.breakdown?.items || [],
-        fees: (last.breakdown?.rows || []).map((r) => ({
-          label: r.label,
-          amount_paise: r.amount_paise,
-          category: r.category,
-          selection_state: r.selection_state,
-          selected: r.active,
-          removable: r.removable
-        })),
-        subtotal: last.subtotal,
-        total: last.total,
-        language_code: langSelect.value || "hi-IN",
-        include_audio: true
-      })
+    const data = await ApiClient.rebuttalText(currentState?.apiBase, {
+      explanation: text,
+      merchant: last.merchant,
+      items: [],
+      fees: (last.breakdown?.rows || last.fees || []).map((r) => ({
+        label: r.label,
+        amount_paise: r.amount_paise,
+        category: r.category,
+        selection_state: r.selection_state,
+        selected: r.active ?? r.selected ?? true,
+        removable: Boolean(r.removable),
+      })),
+      subtotal: last.subtotal,
+      total: last.total,
+      budget_limit: getEffectiveBudgetPaise() != null ? getEffectiveBudgetPaise() / 100 : null,
+      language_code: langSelect.value || "hi-IN",
+      include_audio: true,
     });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) throw new Error(data.detail || `HTTP ${resp.status}`);
+    if (epoch !== contextSeq) return;
     renderDefenseOutcome(data, last);
     typedDefenseInput.value = "";
   } catch (err) {
+    if (epoch !== contextSeq) return;
     rebuttalEl.className = "verdict freeze";
     rebuttalEl.innerHTML = `
       <div class="verdict-title">${RETRY_SVG}<span>Defense unavailable</span></div>
@@ -648,6 +1439,7 @@ async function submitTypedDefense() {
     `;
     rebuttalEl.classList.remove("hidden");
   } finally {
+    if (epoch !== contextSeq) return;
     typedSendBtn.disabled = !isCartFresh(currentState?.lastIntercept);
     typedSendBtn.textContent = "Check";
   }
@@ -661,8 +1453,13 @@ async function toggleRecording() {
     isRecording = false;
     return;
   }
+  const context = contextSeq;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (context !== contextSeq || currentView !== "shield") {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
     activeStream = stream;
     recordedChunks = [];
     mediaRecorder = new MediaRecorder(stream);
@@ -680,6 +1477,7 @@ async function toggleRecording() {
       setMicIdle();
     };
     mediaRecorder.start();
+    document.getElementById("cancel-mic").hidden = false;
     isRecording = true;
     micBtn.classList.add("recording");
     micVisual.innerHTML = EQ_HTML;
@@ -692,12 +1490,30 @@ async function toggleRecording() {
       }
     }, 10000);
   } catch (err) {
+    if (context !== contextSeq) return;
     cleanupMicStream();
+    const isPermIssue =
+      err?.name === "NotAllowedError" ||
+      err?.name === "PermissionDeniedError" ||
+      /permission|dismissed|denied/i.test(String(err?.message || ""));
     rebuttalEl.className = "verdict freeze";
-    rebuttalEl.innerHTML = `
-      <div class="verdict-title">${RETRY_SVG}<span>Mic unavailable</span></div>
-      <p class="verdict-body">Allow mic access or use the typed box above. (${escapeHtml(err.message)})</p>
-    `;
+    if (isPermIssue) {
+      rebuttalEl.innerHTML = `
+        <div class="verdict-title">${RETRY_SVG}<span>Microphone permission needed</span></div>
+        <p class="verdict-body">Chrome side panels can’t show the mic prompt directly. Allow it once in a tab, or use the typed box above.</p>
+        <button id="enable-mic-btn" type="button" class="text-action" style="margin-top:8px;">Enable microphone →</button>
+      `;
+      rebuttalEl.querySelector("#enable-mic-btn")?.addEventListener("click", () => {
+        const url = chrome.runtime.getURL("mic-permission.html");
+        if (chrome.tabs?.create) chrome.tabs.create({ url });
+        else window.open(url, "_blank", "noopener");
+      });
+    } else {
+      rebuttalEl.innerHTML = `
+        <div class="verdict-title">${RETRY_SVG}<span>Mic unavailable</span></div>
+        <p class="verdict-body">Check your microphone or use the typed box above. (${escapeHtml(err?.message || err)})</p>
+      `;
+    }
     rebuttalEl.classList.remove("hidden");
     setMicIdle();
   }
@@ -708,24 +1524,287 @@ function startPauseForActiveCart() {
   if (!isCartFresh(last)) return;
   const bd = last.breakdown || {};
   const amountPaise = bd.total_before_paise ?? Ledger.rupeesToPaise(last.total || 0);
-  chrome.runtime.sendMessage({
-    type: "RECORD_SAVING",
-    kind: "freeze",
-    cartId: last.cartId,
-    amountPaise,
-    merchant: last.merchant,
-    source: last.source || "live_merchant",
-    note: `Voluntary 2h pause (${formatPaise(amountPaise)})`
-  }, (resp) => {
-    if (chrome.runtime.lastError || !resp?.ok) return;
-    refresh();
+  if (!amountPaise) return;
+  const durationMs = Number(pauseDurationSelect?.value) || Ledger.PAUSE_DURATION_MS;
+  const label = pauseDurationSelect?.selectedOptions?.[0]?.textContent || "2h";
+  chrome.runtime.sendMessage(
+    {
+      type: "RECORD_SAVING",
+      kind: "freeze",
+      cartId: last.cartId,
+      amountPaise,
+      durationMs,
+      merchant: last.merchant,
+      source: last.source || "live_merchant",
+      note: `Voluntary ${label} pause (${formatPaise(amountPaise)})`,
+    },
+    (resp) => {
+      if (chrome.runtime.lastError || !resp?.ok) return;
+      refresh();
+    },
+  );
+}
+
+function cancelRecording() {
+  if (mediaRecorder) {
+    mediaRecorder.onstop = null;
+    mediaRecorder.ondataavailable = null;
+    mediaRecorder.onerror = null;
+  }
+  cleanupMicStream();
+  setMicIdle();
+}
+
+// Drawers: Ask RukPay & Scan a Bill
+function openOverlayDrawer(name) {
+  drawerAsk.classList.toggle("hidden", name !== "ask");
+  drawerScan.classList.toggle("hidden", name !== "scan");
+  if (name === "ask") {
+    const last = currentState?.lastIntercept;
+    askContextPill.textContent = isCartFresh(last)
+      ? `Grounded in ${last.merchant} bill (${formatPaise(last.raw?.total ?? last.breakdown?.total_before_paise ?? 0)}).`
+      : "No active cart detected — general spending answers only.";
+    setTimeout(() => askInput?.focus(), 40);
+  }
+}
+
+function closeAllDrawers() {
+  drawerAsk.classList.add("hidden");
+  drawerScan.classList.add("hidden");
+}
+
+function setScanTab(which) {
+  const isUpload = which === "upload";
+  scanTabUpload.classList.toggle("is-active", isUpload);
+  scanTabManual.classList.toggle("is-active", !isUpload);
+  scanPanelUpload.classList.toggle("hidden", !isUpload);
+  scanPanelManual.classList.toggle("hidden", isUpload);
+}
+
+function appendAskMsg(role, text) {
+  const div = document.createElement("div");
+  div.className = `ask-msg ${role}`;
+  div.textContent = text;
+  askMessages.appendChild(div);
+  askMessages.scrollTop = askMessages.scrollHeight;
+}
+
+askForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const q = askInput.value.trim();
+  if (q.length < 2) return;
+  askInput.value = "";
+  appendAskMsg("user", q);
+  askSendBtn.disabled = true;
+  askSendBtn.textContent = "…";
+  const last = currentState?.lastIntercept;
+  const fresh = isCartFresh(last);
+  try {
+    const payload = {
+      question: q,
+      merchant: fresh ? last.merchant : null,
+      fees: fresh
+        ? (last.fees || []).map(({ target: _t, ...f }) => ({
+            label: f.label,
+            amount_paise: f.amount_paise,
+            category: f.category,
+            selection_state: f.selection_state,
+            selected: f.active ?? f.selected ?? true,
+            removable: Boolean(f.removable),
+          }))
+        : [],
+      subtotal_paise: fresh ? last.raw?.subtotal ?? last.breakdown?.items_subtotal_paise ?? null : null,
+      total_paise: fresh ? last.raw?.total ?? last.breakdown?.total_before_paise ?? null : null,
+      budget_limit_paise: getEffectiveBudgetPaise(),
+      language_code: langSelect.value || "hi-IN",
+      include_audio: false,
+      history: askHistory.slice(-4),
+    };
+    const data = await ApiClient.ask(currentState?.apiBase, payload);
+    askHistory.push({ role: "user", content: q }, { role: "assistant", content: data.answer });
+    appendAskMsg("bot", data.answer);
+  } catch (err) {
+    appendAskMsg("bot", `Unavailable right now: ${err.message}`);
+  } finally {
+    askSendBtn.disabled = false;
+    askSendBtn.textContent = "Ask";
+  }
+});
+
+document.querySelectorAll("[data-prompt]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    askInput.value = btn.dataset.prompt;
+    askForm.requestSubmit();
+  });
+});
+
+document.querySelectorAll("[data-close-drawer]").forEach((btn) => {
+  btn.addEventListener("click", closeAllDrawers);
+});
+
+scanTabUpload?.addEventListener("click", () => setScanTab("upload"));
+scanTabManual?.addEventListener("click", () => setScanTab("manual"));
+
+function syncExtractBtn() {
+  billExtractBtn.disabled = !(billFileInput?.files?.length && billConsent?.checked);
+}
+billFileInput?.addEventListener("change", () => {
+  const f = billFileInput.files?.[0];
+  billPreview.innerHTML = "";
+  billPreview.classList.add("hidden");
+  if (f) {
+    billFileLabel.textContent = `${f.name} (${Math.round(f.size / 1024)} KB)`;
+    if (f.type.startsWith("image/")) {
+      const url = URL.createObjectURL(f);
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = "Bill preview";
+      img.onload = () => URL.revokeObjectURL(url);
+      billPreview.appendChild(img);
+      billPreview.classList.remove("hidden");
+    }
+  } else {
+    billFileLabel.textContent = "Choose receipt, screenshot or PDF (max 10 MB)";
+  }
+  syncExtractBtn();
+});
+billConsent?.addEventListener("change", syncExtractBtn);
+
+function renderScanDraft(draft, sourceLabel) {
+  lastScannedDraft = draft;
+  const bd = draft.breakdown || {};
+  const uncHtml = (draft.uncertainty || []).length
+    ? `<ul class="uncertainty-list">${draft.uncertainty.map((u) => `<li>${escapeHtml(u)}</li>`).join("")}</ul>`
+    : "";
+  const itemsText = (draft.items || []).map((i) => `${i.name} × ${i.qty}: ${formatPaise(i.price_paise)}`).join(" · ");
+  billScanResult.innerHTML = `
+    <div class="state-card-head">
+      <strong>${escapeHtml(draft.merchant || "Bill")}</strong>
+      <span class="state-pill ${draft.arithmetic_ok ? "ok" : "warn"}">${draft.arithmetic_ok ? "Math verified" : "Check lines"}</span>
+    </div>
+    <div class="entry"><span>Items subtotal</span><b>${formatPaise(bd.items_subtotal_paise || 0)}</b></div>
+    <div class="entry"><span>Mandatory &amp; taxes</span><b>${formatPaise((bd.required_charges_paise || 0) + (bd.taxes_paise || 0))}</b></div>
+    <div class="entry"><span>Optional extras</span><b>${formatPaise(bd.optional_selected_paise || 0)}</b></div>
+    ${bd.discounts_paise ? `<div class="entry"><span>Discounts</span><b>−${formatPaise(bd.discounts_paise)}</b></div>` : ""}
+    ${bd.unclassified_diff_paise ? `<div class="entry"><span>Difference</span><b>${formatPaise(bd.unclassified_diff_paise)}</b></div>` : ""}
+    <div class="entry" style="border-top:1px solid var(--rule);margin-top:4px;padding-top:6px;"><strong>Final total</strong><strong>${formatPaise(bd.total_before_paise || 0)}</strong></div>
+    ${itemsText ? `<p class="fine" style="margin:6px 0 0;">Items: ${escapeHtml(itemsText)}</p>` : ""}
+    ${uncHtml}
+    <p class="fine" style="margin:6px 0 0;">Source: ${escapeHtml(sourceLabel)}</p>
+    <button type="button" id="bill-explain-btn" class="flat-btn" style="margin-top:8px;height:34px;width:100%;">Explain with Sarvam AI</button>
+    <div id="bill-explain-out" class="fine" role="status"></div>
+  `;
+  billScanResult.classList.remove("hidden");
+  document.getElementById("bill-explain-btn")?.addEventListener("click", async () => {
+    const out = document.getElementById("bill-explain-out");
+    out.textContent = "Explaining…";
+    try {
+      const res = await ApiClient.explainBill(currentState?.apiBase, {
+        merchant: draft.merchant || "Scanned Bill",
+        items: draft.items || [],
+        fees: draft.fees || [],
+        subtotal_paise: draft.stated_subtotal_paise,
+        total_paise: draft.stated_total_paise,
+        budget_limit_paise: getEffectiveBudgetPaise(),
+        language_code: langSelect.value || "hi-IN",
+        include_audio: true,
+      });
+      out.textContent = res.analysis?.voice_script || res.summary_text || res.ai_error || "Done.";
+      if (res.audio?.audio_base64) registerAudio(res.audio, { autoPlay: autoPlayAudio });
+    } catch (err) {
+      out.textContent = `AI unavailable: ${err.message}. Local breakdown above is exact.`;
+    }
   });
 }
 
+billExtractBtn?.addEventListener("click", async () => {
+  const f = billFileInput.files?.[0];
+  if (!f || !billConsent.checked) return;
+  billExtractBtn.disabled = true;
+  billScanStatus.textContent = "Uploading & parsing with Sarvam Document AI…";
+  billScanResult.classList.add("hidden");
+  try {
+    const fd = new FormData();
+    fd.append("file", f);
+    fd.append("consent", "true");
+    fd.append("language_code", langSelect.value || "en-IN");
+    const res = await ApiClient.scanBill(currentState?.apiBase, fd);
+    billScanStatus.textContent = `Parsed with ${res.model}. File was not retained.`;
+    renderScanDraft(res.draft, res.model || "Sarvam Document AI");
+  } catch (err) {
+    billScanStatus.textContent = `Document AI unavailable: ${err.message}. You can use Manual entry instead.`;
+  } finally {
+    syncExtractBtn();
+  }
+});
+
+manCalcBtn?.addEventListener("click", () => {
+  const toP = (id) => Math.max(0, Math.round((Number(document.getElementById(id).value) || 0) * 100));
+  const merchant = document.getElementById("man-merchant").value.trim() || "Manual Bill";
+  const sub = toP("man-subtotal");
+  const mand = toP("man-mandatory");
+  const opt = toP("man-optional");
+  const disc = toP("man-discount");
+  const rawTotal = document.getElementById("man-total").value.trim();
+  const total = rawTotal === "" ? Math.max(0, sub + mand + opt - disc) : toP("man-total");
+  const expected = sub + mand + opt - disc;
+  const diff = total - expected;
+  const uncertainty = diff !== 0 ? [`Entered total differs from lines by ${formatPaise(Math.abs(diff))}.`] : [];
+  renderScanDraft(
+    {
+      merchant,
+      items: [],
+      fees: [
+        ...(mand ? [{ label: "Mandatory fees & taxes", amount_paise: mand, category: "required_charge", selected: true, removable: false }] : []),
+        ...(opt ? [{ label: "Optional extras", amount_paise: opt, category: "optional_addon", selection_state: "default_selected", selected: true, removable: true }] : []),
+        ...(disc ? [{ label: "Discount", amount_paise: -disc, category: "discount", selected: true, removable: false }] : []),
+      ],
+      stated_subtotal_paise: sub,
+      stated_total_paise: total,
+      arithmetic_ok: diff === 0,
+      uncertainty,
+      breakdown: {
+        items_subtotal_paise: sub,
+        required_charges_paise: mand,
+        taxes_paise: 0,
+        optional_selected_paise: opt,
+        discounts_paise: disc,
+        unclassified_diff_paise: diff,
+        total_before_paise: total,
+      },
+    },
+    "Manual local calculation",
+  );
+  billScanStatus.textContent = "Calculated locally in integer paise.";
+});
+
 // Event bindings
+connBadge.addEventListener("click", () => {
+  const open = statusDrawer.classList.toggle("hidden") === false;
+  connBadge.setAttribute("aria-expanded", String(open));
+  if (open) updateStatusDrawer();
+});
+
+document.getElementById("cancel-mic").onclick = cancelRecording;
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (!drawerAsk.classList.contains("hidden") || !drawerScan.classList.contains("hidden")) closeAllDrawers();
+    else if (isRecording) cancelRecording();
+  }
+});
+
 tabShieldBtn.addEventListener("click", () => switchView("shield"));
-tabActivityBtn.addEventListener("click", () => switchView("activity"));
-settingsToggleBtn.addEventListener("click", () => switchView(currentView === "settings" ? lastPrimaryTab : "settings"));
+tabActivityBtn.addEventListener("click", () => {
+  switchView("activity");
+  refresh();
+});
+tabInsightsBtn.addEventListener("click", () => {
+  switchView("insights");
+  refresh();
+});
+settingsToggleBtn.addEventListener("click", () =>
+  switchView(currentView === "settings" ? lastPrimaryTab : "settings"),
+);
 settingsCloseBtn.addEventListener("click", () => switchView(lastPrimaryTab));
 themeLightBtn.addEventListener("click", () => setTheme("light"));
 themeDarkBtn.addEventListener("click", () => setTheme("dark"));
@@ -740,29 +1819,103 @@ function setSnow(enabled) {
 snowOnBtn?.addEventListener("click", () => setSnow(true));
 snowOffBtn?.addEventListener("click", () => setSnow(false));
 
+autoplayOffBtn?.addEventListener("click", () => {
+  autoPlayAudio = false;
+  autoplayOffBtn.classList.add("is-active");
+  autoplayOnBtn.classList.remove("is-active");
+  chrome.runtime?.sendMessage({ type: "SET_PREFS", autoPlayAudio: false });
+});
+autoplayOnBtn?.addEventListener("click", () => {
+  autoPlayAudio = true;
+  autoplayOnBtn.classList.add("is-active");
+  autoplayOffBtn.classList.remove("is-active");
+  chrome.runtime?.sendMessage({ type: "SET_PREFS", autoPlayAudio: true });
+});
+
+saveBudgetPrefsBtn?.addEventListener("click", () => {
+  const parseField = (el) => (el.value.trim() === "" ? null : BudgetEngine.toPaise(el.value.trim()));
+  chrome.runtime?.sendMessage(
+    {
+      type: "SET_PREFS",
+      budgetLimitPaise: parseField(prefBudgetInput),
+      dailyLimitPaise: parseField(prefDailyInput),
+      weeklyLimitPaise: parseField(prefWeeklyInput),
+    },
+    () => {
+      saveBudgetPrefsBtn.textContent = "Saved";
+      setTimeout(() => (saveBudgetPrefsBtn.textContent = "Save budget limits"), 1200);
+      refresh();
+    },
+  );
+});
+
+audioPlayBtn?.addEventListener("click", playCurrentAudio);
+audioStopBtn?.addEventListener("click", stopCurrentAudio);
+audioMuteBtn?.addEventListener("click", () => {
+  isMuted = !isMuted;
+  if (isMuted) stopCurrentAudio();
+  audioMuteBtn.setAttribute("aria-pressed", String(isMuted));
+  audioMuteBtn.textContent = isMuted ? "Unmute" : "Mute";
+  chrome.runtime?.sendMessage({ type: "SET_PREFS", muted: isMuted });
+});
+
+document.querySelectorAll('#shield-footer [data-open-drawer="ask"]').forEach((btn) => {
+  btn.addEventListener("click", () => openOverlayDrawer("ask"));
+});
+
 langSelect.addEventListener("change", () => setLanguage(langSelect.value));
 langSelectSettings.addEventListener("change", () => setLanguage(langSelectSettings.value));
 
-apiBaseInput.addEventListener("change", () => {
-  const cleaned = apiBaseInput.value.trim() || "http://localhost:8000";
-  if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-    chrome.runtime.sendMessage({ type: "SET_PREFS", apiBase: cleaned }, refresh);
-  } else {
-    checkBackendHealth(cleaned);
+apiTestBtn.addEventListener("click", async () => {
+  try {
+    const url = new URL(apiBaseInput.value.trim());
+    const local =
+      ["localhost", "127.0.0.1"].includes(url.hostname) &&
+      url.protocol === "http:" &&
+      url.port === "8000";
+    if (!local && !(url.protocol === "https:" && url.hostname.endsWith(".onrender.com"))) {
+      throw new Error("Use localhost:8000 or an HTTPS Render service.");
+    }
+    if (url.username || url.password || url.pathname !== "/" || url.hash || url.search) {
+      throw new Error("Use the server origin only.");
+    }
+    if (!local && !(await chrome.permissions.request({ origins: [url.origin + "/*"] }))) {
+      throw new Error("Server permission declined.");
+    }
+    const r = await fetch(url.origin + "/health", { signal: AbortSignal.timeout(6000) });
+    if (!r.ok || (await r.json()).service !== "rukpay-checkout-intercept") {
+      throw new Error("No RukPay server at this address.");
+    }
+    await chrome.runtime.sendMessage({ type: "SET_PREFS", apiBase: url.origin });
+    refresh();
+  } catch (e) {
+    backendDetailEl.textContent = "Could not save. " + e.message;
   }
-});
-
-apiTestBtn.addEventListener("click", () => {
-  backendDetailEl.textContent = "Testing…";
-  checkBackendHealth(apiBaseInput.value.trim() || "http://localhost:8000");
 });
 
 pauseCartBtn?.addEventListener("click", startPauseForActiveCart);
 
+function buildFeeSummaryText(last) {
+  if (last.summary_text) return last.summary_text;
+  const totalPaise = last.raw?.total ?? last.breakdown?.total_before_paise ?? Ledger.rupeesToPaise(last.total || 0);
+  const subPaise = last.raw?.subtotal ?? last.breakdown?.items_subtotal_paise ?? null;
+  const plain = (p) => formatPaise(p).replace("₹", "Rs ");
+  const parts = [`${last.merchant} total is ${plain(totalPaise)}.`];
+  if (subPaise != null) parts.push(`Items subtotal: ${plain(subPaise)}.`);
+  for (const f of last.fees || []) {
+    const kind =
+      f.category === "discount" ? "discount" : f.category === "tax" ? "tax" : f.category === "optional_addon" ? "optional" : "charge";
+    const amt = f.amount_paise < 0 ? `-${plain(Math.abs(f.amount_paise))}` : plain(f.amount_paise);
+    parts.push(`${f.label} (${kind}): ${amt}.`);
+  }
+  return parts.join(" ");
+}
+
 translateBtn?.addEventListener("click", () => {
   const last = currentState?.lastIntercept;
   if (!isCartFresh(last)) return;
-  const sourceText = last.summary_text || `${last.merchant} total is ${formatPaise(last.breakdown?.total_before_paise || Ledger.rupeesToPaise(last.total || 0))}.`;
+  const sourceText = buildFeeSummaryText(last);
+  const context = contextSeq;
   const targetLang = langSelect.value || "hi-IN";
   translateBtn.disabled = true;
   translateLabelEl.textContent = "Translating…";
@@ -773,86 +1926,60 @@ translateBtn?.addEventListener("click", () => {
       type: "TRANSLATE_TEXT",
       text: sourceText,
       sourceLanguageCode: "en-IN",
-      targetLanguageCode: targetLang
+      targetLanguageCode: targetLang,
     },
     (resp) => {
+      if (context !== contextSeq) return;
       translateBtn.disabled = false;
       translateLabelEl.textContent = "Translate breakdown";
       if (chrome.runtime.lastError) {
         translatedBoxEl.innerHTML = `<div class="translated-meta">Extension reloaded</div><div>Reload the side panel and try again.</div>`;
       } else if (!resp?.ok || !resp.data?.translated_text) {
         translatedBoxEl.innerHTML = `<div class="translated-meta">Translation unavailable</div><div>${escapeHtml(resp?.error || "Could not reach backend.")}</div>`;
+      } else if (resp.data.amounts_verified === false) {
+        translatedBoxEl.innerHTML = `<div class="translated-meta">Amounts could not be verified</div><div>The translated amounts changed. Check the original bill above.</div>`;
       } else {
         const fb = resp.data.fallback_used ? " · fallback model" : "";
-        const warn = resp.data.amounts_verified === false
-          ? `<div style="margin-top:4px;color:var(--warn);font-size:11px;">Double-check digits above: some numbers changed in translation.</div>`
-          : "";
-        translatedBoxEl.innerHTML = `<div class="translated-meta">${escapeHtml(resp.data.model || "sarvam-translate")}${fb} · ${escapeHtml(targetLang)}</div><div>${escapeHtml(resp.data.translated_text)}</div>${warn}`;
+        translatedBoxEl.innerHTML = `<div class="translated-meta">${escapeHtml(resp.data.model || "sarvam-translate")}${fb} · ${escapeHtml(targetLang)}</div><div>${escapeHtml(resp.data.translated_text)}</div>`;
       }
       translatedBoxEl.classList.remove("hidden");
-    }
+    },
   );
 });
 
 resetBtn.addEventListener("click", () => {
   if (!resetArmed) {
     resetArmed = true;
-    resetBtn.textContent = "Tap again to confirm reset";
+    resetBtn.textContent = "Tap again to clear history";
     resetTimeout = setTimeout(() => {
       resetArmed = false;
-      resetBtn.textContent = "Reset all local data";
+      resetBtn.textContent = "Clear activity";
     }, 3000);
     return;
   }
   clearTimeout(resetTimeout);
   resetArmed = false;
-  resetBtn.textContent = "Reset all local data";
+  resetBtn.textContent = "Clear activity";
   if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
     chrome.runtime.sendMessage({ type: "CLEAR_VAULT" }, refresh);
   }
 });
 
 micBtn.addEventListener("click", toggleRecording);
+typedDefenseInput.addEventListener("input", () => typedDefenseInput.setCustomValidity(""));
 typedSendBtn.addEventListener("click", submitTypedDefense);
 typedDefenseInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") submitTypedDefense();
 });
 
 if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
-  chrome.storage.onChanged.addListener(() => refresh());
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if ((!area || area === "local") && !(changes.passiveHistory && Object.keys(changes).length === 1)) {
+      refresh();
+    }
+  });
 }
-activeCartEl.innerHTML = buildIdleHtml("light");
-syncSnow();
-refresh();
 
-// Launch Splash Screen — plays rukpay-splash.mp4 then fades out smoothly
-(function initSplash() {
-  const splash = document.getElementById("splash-screen");
-  const video = document.getElementById("splash-video");
-  const skipBtn = document.getElementById("splash-skip");
-  if (!splash) return;
-  if (reducedMotion || !video) { splash.remove(); return; }
-  let dismissed = false;
-  let holdTimer = null;
-  let safetyTimer = null;
-  function dismiss(immediate = false) {
-    if (dismissed) return;
-    dismissed = true;
-    clearTimeout(holdTimer);
-    clearTimeout(safetyTimer);
-    document.removeEventListener("keydown", onKey);
-    if (immediate) { splash.remove(); return; }
-    splash.classList.add("is-fading");
-    setTimeout(() => splash.remove(), 600);
-  }
-  function onKey(e) {
-    if (e.key === "Escape" || e.key === "Enter" || e.key === " ") dismiss();
-  }
-  video.addEventListener("ended", () => { holdTimer = setTimeout(() => dismiss(), 200); });
-  video.addEventListener("error", () => dismiss(true));
-  splash.addEventListener("click", () => dismiss());
-  skipBtn?.addEventListener("click", (e) => { e.stopPropagation(); dismiss(); });
-  document.addEventListener("keydown", onKey);
-  safetyTimer = setTimeout(() => dismiss(), 4500);
-  video.play().catch(() => dismiss(true));
-})();
+activeCartEl.innerHTML = buildIdleHtml();
+syncSnow();
+followTab();
