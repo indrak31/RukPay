@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const FeeClassifier = require("../extension/services/fee-classifier.js");
+const CartDiff = require("../extension/services/cart-diff.js");
+const Budget = require("../extension/services/budget-engine.js");
+const Storage = require("../extension/services/storage.js");
+const Ledger = require("../extension/ledger.js");
+
+test("fee classifier distinguishes mandatory, tax, optional, and discount", () => {
+  assert.equal(FeeClassifier.classifyFee("Platform fee", 1200).category, "required_charge");
+  assert.equal(FeeClassifier.classifyFee("Platform fee", 1200).insightType, "platform");
+  assert.equal(FeeClassifier.classifyFee("Rain & surge", 4900).insightType, "delivery");
+  assert.equal(FeeClassifier.classifyFee("GST", 1800).category, "tax");
+  assert.equal(FeeClassifier.classifyFee("Delivery partner tip", 5000).category, "optional_addon");
+  const disc = FeeClassifier.classifyFee("Coupon SAVE50", 5000);
+  assert.equal(disc.category, "discount");
+  assert.equal(disc.signedPaise, -5000);
+});
+
+test("cart diff separates fee hikes, coupon discounts, and qty changes", () => {
+  const prev = {
+    items: [{ name: "Biryani", variant: "Half", qty: 1, price: 25000, kind: "line" }],
+    fees: [{ label: "Delivery fee", amount_paise: 3000 }],
+    total: 28000,
+  };
+  const next = {
+    items: [{ name: "Biryani", variant: "Half", qty: 2, price: 50000, kind: "line" }],
+    fees: [
+      { label: "Delivery fee", amount_paise: 5000 },
+      { label: "Coupon", amount_paise: -1000 },
+    ],
+    total: 54000,
+  };
+  const diff = CartDiff.diffBills(prev, next);
+  assert.equal(diff.netPaise, 26000);
+  assert.ok(diff.notes.some((n) => n.includes("quantity 1 → 2")));
+  assert.ok(diff.notes.some((n) => n.includes("Delivery fee +₹20")));
+  assert.ok(diff.notes.some((n) => n.includes("Coupon −₹10")));
+});
+
+test("budget engine computes exact paise fits and percentages", () => {
+  const ev = Budget.evaluateBudget({ totalPaise: 68600, removablePaise: 7500, limitPaise: 62000 });
+  assert.equal(ev.underBefore, false);
+  assert.equal(ev.removalBringsUnder, true);
+  assert.equal(ev.deltaAfterPaise, 900);
+
+  const fit = Budget.evaluateProductFit({ pricePaise: 35000, shoppingBudgetPaise: 50000 });
+  assert.equal(fit.fitsShoppingBudget, true);
+  assert.equal(fit.shoppingRemainingPaise, 15000);
+});
+
+test("storage detects all 7 supported merchant domains and rejects others", () => {
+  assert.equal(Storage.detectMerchantFromUrl("https://www.swiggy.com/checkout"), "Swiggy");
+  assert.equal(Storage.detectMerchantFromUrl("https://blinkit.com/cart"), "Blinkit");
+  assert.equal(Storage.detectMerchantFromUrl("https://www.zeptonow.com/pn/milk"), "Zepto");
+  assert.equal(Storage.detectMerchantFromUrl("https://www.zepto.com/cart"), "Zepto");
+  assert.equal(Storage.detectMerchantFromUrl("https://www.zomato.com/ncr"), "Zomato");
+  assert.equal(Storage.detectMerchantFromUrl("https://www.amazon.in/gp/cart"), "Amazon");
+  assert.equal(Storage.detectMerchantFromUrl("https://www.flipkart.com/viewcart"), "Flipkart");
+  assert.equal(Storage.detectMerchantFromUrl("https://www.myntra.com/checkout/cart"), "Myntra");
+  assert.equal(Storage.detectMerchantFromUrl("https://example.com/shop"), null);
+});
+
+test("ledger supports 15m, 30m, 1h, 2h, and 24h pause presets without inflating savings", () => {
+  const t0 = 1_700_000_000_000;
+  for (const [label, ms] of Object.entries(Ledger.PAUSE_PRESETS_MS)) {
+    const out = Ledger.startVoluntaryPause(
+      Ledger.emptyLedger(),
+      { cartId: `c-${label}`, amountPaise: 50000, merchant: "Swiggy", durationMs: ms },
+      t0,
+    );
+    assert.equal(out.started, true);
+    assert.equal(out.pause.unlockAt, t0 + ms);
+    const after = Ledger.getActiveTotals(out.vault, t0 + ms + 1);
+    assert.equal(after.activePauseCount, 0);
+    assert.equal(after.verifiedSavedPaise, 0);
+  }
+});

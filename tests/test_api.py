@@ -217,6 +217,50 @@ class TestAPIEndpoints(unittest.TestCase):
             self.assertEqual(r.json()["status"], "OK")
             self.assertEqual(r.json()["verdict"]["decision"], "ALLOW")
 
+    def test_mocked_bulbul_audio_for_each_locale(self):
+        import sarvam_client as client
+        with patch.object(client, "_post_with_key_fallback", AsyncMock(
+                return_value=(httpx.Response(200, json={"audios": [FAKE_WAV_B64]}), False))) as post:
+            for locale in client.LANGUAGE_CONFIG:
+                with self.subTest(locale=locale):
+                    result = asyncio.run(client.synthesize_speech_bulbul("Total 611", locale))
+                    self.assertEqual(result["audio_base64"], FAKE_WAV_B64)
+                    self.assertEqual(post.call_args.kwargs["json_payload"]["target_language_code"], locale)
+
+    def test_invalid_bulbul_audio(self):
+        import sarvam_client as client
+        with patch.object(client, "_post_with_key_fallback", AsyncMock(
+                return_value=(httpx.Response(200, json={"audios": ["YWJj"]}), False))):
+            with self.assertRaises(SarvamInvalidOutputError):
+                asyncio.run(client.synthesize_speech_bulbul("Total 611", "hi-IN"))
+
+    def test_mocked_saaras(self):
+        import sarvam_client as client
+        with patch.object(client, "_post_with_key_fallback", AsyncMock(
+                return_value=(httpx.Response(200, json={"transcript": "  Test reason  ", "language_code": "en-IN"}), False))) as post:
+            data = asyncio.run(client.transcribe_speech_saaras(b"fixture"))
+            self.assertEqual(data["transcript"], "Test reason")
+            self.assertEqual(post.call_args.kwargs["data"]["mode"], "codemix")
+
+    def test_translation_rejects_replaced_added_and_swapped_numbers(self):
+        for bad in ("₹10.51 and ₹20", "₹10.50 and ₹20 plus ₹99", "₹20 and ₹10.50"):
+            with self.subTest(bad=bad), patch.object(app_module, "translate_with_sarvam",
+                AsyncMock(return_value={"translated_text": bad, "amounts_verified": True})):
+                response = _request("POST", "/api/translate", json={
+                    "text": "₹10.50 and ₹20", "target_language_code": "hi-IN"})
+                self.assertEqual(response.status_code, 502)
+
+    def test_ai_does_not_invent_paise(self):
+        import sarvam_client
+        from billing import compute_checkout_breakdown
+        bill = compute_checkout_breakdown(merchant="Demo", items=[], fees=[], stated_subtotal_paise=120075)
+        answer = '{"risk_score":20,"risk_level":"LOW","headline":"Total ₹1200.76","voice_script":"Pay ₹1200.76","verdict":"ALLOW"}'
+        with patch.object(sarvam_client, "chat_completion", AsyncMock(return_value=(answer, "mock", False))):
+            result = asyncio.run(sarvam_client.analyze_checkout_with_105b(
+                breakdown=bill, hour_local=12, passive_stats={}))
+        self.assertTrue(result["amounts_replaced_by_code"])
+        self.assertNotIn("1200.76", result["headline"] + result["voice_script"])
+
     def test_translate_and_unsupported_locale(self):
         mock_tr = AsyncMock(
             return_value={
@@ -244,6 +288,138 @@ class TestAPIEndpoints(unittest.TestCase):
             json={"text": "Hello", "target_language_code": "xx-ZZ"},
         )
         self.assertEqual(r_bad.status_code, 400)
+
+    def test_capabilities_endpoint(self):
+        with patch.dict(os.environ, {"SARVAM_API_KEY": "", "SARVAM_API_KEY_FALLBACK": "", "SAMVAAD_API_KEY": ""}):
+            r = _request("GET", "/api/capabilities")
+            self.assertEqual(r.status_code, 200)
+            body = r.json()
+            self.assertFalse(body["sarvam_configured"])
+            names = [p["name"] for p in body["products"]]
+            self.assertIn("Document AI (Sarvam Vision)", names)
+            self.assertIn("Voice Agents (Samvaad)", names)
+
+    def test_ask_rukpay_without_and_with_cart(self):
+        mock_ask = AsyncMock(
+            return_value={
+                "answer": "No cart is open right now. Platform fees are small charges added by apps.",
+                "grounded_in_cart": False,
+                "model": "sarvam-105b",
+                "language_code": "en-IN",
+                "backup_key_used": False,
+            }
+        )
+        with patch.object(app_module, "ask_rukpay_with_105b", mock_ask):
+            r = _request("POST", "/api/ask", json={"question": "What is a platform fee?", "language_code": "en-IN"})
+            self.assertEqual(r.status_code, 200)
+            self.assertFalse(r.json()["grounded_in_cart"])
+            self.assertIsNone(mock_ask.call_args.kwargs["breakdown"])
+
+            r2 = _request(
+                "POST",
+                "/api/ask",
+                json={
+                    "question": "Why is my bill high?",
+                    "merchant": "Swiggy",
+                    "subtotal_paise": 50500,
+                    "total_paise": 68600,
+                    "fees": [{"label": "Tip", "amount_paise": 7500, "category": "optional_addon", "selection_state": "default_selected", "selected": True, "removable": True}],
+                    "budget_limit_paise": 62000,
+                    "language_code": "en-IN",
+                },
+            )
+            self.assertEqual(r2.status_code, 200)
+            self.assertEqual(mock_ask.call_args.kwargs["breakdown"]["total_before_paise"], 68600)
+
+    def test_bill_scan_consent_mime_and_mocked_doc_ai(self):
+        # Missing consent rejected
+        r_no_consent = _request(
+            "POST",
+            "/api/bill/scan",
+            files={"file": ("bill.png", b"\x89PNGfake", "image/png")},
+            data={"consent": "false", "language_code": "en-IN"},
+        )
+        self.assertEqual(r_no_consent.status_code, 400)
+
+        # Bad MIME rejected
+        r_bad_mime = _request(
+            "POST",
+            "/api/bill/scan",
+            files={"file": ("bill.txt", b"hello", "text/plain")},
+            data={"consent": "true", "language_code": "en-IN"},
+        )
+        self.assertEqual(r_bad_mime.status_code, 400)
+
+        # Mocked Document AI parse returns draft with exact paise math
+        sample_md = "Swiggy\nPaneer Tikka  465.00\nPlatform fee  12.00\nSurge  49.00\nPackaging  45.00\nTip  50.00\nDonation  25.00\nGrand Total  646.00"
+        mock_doc = AsyncMock(
+            return_value={
+                "job_id": "job-123",
+                "status": "completed",
+                "raw_text": sample_md,
+                "model": "sarvam-vision (doc-ai/v1)",
+                "backup_key_used": False,
+            }
+        )
+        with patch.object(app_module, "parse_document_with_sarvam_doc_ai", mock_doc):
+            r_ok = _request(
+                "POST",
+                "/api/bill/scan",
+                files={"file": ("receipt.png", b"\x89PNGfakebytes", "image/png")},
+                data={"consent": "true", "language_code": "en-IN"},
+            )
+            self.assertEqual(r_ok.status_code, 200)
+            body = r_ok.json()
+            self.assertFalse(body["retained"])
+            self.assertTrue(body["draft"]["arithmetic_ok"])
+            self.assertEqual(body["draft"]["breakdown"]["total_before_paise"], 64600)
+            self.assertEqual(body["draft"]["breakdown"]["items_subtotal_paise"], 46500)
+
+    def test_bill_explain_endpoint(self):
+        mock_audit = AsyncMock(
+            return_value={
+                "risk_score": 40,
+                "risk_level": "MEDIUM",
+                "verdict": "STRIP_FIRST",
+                "headline": "Review optional extras",
+                "voice_script": "Total is Rs 646.",
+                "tactics_detected": [],
+                "smart_move": "Check tip and donation.",
+                "model": "sarvam-105b",
+            }
+        )
+        with patch.object(app_module, "analyze_checkout_with_105b", mock_audit):
+            r = _request(
+                "POST",
+                "/api/bill/explain",
+                json={
+                    "merchant": "Swiggy",
+                    "subtotal_paise": 46500,
+                    "total_paise": 64600,
+                    "fees": [{"label": "Platform fee", "amount_paise": 1200, "category": "required_charge", "removable": False}],
+                    "language_code": "en-IN",
+                },
+            )
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json()["breakdown"]["total_before_paise"], 64600)
+            self.assertEqual(r.json()["analysis"]["headline"], "Review optional extras")
+
+    def test_judge_rebuttal_allows_budget_numbers(self):
+        import sarvam_client as sc
+        from billing import compute_checkout_breakdown
+        bill = compute_checkout_breakdown(
+            merchant="Swiggy",
+            items=[{"name": "Meal", "price": 505, "qty": 1}],
+            fees=[
+                {"label": "Charges", "amount": 106, "category": "required_charge", "removable": False},
+                {"label": "Tip", "amount": 75, "category": "optional_addon", "selection_state": "default_selected", "selected": True, "removable": True},
+            ],
+            budget_limit_rupees=620,
+        )
+        reply_json = '{"decision":"ALLOW","confidence":90,"verdict_title":"Fits after review","voice_reply":"Removing 75 puts 611 at 9 under your 620 budget.","reason":"Within budget after optional removal."}'
+        with patch.object(sc, "chat_completion", AsyncMock(return_value=(reply_json, "mock", False))):
+            out = asyncio.run(sc.judge_rebuttal_with_105b(breakdown=bill, transcript="I need dinner", hour_local=21))
+            self.assertEqual(out["decision"], "ALLOW")
 
 
 if __name__ == "__main__":

@@ -14,6 +14,7 @@ from billing import (
     build_trusted_summary_text,
     compute_checkout_breakdown,
     format_inr,
+    parse_bill_text_to_draft,
     to_paise,
     verify_amounts_preserved,
 )
@@ -165,6 +166,18 @@ class TestBillingEdgeCases(unittest.TestCase):
         self.assertEqual(bd["discounts_paise"], 10000)
         self.assertEqual(bd["total_before_paise"], 90000)
 
+    def test_1200_75_minus_10_50_equals_1190_25(self):
+        bd = compute_checkout_breakdown(
+            merchant="Swiggy",
+            items=[],
+            fees=[{"label": "Coupon", "amount_paise": -1050, "category": "discount"}],
+            stated_subtotal_paise=120075,
+        )
+        self.assertEqual(bd["items_subtotal_paise"], 120075)
+        self.assertEqual(bd["discounts_paise"], 1050)
+        self.assertEqual(bd["total_before_paise"], 119025)
+        self.assertEqual(format_inr(bd["total_before_paise"]), "₹1,190.25")
+
     def test_unclassified_difference_never_guessed_removable(self):
         bd = compute_checkout_breakdown(
             merchant="LiveSite",
@@ -215,6 +228,19 @@ class TestBillingEdgeCases(unittest.TestCase):
         self.assertFalse(is_valid_wav(b"not-a-wav"))
         fake_wav = b"RIFF" + (36).to_bytes(4, "little") + b"WAVE" + b"\x00" * 40
         self.assertTrue(is_valid_wav(fake_wav))
+
+    def test_parse_bill_text_to_draft(self):
+        md = "| Item | Amount |\n|---|---|\n| Masala Dosa x 2 | 240.00 |\n| GST | 12.00 |\n| Coupon SAVE10 | -10.50 |\n| Grand Total | 241.50 |"
+        draft = parse_bill_text_to_draft(md)
+        self.assertTrue(draft["arithmetic_ok"])
+        self.assertEqual(draft["breakdown"]["items_subtotal_paise"], 24000)
+        self.assertEqual(draft["breakdown"]["taxes_paise"], 1200)
+        self.assertEqual(draft["breakdown"]["discounts_paise"], 1050)
+        self.assertEqual(draft["breakdown"]["total_before_paise"], 24150)
+
+        empty = parse_bill_text_to_draft("")
+        self.assertFalse(empty["arithmetic_ok"])
+        self.assertTrue(len(empty["uncertainty"]) >= 1)
 
 
 if __name__ == "__main__":
