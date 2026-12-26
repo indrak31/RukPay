@@ -2196,10 +2196,105 @@ function currentAggregateSummary() {
   };
 }
 cwConsent?.addEventListener("change", () => { if (cwGenBtn) cwGenBtn.disabled = !cwConsent.checked; });
+function makeEl(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text != null) el.textContent = text;
+  return el;
+}
+
+function renderCoworkPlan(container, plan, fallbackText) {
+  if (!container) return;
+  container.replaceChildren();
+  if (!plan || typeof plan !== "object") {
+    const clean = String(fallbackText || "").replace(/\*\*/g, "").trim();
+    if (!clean) return;
+    const card = makeEl("div", "cw-card");
+    card.appendChild(makeEl("p", "cw-headline", clean));
+    container.appendChild(card);
+    return;
+  }
+
+  const card = makeEl("div", "cw-card");
+
+  if (plan.headline) {
+    card.appendChild(makeEl("p", "cw-headline", plan.headline));
+  }
+
+  if (Array.isArray(plan.stats) && plan.stats.length) {
+    const grid = makeEl("div", "cw-kpi-grid");
+    for (const s of plan.stats.slice(0, 4)) {
+      const tile = makeEl("div", `cw-kpi cw-kpi-${s.tone || "default"}`);
+      tile.appendChild(makeEl("span", "cw-kpi-label", s.label || ""));
+      tile.appendChild(makeEl("span", "cw-kpi-value", s.value || "—"));
+      if (s.sub) tile.appendChild(makeEl("span", "cw-kpi-sub", s.sub));
+      grid.appendChild(tile);
+    }
+    card.appendChild(grid);
+  }
+
+  if (Array.isArray(plan.merchants) && plan.merchants.length) {
+    const mWrap = makeEl("div", "cw-merchants");
+    mWrap.appendChild(makeEl("div", "cw-sec-label", "Spend split"));
+    for (const m of plan.merchants.slice(0, 3)) {
+      const row = makeEl("div", "cw-m-row");
+      const meta = makeEl("div", "cw-m-meta");
+      meta.appendChild(makeEl("span", "cw-m-name", m.name || ""));
+      meta.appendChild(makeEl("span", "cw-m-val", `${m.amount || ""} · ${Number(m.pct || 0)}%`));
+      const track = makeEl("div", "cw-m-track");
+      const fill = makeEl("div", "cw-m-fill");
+      fill.style.width = `${Math.max(4, Math.min(100, Number(m.pct || 0)))}%`;
+      track.appendChild(fill);
+      row.appendChild(meta);
+      row.appendChild(track);
+      mWrap.appendChild(row);
+    }
+    card.appendChild(mWrap);
+  }
+
+  if (Array.isArray(plan.findings) && plan.findings.length) {
+    const sec = makeEl("div", "cw-sec");
+    sec.appendChild(makeEl("div", "cw-sec-label", "Key takeaways"));
+    const ul = makeEl("ul", "cw-bullets");
+    for (const item of plan.findings.slice(0, 3)) {
+      ul.appendChild(makeEl("li", "", item));
+    }
+    sec.appendChild(ul);
+    card.appendChild(sec);
+  }
+
+  if (Array.isArray(plan.actions) && plan.actions.length) {
+    const sec = makeEl("div", "cw-sec");
+    sec.appendChild(makeEl("div", "cw-sec-label", "Next steps"));
+    const ol = makeEl("ol", "cw-actions");
+    plan.actions.slice(0, 3).forEach((item, idx) => {
+      const li = makeEl("li", "cw-action-item");
+      li.appendChild(makeEl("span", "cw-action-num", String(idx + 1)));
+      li.appendChild(makeEl("span", "cw-action-txt", item));
+      ol.appendChild(li);
+    });
+    sec.appendChild(ol);
+    card.appendChild(sec);
+  }
+
+  if (plan.next_goal) {
+    const goal = makeEl("div", "cw-goal");
+    goal.appendChild(makeEl("span", "cw-goal-tag", "Goal"));
+    goal.appendChild(makeEl("span", "cw-goal-txt", plan.next_goal));
+    card.appendChild(goal);
+  }
+
+  if (plan.data_note) {
+    card.appendChild(makeEl("p", "cw-note", plan.data_note));
+  }
+
+  container.appendChild(card);
+}
+
 cwGenBtn?.addEventListener("click", async () => {
   cwGenBtn.disabled = true;
   cwCancelBtn.disabled = false;
-  cwOut.textContent = "Requesting Cowork weekly spending plan…";
+  cwOut.replaceChildren(makeEl("div", "cw-status", "Building your 7-day plan…"));
   try {
     const res = await ApiClient.coworkWeeklyPlan(currentState?.apiBase, {
       summary: currentAggregateSummary(),
@@ -2207,9 +2302,9 @@ cwGenBtn?.addEventListener("click", async () => {
       language_code: langSelect.value || "en-IN",
     });
     activeCoworkJobId = res.job_id;
-    cwOut.textContent = res.report || `Status: ${res.status}`;
+    renderCoworkPlan(cwOut, res.plan, res.report || `Status: ${res.status}`);
   } catch (err) {
-    cwOut.textContent = `Cowork unavailable: ${err.message}`;
+    cwOut.replaceChildren(makeEl("div", "cw-status cw-status-err", `Cowork unavailable: ${err.message}`));
   } finally {
     cwCancelBtn.disabled = true;
     cwGenBtn.disabled = !cwConsent.checked;
@@ -2218,7 +2313,7 @@ cwGenBtn?.addEventListener("click", async () => {
 cwCancelBtn?.addEventListener("click", async () => {
   if (!activeCoworkJobId) return;
   try { await ApiClient.coworkCancelJob(currentState?.apiBase, activeCoworkJobId); } catch {}
-  cwOut.textContent = "Cancelled.";
+  cwOut.replaceChildren(makeEl("div", "cw-status", "Cancelled."));
   cwCancelBtn.disabled = true;
 });
 

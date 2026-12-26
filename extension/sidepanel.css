@@ -2027,6 +2027,225 @@ html[data-theme="dark"] .holiday-chip {
   gap: 8px;
 }
 
+/* Minimal Cowork Spending Plan Card */
+#cw-output {
+  width: 100%;
+  min-width: 0;
+  margin: 10px 0 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+#cw-output:empty {
+  display: none;
+}
+.cw-status {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  background: var(--bg-subtle);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.cw-status-err {
+  border-color: rgba(194, 56, 23, 0.35);
+  color: var(--ink);
+}
+.cw-card {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--rule);
+  background: var(--bg-subtle);
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.cw-headline {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.42;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.cw-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.cw-kpi {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+}
+.cw-kpi-label {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.cw-kpi-value {
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+.cw-kpi-ok .cw-kpi-value {
+  color: var(--ok);
+}
+.cw-kpi-warn .cw-kpi-value {
+  color: var(--accent);
+}
+[data-theme="dark"] .cw-kpi-warn .cw-kpi-value {
+  color: #f37b58;
+}
+.cw-kpi-muted .cw-kpi-value {
+  color: var(--ink-2);
+}
+.cw-kpi-sub {
+  font-size: 11px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.cw-sec,
+.cw-merchants {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
+.cw-sec-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+}
+.cw-m-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cw-m-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.cw-m-name {
+  font-weight: 500;
+  color: var(--ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cw-m-val {
+  color: var(--ink-2);
+  flex-shrink: 0;
+}
+.cw-m-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--rule);
+  overflow: hidden;
+}
+.cw-m-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-bar);
+}
+.cw-bullets {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--ink-2);
+}
+.cw-bullets li {
+  padding-left: 2px;
+  overflow-wrap: break-word;
+}
+.cw-actions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.cw-action-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.cw-action-num {
+  flex-shrink: 0;
+  width: 19px;
+  height: 19px;
+  margin-top: 1px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--rule-strong);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.cw-action-txt {
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+.cw-goal {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+}
+.cw-goal-tag {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--rule-strong);
+  color: var(--ink-2);
+}
+.cw-goal-txt {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+.cw-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
 /* Live Voice Studio — Precision Acoustic Instrument */
 .lv-card {
   display: flex;

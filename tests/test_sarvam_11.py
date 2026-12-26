@@ -31,7 +31,7 @@ from billing import compute_checkout_breakdown
 from core.errors import SarvamAccessError, SarvamInvalidOutputError, SarvamQuotaError, SarvamUpstreamError
 from core.privacy import redact_sensitive_text
 from services.content_studio import build_weekly_recap_script, create_and_start_dubbing_job, get_dubbing_job_status
-from services.cowork import build_aggregate_tool_outputs, cancel_cowork_job, get_cowork_job
+from services.cowork import _extract_sse_text, _parse_cowork_plan, build_aggregate_tool_outputs, cancel_cowork_job, get_cowork_job
 from services.dictate import parse_shopping_list_text
 from services.sarvam_prism import validate_prism_response
 from services.token_factory import compare_extractions, validate_second_opinion
@@ -304,6 +304,44 @@ class TestContentStudioAndCowork(unittest.TestCase):
             r_ok = _req("POST", "/api/cowork/weekly-plan", json={"summary": {"checkouts_this_week": 2}, "consent": True})
             self.assertEqual(r_ok.status_code, 200)
             self.assertEqual(r_ok.json()["status"], "completed")
+
+    def test_cowork_sse_skips_reasoning_deltas(self):
+        sample_sse = (
+            ": open\n\n"
+            'data: {"type": "reasoning-delta", "delta": "Internal thinking."}\n\n'
+            'data: {"type": "text-delta", "delta": "Hello, "}\n\n'
+            'data: {"type": "text-delta", "delta": "Rs 100."}\n\n'
+            'data: {"type": "finish", "finishReason": "stop"}\n\n'
+            "data: [DONE]\n"
+        )
+        self.assertEqual(_extract_sse_text(sample_sse), "Hello, Rs 100.")
+
+    def test_cowork_parse_plan_json_and_trailing_meta(self):
+        raw = (
+            '{"headline":"Swiggy was 83% of spend.",'
+            '"findings":["Fees were tiny at ₹44.98.","No weekly budget set."],'
+            '"actions":["Set a weekly cap.","Trim Swiggy by 10%."],'
+            '"next_goal":"Save ₹3,800 next week.",'
+            '"data_note":"No prior week comparison."}'
+            "The Hindi summary of your last 7 days has been delivered."
+        )
+        plan = _parse_cowork_plan(
+            raw,
+            {
+                "checkouts_this_week": 27,
+                "total_reviewed_paise": 4654138,
+                "platform_fees_paise": 4498,
+                "delivery_fees_paise": 0,
+                "merchant_spend_paise": {"Swiggy": 3862100, "Zomato": 690338, "Zepto": 101700},
+            },
+        )
+        self.assertEqual(plan["headline"], "Swiggy was 83% of spend.")
+        self.assertEqual(len(plan["findings"]), 2)
+        self.assertEqual(len(plan["actions"]), 2)
+        self.assertEqual(plan["merchants"][0]["name"], "Swiggy")
+        self.assertEqual(plan["merchants"][0]["pct"], 83)
+        self.assertEqual(plan["stats"][0]["value"], "₹46,541.38")
+        self.assertEqual(plan["stats"][3]["value"], "Not set")
 
     def test_all_11_products_listed_in_capabilities(self):
         with patch.dict(os.environ, {"SARVAM_API_KEY": "", "SARVAM_API_KEY_FALLBACK": "", "SARVAM_COWORK_AGENT_ID": "", "SAMVAAD_API_KEY": ""}):

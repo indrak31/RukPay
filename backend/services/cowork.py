@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import uuid
 from typing import Any, Dict, List, Optional
@@ -145,12 +146,19 @@ async def generate_weekly_plan_with_cowork(
 
     tool_outputs = build_aggregate_tool_outputs(summary)
     prompt = (
-        "You are RukPay Savings Analyst. Review ONLY the approved aggregate weekly spending data below. "
-        "Do not invent missing records or treat paused carts as verified savings. "
-        f"Respond in language {language_code} with concise structured sections: "
-        "1) Reporting period & data coverage, 2) Budget summary, 3) Fee observations, "
-        "4) Three practical recommendations, 5) Unknown/incomplete info, 6) Next week's goals.\n\n"
-        f"Approved aggregate tool data:\n{tool_outputs}"
+        "You are RukPay Savings Analyst. Review ONLY the approved aggregate 7-day spending data below. "
+        "Do NOT invent missing figures, product names, or URLs. Do NOT treat paused carts as savings. "
+        f"Write ALL user-facing text in language {language_code} (simple, everyday words; keep amounts in ₹). "
+        "Return ONLY valid JSON with no markdown, no asterisks, no code fences, and NO trailing meta-message like 'summary delivered'. "
+        "Schema (keep every string crisp and minimal):\n"
+        "{\n"
+        '  "headline": "One short takeaway sentence (max 16 words).",\n'
+        '  "findings": ["Max 3 short bullets (max 14 words each) on spend, fees, or habits."],\n'
+        '  "actions": ["Max 3 concrete next steps (max 14 words each)."],\n'
+        '  "next_goal": "One measurable goal for next week (max 14 words).",\n'
+        '  "data_note": "One short caveat if budget/history is missing (max 14 words, or empty string)."\n'
+        "}\n\n"
+        f"Approved aggregate data:\n{json.dumps(tool_outputs, ensure_ascii=False)}"
     )
 
     timeout = httpx.Timeout(45.0, connect=8.0)
@@ -226,15 +234,169 @@ async def generate_weekly_plan_with_cowork(
         _cowork_jobs[job_id]["status"] = "failed"
         raise SarvamInvalidOutputError("Cowork returned an empty report.")
 
+    plan = _parse_cowork_plan(text[:4000], summary)
+    plain_report = _format_plan_plain_text(plan)
     _cowork_jobs[job_id]["status"] = "completed"
     return {
         "job_id": job_id,
         "agent_id": target_agent,
         "status": "completed",
-        "report": text[:4000],
+        "plan": plan,
+        "report": plain_report,
         "tool_data_used": tool_outputs,
         "backup_key_used": used_backup,
     }
+
+
+def _strip_md(value: str) -> str:
+    cleaned = re.sub(r"\*\*([^*]+)\*\*", r"\1", str(value or ""))
+    cleaned = cleaned.replace("**", "").replace("`", "")
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
+def _build_deterministic_snapshot(summary: Dict[str, Any]) -> Dict[str, Any]:
+    checkouts = max(0, int(summary.get("checkouts_this_week") or 0))
+    total_p = max(0, int(summary.get("total_reviewed_paise") or 0))
+    platform_p = max(0, int(summary.get("platform_fees_paise") or 0))
+    delivery_p = max(0, int(summary.get("delivery_fees_paise") or 0))
+    optional_p = max(0, int(summary.get("optional_expenses_paise") or 0))
+    fees_p = platform_p + delivery_p
+    verified_p = max(0, int(summary.get("live_verified_saved_paise") or 0))
+    paused_p = max(0, int(summary.get("active_paused_paise") or 0))
+    late_night = max(0, int(summary.get("late_night_checkouts") or 0))
+    weekly_limit_p = summary.get("weekly_limit_paise")
+
+    fee_pct = round((fees_p / total_p) * 100, 1) if total_p > 0 else 0.0
+    if isinstance(weekly_limit_p, int) and weekly_limit_p > 0:
+        budget_value = format_inr(weekly_limit_p)
+        budget_sub = "Within limit" if total_p <= weekly_limit_p else f"Over by {format_inr(total_p - weekly_limit_p)}"
+        budget_tone = "ok" if total_p <= weekly_limit_p else "warn"
+    else:
+        budget_value = "Not set"
+        budget_sub = "Set in Settings"
+        budget_tone = "muted"
+
+    raw_merchants = summary.get("merchant_spend_paise") or {}
+    merchants: List[Dict[str, Any]] = []
+    for name, val in sorted(raw_merchants.items(), key=lambda kv: max(0, int(kv[1] or 0)), reverse=True)[:4]:
+        amt_p = max(0, int(val or 0))
+        if amt_p <= 0:
+            continue
+        pct = round((amt_p / total_p) * 100) if total_p > 0 else 0
+        merchants.append({"name": str(name)[:28], "amount": format_inr(amt_p), "pct": pct})
+
+    return {
+        "checkouts": checkouts,
+        "late_night": late_night,
+        "paused_value": format_inr(paused_p) if paused_p > 0 else None,
+        "stats": [
+            {"label": "Spent · 7d", "value": format_inr(total_p), "sub": f"{checkouts} checkout{'s' if checkouts != 1 else ''}", "tone": "default"},
+            {"label": "Fees", "value": format_inr(fees_p), "sub": f"{fee_pct:.1f}% of spend" if total_p > 0 else "No charges", "tone": "default"},
+            {"label": "Saved", "value": format_inr(verified_p), "sub": f"{format_inr(optional_p)} optional seen" if optional_p > 0 else "Verified only", "tone": "ok" if verified_p > 0 else "default"},
+            {"label": "Budget", "value": budget_value, "sub": budget_sub, "tone": budget_tone},
+        ],
+        "merchants": merchants,
+    }
+
+
+def _extract_json_object(raw_text: str) -> Optional[Dict[str, Any]]:
+    text = (raw_text or "").strip()
+    if not text:
+        return None
+    fenced = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.S | re.I)
+    if fenced:
+        text = fenced.group(1)
+    try:
+        parsed = json.loads(text)
+        if isinstance(parsed, dict):
+            return parsed
+    except Exception:
+        pass
+    start = text.find("{")
+    if start == -1:
+        return None
+    # Walk balanced braces so trailing meta sentences ("...has been delivered.") are ignored
+    depth = 0
+    in_str = False
+    esc = False
+    for idx in range(start, len(text)):
+        ch = text[idx]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+        else:
+            if ch == '"':
+                in_str = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        parsed = json.loads(text[start : idx + 1])
+                        return parsed if isinstance(parsed, dict) else None
+                    except Exception:
+                        return None
+    return None
+
+
+def _parse_cowork_plan(raw_text: str, summary: Dict[str, Any]) -> Dict[str, Any]:
+    snap = _build_deterministic_snapshot(summary)
+    obj = _extract_json_object(raw_text)
+    if obj:
+        headline = _strip_md(obj.get("headline", ""))[:180]
+        findings = [_strip_md(x)[:160] for x in (obj.get("findings") or []) if _strip_md(x)][:3]
+        actions = [_strip_md(x)[:160] for x in (obj.get("actions") or []) if _strip_md(x)][:3]
+        next_goal = _strip_md(obj.get("next_goal", ""))[:180]
+        data_note = _strip_md(obj.get("data_note", ""))[:180]
+        if headline or findings or actions:
+            return {
+                "headline": headline or f"{snap['checkouts']} checkouts reviewed in the last 7 days.",
+                "stats": snap["stats"],
+                "merchants": snap["merchants"],
+                "findings": findings,
+                "actions": actions,
+                "next_goal": next_goal,
+                "data_note": data_note,
+            }
+
+    # Graceful fallback if the agent returned prose/markdown instead of JSON
+    clean = _strip_md(raw_text)
+    clean = re.sub(r"\s*The\s+[A-Za-z]+\s+summary\s+of\s+your\s+last\s+7\s+days.*$", "", clean, flags=re.I).strip()
+    pieces = [p.strip(" -•") for p in re.split(r"(?:\n+|(?=\d+\)\s))", clean) if p.strip(" -•")]
+    return {
+        "headline": (pieces[0][:180] if pieces else f"{snap['checkouts']} checkouts reviewed in the last 7 days."),
+        "stats": snap["stats"],
+        "merchants": snap["merchants"],
+        "findings": [p[:160] for p in pieces[1:4]],
+        "actions": [],
+        "next_goal": "",
+        "data_note": "Paused carts are excluded from verified savings." if snap["paused_value"] else "",
+    }
+
+
+def _format_plan_plain_text(plan: Dict[str, Any]) -> str:
+    lines: List[str] = []
+    if plan.get("headline"):
+        lines.append(plan["headline"])
+    if plan.get("findings"):
+        lines.append("")
+        lines.append("Key takeaways:")
+        lines.extend(f"- {f}" for f in plan["findings"])
+    if plan.get("actions"):
+        lines.append("")
+        lines.append("Next steps:")
+        lines.extend(f"{i}. {a}" for i, a in enumerate(plan["actions"], 1))
+    if plan.get("next_goal"):
+        lines.append("")
+        lines.append(f"Goal: {plan['next_goal']}")
+    if plan.get("data_note"):
+        lines.append(plan["data_note"])
+    return "\n".join(lines).strip()
 
 
 def _extract_sse_text(raw_sse: str) -> str:
@@ -250,6 +412,17 @@ def _extract_sse_text(raw_sse: str) -> str:
             obj = json.loads(data_str)
         except Exception:
             continue
+        if isinstance(obj, dict):
+            ev_type = obj.get("type")
+            # Skip internal reasoning/metadata events; only surface assistant text
+            if ev_type == "text-delta" and isinstance(obj.get("delta"), str):
+                parts.append(obj["delta"])
+                continue
+            if ev_type and ev_type not in ("text", "message", "response.output_text.delta"):
+                continue
+            if ev_type == "response.output_text.delta" and isinstance(obj.get("delta"), str):
+                parts.append(obj["delta"])
+                continue
         t = _extract_responses_text(obj)
         if t:
             parts.append(t)
