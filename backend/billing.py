@@ -529,10 +529,12 @@ def verify_amounts_preserved(source_text: str, translated_text: str) -> Tuple[bo
     Check whether every money/number token in the English source appears in the
     translated output (ignoring currency symbol wording). Returns (ok, missing_tokens).
     """
-    src_nums = {n for n in extract_number_tokens(source_text) if n != "0"}
-    tgt_nums = set(extract_number_tokens(translated_text))
-    missing = sorted(n for n in src_nums if n not in tgt_nums)
-    return (len(missing) == 0, missing)
+    source = extract_number_tokens(source_text)
+    target = extract_number_tokens(translated_text)
+    # Summaries may elide repeated amounts and zero rows. The translation
+    # endpoint additionally requires exact order, multiplicity and zeroes.
+    different = sorted((set(source) - {"0"}) - set(target) | (set(target) - set(source)))
+    return not different, different
 
 
 def build_trusted_voice_script(breakdown: Dict[str, Any], hour_local: int = 12) -> str:
@@ -557,3 +559,157 @@ def build_trusted_voice_script(breakdown: Dict[str, Any], hour_local: int = 12) 
         f"Your {merchant} total is {before}, with {remaining} in non-item charges. "
         f"No pre-selected optional add-ons were flagged."
     )
+
+
+_RECEIPT_PRICE_RE = re.compile(r"([−–-])?\s*(?:₹|Rs\.?|INR)?\s*(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*$")
+_RECEIPT_TOTAL_RE = re.compile(r"\b(grand\s+total|total\s+payable|amount\s+payable|net\s+payable|order\s+total|to\s+pay|total\s+amount|final\s+total|bill\s+total|total)\b", re.IGNORECASE)
+_RECEIPT_SUBTOTAL_RE = re.compile(r"\b(item\s+total|items\s+total|sub\s*-?\s*total|bag\s+total)\b", re.IGNORECASE)
+_RECEIPT_FEE_RE = re.compile(
+    r"\b(platform\s+fee|handling\s+(?:fee|charge)|delivery\s+(?:fee|charge|tip)|packaging|packing|surge|rain\s+fee|"
+    r"convenience\s+fee|processing\s+fee|service\s+charge|service\s+fee|small\s+cart|shipping|gst|cgst|sgst|igst|"
+    r"tax(?:es)?|cess|vat|tip|donat(?:e|ion)|feeding\s+india|gift\s+wrap|warranty|protection\s+plan|insurance|"
+    r"discount|coupon|promo|cashback|round\s*off|rounding|surcharge|cod\s+fee)\b",
+    re.IGNORECASE,
+)
+
+
+def parse_bill_text_to_draft(raw_text: str) -> Dict[str, Any]:
+    """
+    Deterministically parse OCR / Document AI Markdown or text into a draft bill
+    structure with integer paise arithmetic validation and uncertainty flags.
+    Always returns editable candidates so the user can correct before accepting.
+    """
+    items: List[Dict[str, Any]] = []
+    fees: List[Dict[str, Any]] = []
+    detected_totals: List[int] = []
+    detected_subtotals: List[int] = []
+    merchant = "Scanned Bill"
+    uncertainty: List[str] = []
+
+    lines = [
+        re.sub(r"^\|\s*|\s*\|$", "", ln.strip())
+        for ln in (raw_text or "").splitlines()
+        if ln.strip()
+    ]
+    merchant_set = False
+    for ln in lines:
+        # Skip markdown table separator rows
+        if re.match(r"^[\|\s:\-]+$", ln):
+            continue
+        # Convert markdown table columns to spaces
+        clean = re.sub(r"\s*\|\s*", "  ", ln).strip()
+        clean = re.sub(r"^#+\s*", "", clean)
+        clean = re.sub(r"\*{1,2}([^*]+)\*{1,2}", r"\1", clean)
+        if not clean:
+            continue
+
+        m = _RECEIPT_PRICE_RE.search(clean)
+        if not m:
+            if not merchant_set and 2 <= len(clean) <= 48 and not re.search(r"\b(invoice|receipt|tax|bill|date|gstin|order|page)\b", clean, re.I):
+                merchant = clean
+                merchant_set = True
+            continue
+
+        neg_sign = bool(m.group(1))
+        num_raw = m.group(2).replace(",", "")
+        try:
+            amt_paise = to_paise(num_raw)
+        except ValueError:
+            continue
+        if amt_paise < 0 or amt_paise > 500_000_000:
+            continue
+
+        label = clean[: m.start()].strip(" :-–—|•\t")
+        if not label or len(label) > 100:
+            continue
+        # Skip obvious metadata lines (phone, order id, gstin, date)
+        if re.search(r"\b(gstin|phone|tel|mob|invoice\s*(?:no|#)|order\s*(?:id|#)|date|time|pin|fssai)\b", label, re.I):
+            continue
+
+        if _RECEIPT_SUBTOTAL_RE.search(label) and not re.search(r"\b(mrp|qty)\b", label, re.I):
+            detected_subtotals.append(amt_paise)
+            continue
+        if _RECEIPT_TOTAL_RE.search(label) and not re.search(r"\b(sub\s*-?\s*total|item\s+total|tax|gst|qty|quantity)\b", label, re.I):
+            detected_totals.append(amt_paise)
+            continue
+
+        if _RECEIPT_FEE_RE.search(label) or neg_sign:
+            is_discount = neg_sign or bool(_DISCOUNT_RE.search(label))
+            if is_discount:
+                category: ChargeCategory = "discount"
+                signed = -abs(amt_paise)
+            elif _TAX_RE.search(label):
+                category = "tax"
+                signed = amt_paise
+            elif _OPTIONAL_LABEL_RE.search(label):
+                category = "optional_addon"
+                signed = amt_paise
+            else:
+                category = "required_charge"
+                signed = amt_paise
+            fees.append({
+                "label": label,
+                "amount_paise": signed,
+                "amount": paise_to_rupees(signed),
+                "category": category,
+                "selection_state": "unknown" if category == "optional_addon" else "required",
+                "selected": True,
+                "removable": category == "optional_addon",
+                "source": "api_client",
+            })
+        else:
+            # Try extracting leading or trailing quantity like "2 x Item" or "Item x 2"
+            qty = 1
+            item_name = label
+            qm = re.match(r"^(\d{1,2})\s*[x×]\s*(.+)$", label, re.I)
+            if qm:
+                qty = max(1, int(qm.group(1)))
+                item_name = qm.group(2).strip()
+            else:
+                qm2 = re.match(r"^(.+?)\s*[x×]\s*(\d{1,2})$", label, re.I)
+                if qm2:
+                    item_name = qm2.group(1).strip()
+                    qty = max(1, int(qm2.group(2)))
+            unit_paise = amt_paise // qty if qty > 1 and amt_paise % qty == 0 else amt_paise
+            items.append({
+                "name": item_name[:120],
+                "qty": qty if amt_paise % qty == 0 else 1,
+                "price_paise": unit_paise if amt_paise % qty == 0 else amt_paise,
+                "price": paise_to_rupees(unit_paise if amt_paise % qty == 0 else amt_paise),
+                "source": "api_client",
+            })
+
+    if not items and not fees and not detected_totals:
+        uncertainty.append("No recognizable rupee amounts were extracted. Enter items manually or try a clearer image.")
+    if len(set(detected_totals)) > 1:
+        uncertainty.append("Multiple total-like lines were detected. Verify the final payable total before continuing.")
+    if not detected_totals:
+        uncertainty.append("Final payable total was not clearly labeled. Confirm the total below.")
+    if not items:
+        uncertainty.append("Line items could not be separated cleanly. Add or review them below.")
+
+    stated_total_paise = detected_totals[-1] if detected_totals else None
+    stated_subtotal_paise = detected_subtotals[-1] if detected_subtotals else None
+    breakdown = compute_checkout_breakdown(
+        merchant=merchant,
+        items=items,
+        fees=fees,
+        stated_subtotal_paise=stated_subtotal_paise,
+        stated_total_paise=stated_total_paise,
+        default_source="api_client",
+    )
+    if breakdown["unclassified_diff_paise"] != 0:
+        uncertainty.append(
+            f"Extracted lines differ from stated total by {format_inr(breakdown['unclassified_diff_paise'])}. Please review and edit."
+        )
+
+    return {
+        "merchant": merchant,
+        "items": items,
+        "fees": fees,
+        "stated_subtotal_paise": stated_subtotal_paise,
+        "stated_total_paise": stated_total_paise,
+        "arithmetic_ok": breakdown["unclassified_diff_paise"] == 0 and bool(items or fees),
+        "uncertainty": uncertainty,
+        "breakdown": breakdown,
+    }
