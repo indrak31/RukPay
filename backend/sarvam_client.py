@@ -908,7 +908,12 @@ def _is_readable_text(text: str) -> bool:
 
 def _strip_html_tags(raw: str) -> str:
     no_scripts = re.sub(r"<(script|style)[^>]*>[\s\S]*?</\1>", " ", raw, flags=re.I)
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "\n", no_scripts)).strip()
+    # Preserve row boundaries & table cells so bill line-item parsing stays intact
+    with_breaks = re.sub(r"</(?:tr|p|div|li|h[1-6]|section|header|footer)>|<br\s*/?>", "\n", no_scripts, flags=re.I)
+    with_cells = re.sub(r"</(?:td|th)>", " | ", with_breaks, flags=re.I)
+    no_tags = re.sub(r"<[^>]+>", " ", with_cells)
+    cleaned_lines = [re.sub(r"[ \t]+", " ", ln).strip(" |") for ln in no_tags.splitlines()]
+    return "\n".join(ln for ln in cleaned_lines if ln).strip()
 
 
 def _extract_text_from_doc_ai_blob(raw_bytes: bytes, content_type: str = "") -> str:

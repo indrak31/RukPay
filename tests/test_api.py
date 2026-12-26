@@ -663,6 +663,35 @@ class TestAPIEndpoints(unittest.TestCase):
             self.assertEqual(len(evs), 1)
             self.assertEqual(evs[0]["event"], "no_speech")
 
+    def test_doc_ai_html_flipkart_and_myntra_bills(self):
+        from billing import parse_bill_text_to_draft
+        from sarvam_client import _strip_html_tags
+
+        html = "<table><tr><td>Item Total</td><td>₹465</td></tr><tr><td>Platform Fee</td><td>₹12</td></tr><tr><td>To Pay</td><td>₹477</td></tr></table>"
+        d1 = parse_bill_text_to_draft(_strip_html_tags(html))
+        self.assertEqual(d1["stated_subtotal_paise"], 46500)
+        self.assertEqual(d1["stated_total_paise"], 47700)
+        self.assertTrue(d1["arithmetic_ok"])
+        self.assertEqual(d1["breakdown"]["unclassified_diff_paise"], 0)
+
+        fk = (
+            "Deliver to: Flat no. 202, Pune\n412308\n4.3 (470)\n"
+            "Sportzone Thermal Set\nSize: 85\n~~₹999~~ ₹632\n"
+            "Selling price\n₹632\nFees\n₹10\nTotal Amount\n₹642"
+        )
+        d2 = parse_bill_text_to_draft(fk)
+        self.assertEqual(d2["stated_subtotal_paise"], 63200)
+        self.assertEqual(d2["stated_total_paise"], 64200)
+        self.assertEqual(d2["fees"][0]["amount_paise"], 1000)
+        self.assertTrue(d2["arithmetic_ok"])
+
+        my = "Total MRP | ₹9,090\nDiscount on MRP | -₹5,821\nPlatform Fee Know More | ₹0\nTotal Amount | ₹3,269"
+        d3 = parse_bill_text_to_draft(my)
+        self.assertEqual(d3["stated_subtotal_paise"], 909000)
+        self.assertEqual(d3["stated_total_paise"], 326900)
+        self.assertEqual(d3["breakdown"]["discounts_paise"], 582100)
+        self.assertTrue(d3["arithmetic_ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

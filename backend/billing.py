@@ -562,45 +562,89 @@ def build_trusted_voice_script(breakdown: Dict[str, Any], hour_local: int = 12) 
 
 
 _RECEIPT_PRICE_RE = re.compile(r"([−–-])?\s*(?:₹|Rs\.?|INR)?\s*(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*$")
-_RECEIPT_TOTAL_RE = re.compile(r"\b(grand\s+total|total\s+payable|amount\s+payable|net\s+payable|order\s+total|to\s+pay|total\s+amount|final\s+total|bill\s+total|total)\b", re.IGNORECASE)
-_RECEIPT_SUBTOTAL_RE = re.compile(r"\b(item\s+total|items\s+total|sub\s*-?\s*total|bag\s+total)\b", re.IGNORECASE)
+_RECEIPT_CURRENCY_RE = re.compile(r"(?:₹|Rs\.?|INR)\s*\d", re.IGNORECASE)
+_RECEIPT_TOTAL_RE = re.compile(
+    r"\b(grand\s+total|total\s+payable|amount\s+payable|net\s+payable|order\s+total|to\s+pay|you\s+pay|"
+    r"total\s+amount|final\s+total|bill\s+total|total)\b",
+    re.IGNORECASE,
+)
+_RECEIPT_SUBTOTAL_RE = re.compile(
+    r"\b(items?\s+sub\s*-?\s*total|items?\s+total|sub\s*-?\s*total|bag\s+total|cart\s+total|"
+    r"selling\s+price|seller\s+price|product\s+price|merchandise\s+total|order\s+sub\s*-?\s*total|"
+    r"price\s*\(\d+\s*items?\)|total\s+mrp)\b",
+    re.IGNORECASE,
+)
 _RECEIPT_FEE_RE = re.compile(
-    r"\b(platform\s+fee|handling\s+(?:fee|charge)|delivery\s+(?:fee|charge|tip)|packaging|packing|surge|rain\s+fee|"
-    r"convenience\s+fee|processing\s+fee|service\s+charge|service\s+fee|small\s+cart|shipping|gst|cgst|sgst|igst|"
-    r"tax(?:es)?|cess|vat|tip|donat(?:e|ion)|feeding\s+india|gift\s+wrap|warranty|protection\s+plan|insurance|"
-    r"discount|coupon|promo|cashback|round\s*off|rounding|surcharge|cod\s+fee)\b",
+    r"\b(platform\s+fee|protect\s+promise\s+fee|promise\s+fee|secured\s+packaging(?:\s+fee)?|"
+    r"handling\s+(?:fee|charge)|delivery\s+(?:fee|charge|tip|partner\s+fee)|packaging(?:\s+(?:fee|charges?))?|"
+    r"packing(?:\s+(?:fee|charges?))?|restaurant\s+charges?|other\s+charges?|extra\s+charges?|"
+    r"surge(?:\s+fee|\s+charge)?|rain\s+fee|high\s+demand|late[- ]night|"
+    r"convenience\s+fee|processing\s+fee|service\s+(?:charge|fee)|small\s+cart(?:\s+fee|\s+surcharge)?|"
+    r"shipping(?:\s+fee)?|gst|cgst|sgst|igst|tax(?:es)?|cess|vat|tip|donat(?:e|ion)|feeding\s+india|"
+    r"gift\s+wrap(?:ping)?|warranty|protection\s+plan|insurance|"
+    r"(?:(?:total|coupon|extra|special|bank|instant|item|cart|bag|offer|promo)\s+)?discount(?:\s+on\s+mrp)?|"
+    r"coupon|promo|cashback|round\s*off|rounding|surcharge|cod\s+fee|fees?)\b",
+    re.IGNORECASE,
+)
+_RECEIPT_NON_ITEM_RE = re.compile(
+    r"\b(gstin|phone|tel|mob|invoice\s*(?:no|#)|order\s*(?:id|#)|date|time|pin(?:\s*code)?|fssai|"
+    r"flat\s*(?:no|#)?|sector|street|road|colony|society|deliver(?:y|ed)?\s+(?:to|by)|"
+    r"you\s+sav(?:e|ed)|save[d]?\s+(?:₹|rs|inr|\d)|%\s*off|know\s+more|incl\.?\s*of|free\s+delivery|"
+    r"size\s*:|qty\s*:|rating|reviews?|return\s+available|apply\s+coupon|offers?)\b",
     re.IGNORECASE,
 )
 
 
-_RECEIPT_STANDALONE_PRICE_RE = re.compile(r"^[−–-]?\s*(?:₹|Rs\.?|INR)?\s*(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*$")
+_RECEIPT_STANDALONE_PRICE_RE = re.compile(
+    r"^[−–-]?\s*(?:₹|Rs\.?|INR)?\s*(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*$"
+)
 _MERCHANT_SKIP_RE = re.compile(
-    r"\b(invoice|receipt|tax|bill|date|gstin|order|page|incl|all taxes|to pay|add tip|"
-    r"delivery tip|item total|items total|sub\s*-?\s*total|bag total|grand total|"
-    r"delivery fee|handling|platform fee|other charges?|charges?)\b",
+    r"\b(invoice|receipt|tax|bill|date|gstin|order|page|incl|all taxes|to pay|you pay|add tip|"
+    r"delivery tip|item total|items total|sub\s*-?\s*total|bag total|grand total|total amount|"
+    r"selling price|seller price|price details|total mrp|discount|fees?|"
+    r"delivery fee|handling|platform fee|other charges?|charges?|deliver to|save for later)\b",
     re.IGNORECASE,
 )
+
+
+def _clean_ocr_line(ln: str) -> str:
+    clean = re.sub(r"^\|\s*|\s*\|$", "", ln.strip())
+    # Drop struck-out Markdown prices (e.g. ~~₹999~~) so real selling price parses cleanly
+    clean = re.sub(r"~~[^~]+~~", " ", clean)
+    clean = re.sub(r"^#+\s*", "", clean)
+    clean = re.sub(r"\*{1,2}([^*]+)\*{1,2}", r"\1", clean)
+    clean = re.sub(r"\s*\|+\s*", " · ", clean)
+    clean = re.sub(r"\bknow\s+more\b", " ", clean, flags=re.I)
+    clean = re.sub(r"\s{2,}", " ", clean).strip(" ·\t")
+    return clean
 
 
 def parse_bill_text_to_draft(raw_text: str) -> Dict[str, Any]:
     """
-    Deterministically parse OCR / Document AI Markdown or text into a draft bill
-    structure with integer paise arithmetic validation and uncertainty flags.
-    Handles both single-line ("Item Total ₹2185") and split-line ("Item Total\n₹2185")
-    OCR layouts. Always returns editable candidates so the user can correct before accepting.
+    Deterministically parse OCR / Document AI Markdown, HTML-table text, or plain text
+    into a draft bill structure with integer paise arithmetic validation and uncertainty flags.
+    Handles single-line ("Item Total ₹2185") and split-line ("Item Total\n₹2185") OCR layouts,
+    plus MRP + Discount on MRP pairing (Myntra/Flipkart) without double-counting.
     """
     items: List[Dict[str, Any]] = []
     fees: List[Dict[str, Any]] = []
     detected_totals: List[int] = []
     detected_subtotals: List[int] = []
+    detected_mrp_subtotals: List[int] = []
+    has_mrp_discount = False
     merchant = "Scanned Bill"
     uncertainty: List[str] = []
 
     raw_lines = [
-        re.sub(r"^\|\s*|\s*\|$", "", ln.strip())
+        _clean_ocr_line(ln)
         for ln in (raw_text or "").splitlines()
-        if ln.strip()
+        if ln.strip() and not re.match(r"^[\|\s:\-]+$", ln.strip())
     ]
+    raw_lines = [ln for ln in raw_lines if ln]
+
+    # Check if receipt uses explicit currency symbols so bare numbers (pincodes, flat nos, ratings) aren't parsed as prices
+    has_currency_symbols = sum(1 for ln in raw_lines if _RECEIPT_CURRENCY_RE.search(ln)) >= 1
+
     # Merge vertical two-line OCR rows: "Item Total" + "₹2185" -> "Item Total ₹2185"
     lines: List[str] = []
     i = 0
@@ -608,11 +652,11 @@ def parse_bill_text_to_draft(raw_text: str) -> Dict[str, Any]:
         curr = raw_lines[i]
         nxt = raw_lines[i + 1] if i + 1 < len(raw_lines) else ""
         if (
-            not re.match(r"^[\|\s:\-]+$", curr)
-            and not _RECEIPT_PRICE_RE.search(curr)
+            not _RECEIPT_PRICE_RE.search(curr)
             and nxt
             and _RECEIPT_STANDALONE_PRICE_RE.match(nxt)
-            and not re.search(r"\b(add tip|incl|fairly goes)\b", curr, re.I)
+            and not re.search(r"\b(add tip|incl|fairly goes|deliver to|flat\s*no)\b", curr, re.I)
+            and (not has_currency_symbols or _RECEIPT_CURRENCY_RE.search(nxt) or _RECEIPT_SUBTOTAL_RE.search(curr) or _RECEIPT_TOTAL_RE.search(curr) or _RECEIPT_FEE_RE.search(curr))
         ):
             lines.append(f"{curr}  {nxt}")
             i += 2
@@ -622,17 +666,11 @@ def parse_bill_text_to_draft(raw_text: str) -> Dict[str, Any]:
 
     merchant_set = False
     for ln in lines:
-        # Skip markdown table separator rows
-        if re.match(r"^[\|\s:\-]+$", ln):
-            continue
-        # Convert markdown table columns to spaces
-        clean = re.sub(r"\s*\|\s*", " · ", ln).strip()
-        clean = re.sub(r"^#+\s*", "", clean)
-        clean = re.sub(r"\*{1,2}([^*]+)\*{1,2}", r"\1", clean)
-        clean = re.sub(r"\s{2,}", " ", clean).strip()
+        clean = re.sub(r"\s{2,}", " ", ln).strip()
         if not clean:
             continue
 
+        # Treat "FREE" delivery/fee lines as ₹0 fee without crashing item parsing
         m = _RECEIPT_PRICE_RE.search(clean)
         if not m:
             if (
@@ -641,11 +679,14 @@ def parse_bill_text_to_draft(raw_text: str) -> Dict[str, Any]:
                 and "\ufffd" not in clean
                 and sum(1 for ch in clean if ch.isalpha()) >= 2
                 and not _MERCHANT_SKIP_RE.search(clean)
+                and not _RECEIPT_NON_ITEM_RE.search(clean)
             ):
                 merchant = clean
                 merchant_set = True
             continue
 
+        matched_text = m.group(0)
+        line_has_currency = bool(_RECEIPT_CURRENCY_RE.search(matched_text))
         neg_sign = bool(m.group(1))
         num_raw = m.group(2).replace(",", "")
         try:
@@ -658,18 +699,35 @@ def parse_bill_text_to_draft(raw_text: str) -> Dict[str, Any]:
         label = clean[: m.start()].strip(" :-–—|•·\t")
         if not label or len(label) > 100:
             continue
-        # Skip obvious metadata lines (phone, order id, gstin, date)
-        if re.search(r"\b(gstin|phone|tel|mob|invoice\s*(?:no|#)|order\s*(?:id|#)|date|time|pin|fssai)\b", label, re.I):
+        # Skip obvious metadata lines (phone, order id, gstin, date, address, ratings, save banners)
+        if _RECEIPT_NON_ITEM_RE.search(label):
+            continue
+        # Skip bare non-currency numbers (e.g. "Flat 202", "Pin 412308", "4.3 (470)") when receipt has ₹ symbols
+        if (
+            has_currency_symbols
+            and not line_has_currency
+            and not _RECEIPT_SUBTOTAL_RE.search(label)
+            and not _RECEIPT_TOTAL_RE.search(label)
+            and not _RECEIPT_FEE_RE.search(label)
+        ):
+            continue
+        # Reject huge bare integers that look like pincodes/order numbers without currency symbols
+        if not line_has_currency and amt_paise >= 10_000_000:
             continue
 
-        if _RECEIPT_SUBTOTAL_RE.search(label) and not re.search(r"\b(mrp|qty)\b", label, re.I):
-            detected_subtotals.append(amt_paise)
+        if _RECEIPT_SUBTOTAL_RE.search(label) and not re.search(r"\bqty\b", label, re.I):
+            if re.search(r"\bmrp\b", label, re.I):
+                detected_mrp_subtotals.append(amt_paise)
+            else:
+                detected_subtotals.append(amt_paise)
             continue
-        if _RECEIPT_TOTAL_RE.search(label) and not re.search(r"\b(sub\s*-?\s*total|item\s+total|tax|gst|qty|quantity)\b", label, re.I):
+        if _RECEIPT_TOTAL_RE.search(label) and not re.search(r"\b(sub\s*-?\s*total|item\s+total|tax|gst|qty|quantity|mrp)\b", label, re.I):
             detected_totals.append(amt_paise)
             continue
 
         if _RECEIPT_FEE_RE.search(label) or neg_sign:
+            if re.search(r"\bdiscount\s+on\s+mrp\b", label, re.I):
+                has_mrp_discount = True
             is_discount = neg_sign or bool(_DISCOUNT_RE.search(label))
             if is_discount:
                 category: ChargeCategory = "discount"
@@ -715,17 +773,35 @@ def parse_bill_text_to_draft(raw_text: str) -> Dict[str, Any]:
                 "source": "api_client",
             })
 
+    # Avoid double-counting Discount on MRP when Selling Price / Item Total already reflects net price;
+    # when only Total MRP + Discount on MRP exist (e.g. Myntra), pair them cleanly!
+    use_mrp_basis = not detected_subtotals and bool(detected_mrp_subtotals) and has_mrp_discount
+    if not use_mrp_basis:
+        fees = [f for f in fees if not re.search(r"\bdiscount\s+on\s+mrp\b", f["label"], re.I)]
+
+    stated_subtotal_paise = (
+        detected_subtotals[-1]
+        if detected_subtotals
+        else (detected_mrp_subtotals[-1] if use_mrp_basis else None)
+    )
+    stated_total_paise = detected_totals[-1] if detected_totals else None
+
+    # When an explicit stated subtotal exists and extracted "items" don't sum to it (noisy receipt),
+    # trust stated_subtotal_paise for exact reconciliation instead of letting stray OCR lines pollute subtotal.
+    if stated_subtotal_paise is not None and items:
+        items_sum = sum(int(it["price_paise"]) * int(it["qty"]) for it in items)
+        if items_sum != stated_subtotal_paise:
+            items = []
+
     if not items and not fees and not detected_totals:
         uncertainty.append("No recognizable rupee amounts were extracted. Enter items manually or try a clearer image.")
     if len(set(detected_totals)) > 1:
         uncertainty.append("Multiple total-like lines were detected. Verify the final payable total before continuing.")
     if not detected_totals:
         uncertainty.append("Final payable total was not clearly labeled. Confirm the total below.")
-    if not items:
+    if not items and stated_subtotal_paise is None:
         uncertainty.append("Line items could not be separated cleanly. Add or review them below.")
 
-    stated_total_paise = detected_totals[-1] if detected_totals else None
-    stated_subtotal_paise = detected_subtotals[-1] if detected_subtotals else None
     breakdown = compute_checkout_breakdown(
         merchant=merchant,
         items=items,
@@ -745,7 +821,7 @@ def parse_bill_text_to_draft(raw_text: str) -> Dict[str, Any]:
         "fees": fees,
         "stated_subtotal_paise": stated_subtotal_paise,
         "stated_total_paise": stated_total_paise,
-        "arithmetic_ok": breakdown["unclassified_diff_paise"] == 0 and bool(items or fees),
+        "arithmetic_ok": breakdown["unclassified_diff_paise"] == 0 and bool(items or fees or stated_subtotal_paise is not None),
         "uncertainty": uncertainty,
         "breakdown": breakdown,
     }
