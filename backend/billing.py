@@ -573,11 +573,21 @@ _RECEIPT_FEE_RE = re.compile(
 )
 
 
+_RECEIPT_STANDALONE_PRICE_RE = re.compile(r"^[−–-]?\s*(?:₹|Rs\.?|INR)?\s*(\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*$")
+_MERCHANT_SKIP_RE = re.compile(
+    r"\b(invoice|receipt|tax|bill|date|gstin|order|page|incl|all taxes|to pay|add tip|"
+    r"delivery tip|item total|items total|sub\s*-?\s*total|bag total|grand total|"
+    r"delivery fee|handling|platform fee|other charges?|charges?)\b",
+    re.IGNORECASE,
+)
+
+
 def parse_bill_text_to_draft(raw_text: str) -> Dict[str, Any]:
     """
     Deterministically parse OCR / Document AI Markdown or text into a draft bill
     structure with integer paise arithmetic validation and uncertainty flags.
-    Always returns editable candidates so the user can correct before accepting.
+    Handles both single-line ("Item Total ₹2185") and split-line ("Item Total\n₹2185")
+    OCR layouts. Always returns editable candidates so the user can correct before accepting.
     """
     items: List[Dict[str, Any]] = []
     fees: List[Dict[str, Any]] = []
@@ -586,26 +596,52 @@ def parse_bill_text_to_draft(raw_text: str) -> Dict[str, Any]:
     merchant = "Scanned Bill"
     uncertainty: List[str] = []
 
-    lines = [
+    raw_lines = [
         re.sub(r"^\|\s*|\s*\|$", "", ln.strip())
         for ln in (raw_text or "").splitlines()
         if ln.strip()
     ]
+    # Merge vertical two-line OCR rows: "Item Total" + "₹2185" -> "Item Total ₹2185"
+    lines: List[str] = []
+    i = 0
+    while i < len(raw_lines):
+        curr = raw_lines[i]
+        nxt = raw_lines[i + 1] if i + 1 < len(raw_lines) else ""
+        if (
+            not re.match(r"^[\|\s:\-]+$", curr)
+            and not _RECEIPT_PRICE_RE.search(curr)
+            and nxt
+            and _RECEIPT_STANDALONE_PRICE_RE.match(nxt)
+            and not re.search(r"\b(add tip|incl|fairly goes)\b", curr, re.I)
+        ):
+            lines.append(f"{curr}  {nxt}")
+            i += 2
+            continue
+        lines.append(curr)
+        i += 1
+
     merchant_set = False
     for ln in lines:
         # Skip markdown table separator rows
         if re.match(r"^[\|\s:\-]+$", ln):
             continue
         # Convert markdown table columns to spaces
-        clean = re.sub(r"\s*\|\s*", "  ", ln).strip()
+        clean = re.sub(r"\s*\|\s*", " · ", ln).strip()
         clean = re.sub(r"^#+\s*", "", clean)
         clean = re.sub(r"\*{1,2}([^*]+)\*{1,2}", r"\1", clean)
+        clean = re.sub(r"\s{2,}", " ", clean).strip()
         if not clean:
             continue
 
         m = _RECEIPT_PRICE_RE.search(clean)
         if not m:
-            if not merchant_set and 2 <= len(clean) <= 48 and not re.search(r"\b(invoice|receipt|tax|bill|date|gstin|order|page)\b", clean, re.I):
+            if (
+                not merchant_set
+                and 2 <= len(clean) <= 48
+                and "\ufffd" not in clean
+                and sum(1 for ch in clean if ch.isalpha()) >= 2
+                and not _MERCHANT_SKIP_RE.search(clean)
+            ):
                 merchant = clean
                 merchant_set = True
             continue
@@ -619,7 +655,7 @@ def parse_bill_text_to_draft(raw_text: str) -> Dict[str, Any]:
         if amt_paise < 0 or amt_paise > 500_000_000:
             continue
 
-        label = clean[: m.start()].strip(" :-–—|•\t")
+        label = clean[: m.start()].strip(" :-–—|•·\t")
         if not label or len(label) > 100:
             continue
         # Skip obvious metadata lines (phone, order id, gstin, date)

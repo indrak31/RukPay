@@ -173,6 +173,7 @@
             <button id="plan-parse-btn" class="flat-btn" type="button">Parse</button>
           </div>
           <div id="plan-status" class="fine" role="status" aria-live="polite"></div>
+          <button id="plan-enable-mic-btn" class="text-action hidden" type="button" style="margin-top:4px;">Enable microphone →</button>
           <div id="plan-budget-proposal" class="state-card hidden" style="margin-top:8px;"></div>
         </div>
 
@@ -193,10 +194,31 @@
         </div>
       </section>
 
-      <!-- VIEW 3: VOICE (TALK TO RUKPAY — VOICE AGENTS) -->
+      <!-- VIEW 3: VOICE (LIVE VOICE MODE + VOICE AGENTS) -->
       <section id="view-voice" class="view view-scroll hidden" aria-label="Talk to RukPay voice assistant">
-        <div class="section-block">
-          <div class="block-head" style="display:flex;justify-content:space-between;align-items:center;">
+        <div id="live-voice-card" class="section-block lv-card">
+          <div class="lv-stage" id="lv-stage" data-state="idle">
+            <div class="lv-orb-wrap" aria-hidden="true">
+              <div class="lv-ring lv-ring-outer"></div>
+              <div class="lv-ring lv-ring-inner"></div>
+              <div id="lv-orb" class="lv-orb"></div>
+            </div>
+            <div id="lv-state" class="lv-state" role="status" aria-live="polite">Ready to talk</div>
+            <p id="lv-caption" class="lv-caption">Tap Start Voice to talk hands-free in Hinglish or any Indian language about your cart.</p>
+          </div>
+          <div class="lv-controls">
+            <button id="lv-toggle-btn" class="lv-btn lv-btn-primary" type="button">Start Voice</button>
+            <button id="lv-confess-btn" class="lv-btn lv-btn-ghost" type="button">Confess Mode</button>
+            <button id="lv-mute-btn" class="lv-btn lv-btn-ghost hidden" type="button" aria-pressed="false">Mute</button>
+            <button id="lv-end-btn" class="lv-btn lv-btn-stop hidden" type="button">End</button>
+            <button id="lv-enable-mic-btn" class="lv-btn lv-btn-ghost hidden" type="button">Enable microphone</button>
+          </div>
+          <div id="lv-context-note" class="fine lv-context-note">Powered by Saaras v4 · Sarvam 105B · Bulbul v4-flash</div>
+        </div>
+
+        <details class="section-block lv-samvaad-details">
+          <summary class="lv-samvaad-summary">Advanced: Samvaad Voice Agents session</summary>
+          <div class="block-head" style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;">
             <h2 class="block-title">Talk to RukPay</h2>
             <span id="va-status-pill" class="state-pill warn">Checking…</span>
           </div>
@@ -226,6 +248,7 @@
           <button type="button" class="call" data-open-ask-inline="1" style="margin-top:0;">Open Ask RukPay (Text Q&amp;A)</button>
           <p id="va-access-note" class="fine" style="margin:6px 0 0;"></p>
         </div>
+        </details>
       </section>
 
       <!-- VIEW 4: INSIGHTS (Activity + Weekly Summary + Cowork + Content Studio) -->

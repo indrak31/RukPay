@@ -421,6 +421,130 @@ class TestAPIEndpoints(unittest.TestCase):
             out = asyncio.run(sc.judge_rebuttal_with_105b(breakdown=bill, transcript="I need dinner", hour_local=21))
             self.assertEqual(out["decision"], "ALLOW")
 
+    def test_doc_ai_zip_extraction_and_swiggy_bill_parse(self):
+        import io
+        import zipfile
+        import sarvam_client as sc
+        from billing import parse_bill_text_to_draft
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("manifest.json", '{"files":["bill.md"]}')
+            zf.writestr(
+                "bill/bill.md",
+                "Incl. all taxes & charges\n| Item Total | ₹2185 |\n| Delivery Fee with GST | 7.1 kms | ₹103.95 |\n| Delivery Tip | Add tip |\n| GST & Other Charges | ₹152.23 |\n| To Pay | ₹2441 |\n",
+            )
+        zip_bytes = buf.getvalue()
+
+        extracted = sc._extract_text_from_doc_ai_blob(zip_bytes, "application/zip")
+        self.assertIn("Item Total", extracted)
+        self.assertNotIn("manifest", extracted)
+
+        draft = parse_bill_text_to_draft(extracted)
+        self.assertEqual(draft["merchant"], "Scanned Bill")
+        self.assertEqual(draft["stated_subtotal_paise"], 218500)
+        self.assertEqual(draft["stated_total_paise"], 244100)
+        self.assertEqual(draft["breakdown"]["items_subtotal_paise"], 218500)
+        self.assertEqual(draft["breakdown"]["total_before_paise"], 244100)
+        self.assertEqual(sum(f["amount_paise"] for f in draft["fees"]), 25618)
+
+        # Split-line vertical OCR layout ("Item Total\n₹2185") must merge cleanly
+        split_md = (
+            "To Pay ₹2441\nIncl. all taxes & charges\nItem Total\n₹2185\n"
+            "Delivery Fee with GST | 7.1 kms\n₹103.95\n"
+            "Delivery Tip\nAdd tip\nGST & Other Charges\n₹152.23\nTo Pay\n₹2441\n"
+        )
+        split_draft = parse_bill_text_to_draft(split_md)
+        self.assertEqual(split_draft["merchant"], "Scanned Bill")
+        self.assertEqual(split_draft["stated_subtotal_paise"], 218500)
+        self.assertEqual(split_draft["stated_total_paise"], 244100)
+        self.assertEqual(sum(f["amount_paise"] for f in split_draft["fees"]), 25618)
+
+        # Raw non-ZIP binary garbage must be rejected cleanly (never become merchant name)
+        self.assertEqual(sc._extract_text_from_doc_ai_blob(b"\x89\x00\xff\xfe\x01\x02garbage", "application/octet-stream"), "")
+
+    def test_voice_chat_live_loop_and_guards(self):
+        # Empty audio speech -> neutral NO_SPEECH / RETRY
+        with patch.object(
+            app_module,
+            "transcribe_speech_saaras",
+            AsyncMock(return_value={"transcript": "   ", "language_code": "en-IN", "model": "saaras:v4"}),
+        ):
+            r_empty = _request(
+                "POST",
+                "/api/voice/chat",
+                files={"audio": ("quiet.webm", b"fake-audio", "audio/webm")},
+                data={"merchant": "Swiggy", "total_paise": "68600", "language_code": "hi-IN"},
+            )
+            self.assertEqual(r_empty.status_code, 200)
+            self.assertEqual(r_empty.json()["status"], "NO_SPEECH")
+            self.assertEqual(r_empty.json()["decision"], "RETRY")
+
+        # Full grounded round trip: Saaras -> 105B -> Bulbul
+        mock_stt = AsyncMock(return_value={"transcript": "Is tip removable?", "language_code": "en-IN", "model": "saaras:v4"})
+        mock_ask = AsyncMock(
+            return_value={
+                "answer": "Yes, the Rs 50 tip is optional and can be unchecked before paying.",
+                "grounded_in_cart": True,
+                "model": "sarvam-105b",
+                "language_code": "hi-IN",
+                "backup_key_used": False,
+            }
+        )
+        mock_tts = AsyncMock(
+            return_value={
+                "audio_base64": FAKE_WAV_B64,
+                "mime_type": "audio/wav",
+                "model": "bulbul:v4-flash",
+                "speaker": "shubh_enhi_ads",
+                "fallback_used": False,
+            }
+        )
+        with patch.object(app_module, "transcribe_speech_saaras", mock_stt), patch.object(
+            app_module, "ask_rukpay_with_105b", mock_ask
+        ), patch.object(app_module, "synthesize_speech_bulbul", mock_tts):
+            r_ok = _request(
+                "POST",
+                "/api/voice/chat",
+                files={"audio": ("turn.webm", b"fake-audio-bytes", "audio/webm")},
+                data={
+                    "merchant": "Swiggy",
+                    "subtotal_paise": "50500",
+                    "total_paise": "68600",
+                    "fees_json": '[{"label":"Tip","amount_paise":5000,"category":"optional_addon","selection_state":"default_selected","selected":true,"removable":true}]',
+                    "history_json": '[{"role":"user","content":"Hi"},{"role":"assistant","content":"Hello"}]',
+                    "language_code": "hi-IN",
+                    "include_audio": "true",
+                },
+            )
+            self.assertEqual(r_ok.status_code, 200)
+            body = r_ok.json()
+            self.assertEqual(body["status"], "OK")
+            self.assertEqual(body["transcript"], "Is tip removable?")
+            self.assertTrue(body["grounded_in_cart"])
+            self.assertEqual(body["audio"]["audio_base64"], FAKE_WAV_B64)
+            self.assertIn("timings_ms", body)
+            self.assertEqual(mock_ask.call_args.kwargs["breakdown"]["total_before_paise"], 68600)
+            self.assertEqual(len(mock_ask.call_args.kwargs["history"]), 2)
+
+        # Invalid MIME rejected with 400
+        r_mime = _request(
+            "POST",
+            "/api/voice/chat",
+            files={"audio": ("bad.txt", b"hello", "text/plain")},
+            data={"language_code": "en-IN"},
+        )
+        self.assertEqual(r_mime.status_code, 400)
+
+        # Invalid fees_json rejected with 400
+        r_json = _request(
+            "POST",
+            "/api/voice/chat",
+            files={"audio": ("turn.webm", b"fake-audio", "audio/webm")},
+            data={"fees_json": "{broken", "language_code": "en-IN"},
+        )
+        self.assertEqual(r_json.status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

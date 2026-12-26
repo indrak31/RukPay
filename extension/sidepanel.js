@@ -454,7 +454,7 @@ function buildIdleHtml() {
     ${buildQuickActions(true)}
     ${buildStoreGrid()}
     <p class="fine">Bill details are read locally on this device. No payment data is ever collected.</p>
-    <a class="sample" href="${escapeHtml(currentState?.apiBase || "http://localhost:8000")}/#demo" target="_blank" rel="noopener noreferrer" ${demoServerAvailable ? "" : "hidden"}>Try a sample checkout</a>
+    <a class="sample" href="${escapeHtml(currentState?.apiBase || "http://localhost:8000")}/?overlay=1#demo" target="_blank" rel="noopener noreferrer" ${demoServerAvailable ? "" : "hidden"}>Try a sample checkout</a>
   </div>`;
 }
 
@@ -515,7 +515,19 @@ function buildProductBrowsingHtml(snap) {
   </div>`;
 }
 
-// STATE 6 — Incomplete Checkout
+function openMicPermissionPage() {
+  const url = chrome.runtime.getURL("mic-permission.html");
+  if (chrome.tabs?.create) chrome.tabs.create({ url });
+  else window.open(url, "_blank", "noopener");
+}
+
+function isMicPermissionError(err) {
+  return (
+    err?.name === "NotAllowedError" ||
+    err?.name === "PermissionDeniedError" ||
+    /permission|dismissed|denied/i.test(String(err?.message || ""))
+  );
+}
 function buildIncompleteHtml(snap) {
   const missingList = (snap.missing || ["Single visible payable total"])
     .map((m) => `<li>${escapeHtml(m)}</li>`)
@@ -980,6 +992,21 @@ activeCartEl.addEventListener("click", (e) => {
   if (target) activePort?.postMessage({ show: target.dataset.show });
   if (e.target.closest("[data-scan]")) {
     const status = document.getElementById("bill-status");
+    if (activeTabUrl && /^https?:\/\/(localhost|127\.0\.0\.1):8000\//.test(activeTabUrl) && currentTab != null) {
+      chrome.tabs.sendMessage(currentTab, { type: "RUKPAY_TRIGGER_AGENT" }, () => {
+        if (chrome.runtime.lastError) {
+          hint("Reload the sample tab (add ?overlay=1#demo to launch the floating AI agent).");
+        } else {
+          hint("Launched RukPay AI Agent on screen.");
+        }
+      });
+      return;
+    }
+    if (currentTab != null && /^https:\/\//.test(activeTabUrl || "")) {
+      chrome.tabs.sendMessage(currentTab, { type: "RUKPAY_TRIGGER_AGENT" }, () => {
+        void chrome.runtime.lastError;
+      });
+    }
     if (activePort && localCart && status) {
       status.textContent = "Checking…";
       activePort.postMessage({ refresh: true });
@@ -1568,10 +1595,7 @@ async function toggleRecording() {
   } catch (err) {
     if (context !== contextSeq) return;
     cleanupMicStream();
-    const isPermIssue =
-      err?.name === "NotAllowedError" ||
-      err?.name === "PermissionDeniedError" ||
-      /permission|dismissed|denied/i.test(String(err?.message || ""));
+    const isPermIssue = isMicPermissionError(err);
     rebuttalEl.className = "verdict freeze";
     if (isPermIssue) {
       rebuttalEl.innerHTML = `
@@ -1579,11 +1603,7 @@ async function toggleRecording() {
         <p class="verdict-body">Chrome side panels can’t show the mic prompt directly. Allow it once in a tab, or use the typed box above.</p>
         <button id="enable-mic-btn" type="button" class="text-action" style="margin-top:8px;">Enable microphone →</button>
       `;
-      rebuttalEl.querySelector("#enable-mic-btn")?.addEventListener("click", () => {
-        const url = chrome.runtime.getURL("mic-permission.html");
-        if (chrome.tabs?.create) chrome.tabs.create({ url });
-        else window.open(url, "_blank", "noopener");
-      });
+      rebuttalEl.querySelector("#enable-mic-btn")?.addEventListener("click", openMicPermissionPage);
     } else {
       rebuttalEl.innerHTML = `
         <div class="verdict-title">${RETRY_SVG}<span>Mic unavailable</span></div>
@@ -2084,9 +2104,17 @@ dictateBtn?.addEventListener("click", async () => {
     planStatusEl.textContent = "Listening… speak items and budget (up to 30s).";
   } catch (err) {
     stopDictateTracks();
-    planStatusEl.textContent = `Microphone unavailable (${err?.message || err}). Use typed input above.`;
+    const planMicBtn = document.getElementById("plan-enable-mic-btn");
+    if (isMicPermissionError(err)) {
+      planStatusEl.textContent = "Microphone permission needed — allow it once in a tab, or type above.";
+      planMicBtn?.classList.remove("hidden");
+    } else {
+      planStatusEl.textContent = `Microphone unavailable (${err?.message || err}). Use typed input above.`;
+      planMicBtn?.classList.add("hidden");
+    }
   }
 });
+document.getElementById("plan-enable-mic-btn")?.addEventListener("click", openMicPermissionPage);
 
 // ---- Product 9: Voice Agents (isolated read-only session & tools) ----
 let vaSession = null;
@@ -2405,8 +2433,355 @@ typedDefenseInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") submitTypedDefense();
 });
 
+// ---------------------------------------------------------------------------
+// ChatGPT-style Live Voice Mode (Saaras v4 -> Sarvam 105B -> Bulbul v4-flash)
+// ---------------------------------------------------------------------------
+const lvStage = document.getElementById("lv-stage");
+const lvStateEl = document.getElementById("lv-state");
+const lvCaptionEl = document.getElementById("lv-caption");
+const lvToggleBtn = document.getElementById("lv-toggle-btn");
+const lvConfessBtn = document.getElementById("lv-confess-btn");
+const lvMuteBtn = document.getElementById("lv-mute-btn");
+const lvEndBtn = document.getElementById("lv-end-btn");
+const lvEnableMicBtn = document.getElementById("lv-enable-mic-btn");
+const lvContextNote = document.getElementById("lv-context-note");
+
+let lvActive = false;
+let lvMuted = false;
+let lvTurnSeq = 0;
+let lvHistory = [];
+let lvStream = null;
+let lvRecorder = null;
+let lvChunks = [];
+let lvAudioCtx = null;
+let lvAnalyser = null;
+let lvVadRaf = null;
+let lvReplyAudio = null;
+let lvSpeechDetected = false;
+let lvTurnStart = 0;
+let lvSilenceStart = 0;
+
+function lvSetVisualState(state, label, caption) {
+  if (!lvStage) return;
+  lvStage.dataset.state = state;
+  if (lvStateEl && label) lvStateEl.textContent = label;
+  if (lvCaptionEl && caption !== undefined) lvCaptionEl.textContent = caption;
+  if (state !== "listening") lvStage.style.setProperty("--lv-amp", "0");
+}
+
+function lvCleanupTurnAudio() {
+  if (lvVadRaf) {
+    cancelAnimationFrame(lvVadRaf);
+    lvVadRaf = null;
+  }
+  if (lvReplyAudio) {
+    try { lvReplyAudio.pause(); } catch {}
+    lvReplyAudio = null;
+  }
+}
+
+function lvStopAll() {
+  lvActive = false;
+  lvMuted = false;
+  lvTurnSeq++;
+  lvCleanupTurnAudio();
+  try {
+    if (lvRecorder && lvRecorder.state === "recording") lvRecorder.stop();
+  } catch {}
+  lvRecorder = null;
+  if (lvStream) {
+    lvStream.getTracks().forEach((t) => t.stop());
+    lvStream = null;
+  }
+  if (lvAudioCtx) {
+    lvAudioCtx.close().catch(() => {});
+    lvAudioCtx = null;
+    lvAnalyser = null;
+  }
+  if (lvToggleBtn) {
+    lvToggleBtn.classList.remove("hidden");
+    lvToggleBtn.textContent = "Start Voice";
+  }
+  lvMuteBtn?.classList.add("hidden");
+  lvEndBtn?.classList.add("hidden");
+  if (lvMuteBtn) {
+    lvMuteBtn.setAttribute("aria-pressed", "false");
+    lvMuteBtn.textContent = "Mute";
+  }
+  lvSetVisualState(
+    "idle",
+    "Ready to talk",
+    "Tap Start Voice to talk hands-free in Hinglish or any Indian language about your cart.",
+  );
+}
+
+async function lvSendTurn(blob, seq) {
+  if (!lvActive || seq !== lvTurnSeq) return;
+  lvSetVisualState("thinking", "Thinking…", "Checking your cart with Sarvam 105B…");
+
+  const apiBase = String(currentState?.apiBase || "http://localhost:8000").trim().replace(/\/+$/, "");
+  const last = currentState?.lastIntercept;
+  const fresh = typeof isCartFresh === "function" ? isCartFresh(last) : Boolean(last);
+  const langCode = langSelect?.value || "hi-IN";
+
+  const fd = new FormData();
+  fd.append("audio", blob, "voice-turn.webm");
+  fd.append("language_code", langCode);
+  fd.append("include_audio", "true");
+  fd.append("history_json", JSON.stringify(lvHistory.slice(-6)));
+  if (fresh && last) {
+    fd.append("merchant", last.merchant || "");
+    if (last.subtotal_paise != null) fd.append("subtotal_paise", String(last.subtotal_paise));
+    else if (last.subtotal != null) fd.append("subtotal_paise", String(Math.round(Number(last.subtotal) * 100)));
+    if (last.total_paise != null) fd.append("total_paise", String(last.total_paise));
+    else if (last.total != null) fd.append("total_paise", String(Math.round(Number(last.total) * 100)));
+    fd.append("fees_json", JSON.stringify(last.fees || []));
+    fd.append("items_json", JSON.stringify(last.items || []));
+  }
+
+  try {
+    const resp = await fetch(`${apiBase}/api/voice/chat`, { method: "POST", body: fd });
+    const data = await resp.json().catch(() => ({}));
+    if (!lvActive || seq !== lvTurnSeq) return;
+    if (!resp.ok) throw new Error(data.detail || `Server returned HTTP ${resp.status}`);
+
+    if (data.status === "NO_SPEECH" || !data.transcript) {
+      lvSetVisualState("listening", "Listening…", "Didn't catch that — try speaking again.");
+      setTimeout(() => { if (lvActive && !lvMuted && seq === lvTurnSeq) lvStartListeningTurn(); }, 600);
+      return;
+    }
+
+    const answer = data.answer || data.voice_script || "Got it.";
+    lvHistory.push({ role: "user", content: data.transcript });
+    lvHistory.push({ role: "assistant", content: answer });
+    if (lvHistory.length > 8) lvHistory = lvHistory.slice(-8);
+
+    if (data.audio?.audio_base64) {
+      lvSetVisualState("speaking", "Speaking…", answer);
+      const audio = new Audio(`data:${data.audio.mime_type || "audio/wav"};base64,${data.audio.audio_base64}`);
+      lvReplyAudio = audio;
+      audio.onended = () => {
+        if (lvActive && !lvMuted && seq === lvTurnSeq) lvStartListeningTurn();
+      };
+      audio.onerror = () => {
+        if (lvActive && !lvMuted && seq === lvTurnSeq) lvStartListeningTurn();
+      };
+      audio.play().catch(() => {
+        if (lvActive && !lvMuted && seq === lvTurnSeq) {
+          setTimeout(lvStartListeningTurn, 1800);
+        }
+      });
+    } else {
+      lvSetVisualState("speaking", "Reply", answer);
+      setTimeout(() => {
+        if (lvActive && !lvMuted && seq === lvTurnSeq) lvStartListeningTurn();
+      }, 2400);
+    }
+  } catch (err) {
+    if (!lvActive || seq !== lvTurnSeq) return;
+    lvSetVisualState("idle", "Connection issue", err?.message || "Could not reach backend.");
+    lvMuteBtn?.classList.add("hidden");
+    lvEndBtn?.classList.add("hidden");
+    if (lvToggleBtn) {
+      lvToggleBtn.classList.remove("hidden");
+      lvToggleBtn.textContent = "Retry Voice";
+    }
+    lvActive = false;
+  }
+}
+
+function lvStartListeningTurn() {
+  if (!lvActive || lvMuted || !lvStream) return;
+  const seq = ++lvTurnSeq;
+  lvChunks = [];
+  lvSpeechDetected = false;
+  lvTurnStart = Date.now();
+  lvSilenceStart = 0;
+
+  try {
+    lvRecorder = new MediaRecorder(lvStream);
+  } catch {
+    lvSetVisualState("idle", "Mic unavailable", "Browser could not start recording.");
+    return;
+  }
+
+  lvRecorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) lvChunks.push(e.data);
+  };
+  lvRecorder.onstop = () => {
+    if (!lvActive || seq !== lvTurnSeq || lvMuted) return;
+    const blob = new Blob(lvChunks, { type: "audio/webm" });
+    if (!lvSpeechDetected || blob.size < 800) {
+      lvStartListeningTurn();
+      return;
+    }
+    lvSendTurn(blob, seq);
+  };
+
+  lvRecorder.start();
+  const cartName = currentState?.lastIntercept?.merchant;
+  if (lvContextNote) {
+    lvContextNote.textContent = cartName
+      ? `Live context: ${cartName} cart · ${langSelect?.value || "hi-IN"}`
+      : "Powered by Saaras v4 · Sarvam 105B · Bulbul v4-flash";
+  }
+  lvSetVisualState("listening", "Listening…", "Go ahead — ask about fees, taxes, or your cart.");
+
+  if (lvAnalyser) {
+    const buf = new Uint8Array(lvAnalyser.fftSize);
+    const tick = () => {
+      if (!lvActive || lvMuted || seq !== lvTurnSeq || !lvRecorder || lvRecorder.state !== "recording") return;
+      lvAnalyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) {
+        const v = (buf[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / buf.length);
+      const amp = Math.min(1, Math.max(0, (rms - 0.01) * 9));
+      lvStage?.style.setProperty("--lv-amp", amp.toFixed(3));
+
+      const now = Date.now();
+      if (rms > 0.025) {
+        lvSpeechDetected = true;
+        lvSilenceStart = 0;
+      } else if (lvSpeechDetected) {
+        if (!lvSilenceStart) lvSilenceStart = now;
+        else if (now - lvSilenceStart >= 1350 && now - lvTurnStart >= 600) {
+          lvRecorder.stop();
+          return;
+        }
+      }
+      if (now - lvTurnStart >= 12000) {
+        lvRecorder.stop();
+        return;
+      }
+      lvVadRaf = requestAnimationFrame(tick);
+    };
+    lvVadRaf = requestAnimationFrame(tick);
+  }
+}
+
+async function lvStartSession() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    lvSetVisualState("idle", "Mic unsupported", "This Chrome window does not support microphone capture.");
+    return;
+  }
+  try {
+    lvStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    lvAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = lvAudioCtx.createMediaStreamSource(lvStream);
+    lvAnalyser = lvAudioCtx.createAnalyser();
+    lvAnalyser.fftSize = 512;
+    src.connect(lvAnalyser);
+
+    lvActive = true;
+    lvMuted = false;
+    lvHistory = [];
+    lvToggleBtn?.classList.add("hidden");
+    lvEnableMicBtn?.classList.add("hidden");
+    lvMuteBtn?.classList.remove("hidden");
+    lvEndBtn?.classList.remove("hidden");
+    lvStartListeningTurn();
+  } catch (err) {
+    if (isMicPermissionError(err)) {
+      lvEnableMicBtn?.classList.remove("hidden");
+      lvSetVisualState("idle", "Microphone permission needed", "Chrome side panels can’t show the mic prompt directly. Click Enable microphone below to allow it once in a tab.");
+    } else {
+      lvSetVisualState("idle", "Mic blocked", `Allow microphone permission for RukPay (${err.message || err}).`);
+    }
+  }
+}
+
+lvEnableMicBtn?.addEventListener("click", openMicPermissionPage);
+lvToggleBtn?.addEventListener("click", lvStartSession);
+lvEndBtn?.addEventListener("click", lvStopAll);
+lvConfessBtn?.addEventListener("click", async () => {
+  const apiBase = String(currentState?.apiBase || "http://localhost:8000").trim().replace(/\/+$/, "");
+  const last = currentState?.lastIntercept;
+  const fresh = typeof isCartFresh === "function" ? isCartFresh(last) : Boolean(last);
+  const langCode = langSelect?.value || "hi-IN";
+  const payload = fresh && last
+    ? {
+        merchant: last.merchant || "Swiggy",
+        items: last.items || [],
+        fees: last.fees || [],
+        subtotal_paise: last.subtotal_paise ?? (last.subtotal != null ? Math.round(Number(last.subtotal) * 100) : null),
+        total_paise: last.total_paise ?? (last.total != null ? Math.round(Number(last.total) * 100) : null),
+        hour_local: new Date().getHours(),
+        language_code: langCode,
+        include_audio: true,
+      }
+    : {
+        merchant: "Swiggy",
+        items: [{ name: "Paneer Butter Masala + Garlic Naan", price: 465, qty: 1 }],
+        fees: [
+          { label: "Platform fee", amount: 12, category: "required_charge" },
+          { label: "Rain surge", amount: 49, category: "required_charge" },
+          { label: "Packaging charges", amount: 45, category: "required_charge" },
+          { label: "Pre-selected delivery tip", amount: 50, category: "optional_addon", selection_state: "default_selected" },
+          { label: "Pre-selected donation", amount: 25, category: "optional_addon", selection_state: "default_selected" },
+        ],
+        hour_local: 23,
+        language_code: langCode,
+        include_audio: true,
+      };
+
+  lvCleanupTurnAudio();
+  if (lvConfessBtn) lvConfessBtn.disabled = true;
+  lvSetVisualState("thinking", "Confessing…", "Letting the checkout explain its own dark patterns…");
+
+  try {
+    const resp = await fetch(`${apiBase}/api/confess`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data.detail || `Server returned HTTP ${resp.status}`);
+    const text = data.confession || "Look closely at the extra fees before you tap Pay.";
+    if (data.audio?.audio_base64) {
+      lvSetVisualState("speaking", `${data.merchant || "Checkout"} confesses…`, text);
+      const audio = new Audio(`data:${data.audio.mime_type || "audio/wav"};base64,${data.audio.audio_base64}`);
+      lvReplyAudio = audio;
+      audio.onended = () => {
+        if (lvActive && !lvMuted) lvStartListeningTurn();
+        else lvSetVisualState("idle", "Ready to talk", text);
+      };
+      audio.play().catch(() => {});
+    } else {
+      lvSetVisualState("speaking", `${data.merchant || "Checkout"} confesses…`, text);
+    }
+  } catch (err) {
+    lvSetVisualState("idle", "Confess unavailable", err?.message || "Could not reach backend.");
+  } finally {
+    if (lvConfessBtn) lvConfessBtn.disabled = false;
+  }
+});
+lvMuteBtn?.addEventListener("click", () => {
+  if (!lvActive) return;
+  lvMuted = !lvMuted;
+  lvMuteBtn.setAttribute("aria-pressed", String(lvMuted));
+  lvMuteBtn.textContent = lvMuted ? "Resume" : "Mute";
+  if (lvMuted) {
+    lvTurnSeq++;
+    lvCleanupTurnAudio();
+    try { if (lvRecorder && lvRecorder.state === "recording") lvRecorder.stop(); } catch {}
+    lvSetVisualState("muted", "Paused", "Mic muted. Tap Resume when you're ready.");
+  } else {
+    lvStartListeningTurn();
+  }
+});
+
 if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
   chrome.storage.onChanged.addListener((changes, area) => {
+    if ((!area || area === "local") && changes.micGrantedAt?.newValue) {
+      lvEnableMicBtn?.classList.add("hidden");
+      document.getElementById("plan-enable-mic-btn")?.classList.add("hidden");
+      if (lvStage?.dataset.state === "idle" && lvStateEl?.textContent === "Microphone permission needed") {
+        lvSetVisualState("idle", "Ready to talk", "Microphone enabled — tap Start Voice to talk live.");
+      }
+    }
     if ((!area || area === "local") && !(changes.passiveHistory && Object.keys(changes).length === 1)) {
       refresh();
     }

@@ -33,12 +33,23 @@
   "web_accessible_resources": [
     {
       "resources": [
+        "overlay.css",
         "icons/rukpay-wordmark-light.png",
-        "icons/rukpay-wordmark-dark.png"
+        "icons/rukpay-wordmark-dark.png",
+        "icons/mascot-light.png",
+        "icons/mascot-dark.png"
       ],
       "matches": [
         "http://localhost/*",
-        "http://127.0.0.1/*"
+        "http://127.0.0.1/*",
+        "https://*.swiggy.com/*",
+        "https://*.zomato.com/*",
+        "https://*.amazon.in/*",
+        "https://*.flipkart.com/*",
+        "https://*.blinkit.com/*",
+        "https://*.zeptonow.com/*",
+        "https://*.myntra.com/*",
+        "https://*.zepto.com/*"
       ]
     }
   ],
@@ -79,7 +90,8 @@
         "adapters/myntra.js",
         "adapters/generic.js",
         "services/cart-reader.js",
-        "reader.js"
+        "reader.js",
+        "agent-overlay.js"
       ],
       "run_at": "document_idle"
     }

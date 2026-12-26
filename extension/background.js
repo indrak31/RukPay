@@ -237,6 +237,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
+      if (message.type === "OPEN_MIC_PERMISSION") {
+        const url = chrome.runtime.getURL("mic-permission.html");
+        if (chrome.tabs?.create) {
+          await chrome.tabs.create({ url });
+        }
+        sendResponse({ ok: true, url });
+        return;
+      }
+
       if (message.type === "LOCAL_REVIEW") {
         const merchant = message.merchant;
         if (
@@ -415,6 +424,85 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           );
         }
         if (!data.amounts_verified) throw Error("Translation changed the bill amounts.");
+        sendResponse({ ok: true, data });
+        return;
+      }
+
+      if (message.type === "ASK_RUKPAY") {
+        const resp = await fetch(`${state.apiBase}/api/ask`, {
+          method: "POST",
+          signal: AbortSignal.timeout(25000),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            question: String(message.question || "").trim().slice(0, 500),
+            merchant: message.merchant || null,
+            items: Array.isArray(message.items) ? message.items.slice(0, 50) : [],
+            fees: Array.isArray(message.fees) ? message.fees.slice(0, 50) : [],
+            subtotal_paise: message.subtotal_paise ?? null,
+            total_paise: message.total_paise ?? null,
+            budget_limit_paise: message.budget_limit_paise ?? state.budgetLimitPaise ?? null,
+            language_code: message.languageCode || state.languageCode,
+            include_audio: Boolean(message.includeAudio),
+            history: Array.isArray(message.history) ? message.history.slice(-8) : [],
+          }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          throw new Error(data.detail || `Backend returned HTTP ${resp.status}`);
+        }
+        sendResponse({ ok: true, data });
+        return;
+      }
+
+      if (message.type === "VOICE_CHAT") {
+        const b64 = String(message.audioBase64 || "");
+        if (!b64) throw new Error("Empty audio recording.");
+        // Bound base64 payload (~8.5 MB binary max)
+        if (b64.length > 11_600_000) throw new Error("Recording is too large. Keep turns shorter.");
+        const binStr = atob(b64);
+        const bytes = new Uint8Array(binStr.length);
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+        const mimeType = String(message.mimeType || "audio/webm").split(";")[0].trim().toLowerCase();
+        const ext = mimeType.includes("ogg") ? "ogg" : mimeType.includes("mp4") ? "mp4" : mimeType.includes("wav") ? "wav" : "webm";
+        const form = new FormData();
+        form.append("audio", new Blob([bytes], { type: mimeType }), `turn.${ext}`);
+        form.append("language_code", message.languageCode || state.languageCode);
+        form.append("include_audio", message.includeAudio === false ? "false" : "true");
+        if (message.merchant) form.append("merchant", String(message.merchant).slice(0, 60));
+        if (message.subtotal_paise != null) form.append("subtotal_paise", String(Math.round(Number(message.subtotal_paise) || 0)));
+        if (message.total_paise != null) form.append("total_paise", String(Math.round(Number(message.total_paise) || 0)));
+        if (message.budget_limit_paise != null) form.append("budget_limit_paise", String(Math.round(Number(message.budget_limit_paise) || 0)));
+        form.append("fees_json", JSON.stringify(Array.isArray(message.fees) ? message.fees.slice(0, 50) : []));
+        form.append("items_json", JSON.stringify(Array.isArray(message.items) ? message.items.slice(0, 50) : []));
+        form.append("history_json", JSON.stringify(Array.isArray(message.history) ? message.history.slice(-8) : []));
+
+        const resp = await fetch(`${state.apiBase}/api/voice/chat`, {
+          method: "POST",
+          signal: AbortSignal.timeout(60000),
+          body: form,
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          throw new Error(data.detail || `Backend returned HTTP ${resp.status}`);
+        }
+        sendResponse({ ok: true, data });
+        return;
+      }
+
+      if (message.type === "TTS_SPEAK") {
+        const resp = await fetch(`${state.apiBase}/api/tts`, {
+          method: "POST",
+          signal: AbortSignal.timeout(25000),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: String(message.text || "").trim().slice(0, 500),
+            language_code: message.languageCode || state.languageCode,
+          }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          throw new Error(data.detail || `Backend returned HTTP ${resp.status}`);
+        }
         sendResponse({ ok: true, data });
         return;
       }

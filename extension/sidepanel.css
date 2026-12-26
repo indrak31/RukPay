@@ -2026,3 +2026,184 @@ html[data-theme="dark"] .holiday-chip {
   justify-content: space-between;
   gap: 8px;
 }
+
+/* ChatGPT-style Live Voice Mode */
+.lv-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-top: 22px;
+  padding-bottom: 18px;
+}
+
+.lv-stage {
+  --lv-amp: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 6px 14px;
+}
+
+.lv-orb-wrap {
+  position: relative;
+  width: 152px;
+  height: 152px;
+  display: grid;
+  place-items: center;
+}
+
+.lv-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1.5px solid var(--rule-strong);
+  transition: transform 90ms linear, opacity 180ms ease, border-color 180ms ease;
+}
+
+.lv-ring-outer {
+  width: 148px;
+  height: 148px;
+  opacity: 0.35;
+  transform: scale(calc(1 + var(--lv-amp) * 0.2));
+}
+
+.lv-ring-inner {
+  width: 122px;
+  height: 122px;
+  opacity: 0.55;
+  transform: scale(calc(1 + var(--lv-amp) * 0.14));
+}
+
+.lv-orb {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #f27b56, #c23817 65%, #7c1f09);
+  transform: scale(calc(1 + var(--lv-amp) * 0.18));
+  transition: transform 80ms linear, background 240ms ease;
+}
+
+.lv-stage[data-state="listening"] .lv-ring {
+  border-color: var(--accent);
+}
+
+.lv-stage[data-state="thinking"] .lv-orb {
+  background: radial-gradient(circle at 35% 30%, #9b8df5, #5b4bc4 70%, #34297a);
+  animation: lv-think 1.35s ease-in-out infinite;
+}
+
+.lv-stage[data-state="speaking"] .lv-orb {
+  background: radial-gradient(circle at 32% 28%, #34d399, #047857 68%, #064e3b);
+  animation: lv-speak 0.9s ease-in-out infinite;
+}
+
+.lv-stage[data-state="speaking"] .lv-ring {
+  border-color: var(--ok);
+}
+
+.lv-stage[data-state="muted"] .lv-orb {
+  background: radial-gradient(circle at 32% 28%, #9ca3af, #4b5563 70%, #1f2937);
+  opacity: 0.72;
+}
+
+@keyframes lv-think {
+  0%, 100% { transform: scale(0.95); }
+  50% { transform: scale(1.06); }
+}
+
+@keyframes lv-speak {
+  0%, 100% { transform: scale(0.97); }
+  50% { transform: scale(1.1); }
+}
+
+.lv-state {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
+.lv-caption {
+  max-width: 300px;
+  min-height: 40px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.lv-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+  width: 100%;
+}
+
+.lv-btn {
+  min-height: 42px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 700;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: transform 120ms ease, background 150ms ease;
+}
+
+.lv-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.lv-btn-primary {
+  background: var(--accent);
+  color: #ffffff;
+  min-width: 150px;
+}
+
+.lv-btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.lv-btn-ghost {
+  background: var(--bg-subtle);
+  color: var(--ink);
+  border-color: var(--rule-strong);
+}
+
+.lv-btn-stop {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.lv-context-note {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.lv-samvaad-details {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.lv-samvaad-summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  list-style: none;
+}
+
+.lv-samvaad-summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lv-orb, .lv-ring {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -7,6 +7,7 @@ Saaras, and Sarvam Translate / Mayura). Serves the Live Web Demo at "/".
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import time
 from collections import defaultdict, deque
@@ -36,6 +37,7 @@ from sarvam_client import (
     SarvamUpstreamError,
     analyze_checkout_with_105b,
     ask_rukpay_with_105b,
+    confess_checkout_with_105b,
     get_samvaad_status,
     is_sarvam_configured,
     judge_rebuttal_with_105b,
@@ -710,6 +712,209 @@ async def ask_rukpay_endpoint(req: AskRequest, request: Request) -> Dict[str, An
         "audio": audio_payload,
         "audio_error": audio_error,
     }
+
+
+def _parse_json_list(raw: str, field_name: str, max_len: int) -> List[Dict[str, Any]]:
+    text = (raw or "").strip()
+    if not text:
+        return []
+    try:
+        parsed = json.loads(text)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON in {field_name}.") from exc
+    if not isinstance(parsed, list):
+        raise HTTPException(status_code=400, detail=f"{field_name} must be a JSON array.")
+    return [x for x in parsed[:max_len] if isinstance(x, dict)]
+
+
+@app.post("/api/voice/chat")
+async def voice_chat_endpoint(
+    request: Request,
+    audio: UploadFile = File(...),
+    merchant: str = Form("", max_length=60),
+    subtotal_paise: Optional[int] = Form(None, ge=0, le=500_000_000),
+    total_paise: Optional[int] = Form(None, ge=0, le=500_000_000),
+    budget_limit_paise: Optional[int] = Form(None, ge=0, le=500_000_000),
+    daily_remaining_paise: Optional[int] = Form(None, ge=-500_000_000, le=500_000_000),
+    fees_json: str = Form("[]"),
+    items_json: str = Form("[]"),
+    history_json: str = Form("[]"),
+    language_code: str = Form("en-IN", max_length=16),
+    include_audio: bool = Form(True),
+) -> Dict[str, Any]:
+    """
+    Single-round-trip live voice conversation loop grounded in exact bill math:
+      1. Saaras v4 transcribes user's spoken question (codemix friendly)
+      2. Sarvam 105B answers using active cart breakdown + recent chat history
+      3. Bulbul TTS speaks the answer (best-effort; text still returned on TTS error)
+    Audio bytes are processed in memory and never retained on disk.
+    """
+    _check_rate_limit(request)
+    if language_code not in LANGUAGE_CONFIG:
+        raise HTTPException(status_code=400, detail=f"Unsupported language_code: {language_code}")
+
+    raw_ct = (audio.content_type or "audio/webm").split(";")[0].strip().lower()
+    if raw_ct not in ALLOWED_AUDIO_TYPES:
+        raise HTTPException(status_code=400, detail=f"Unsupported audio content type: {raw_ct}")
+
+    audio_bytes = await audio.read(MAX_AUDIO_BYTES + 1)
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Empty audio recording.")
+    if len(audio_bytes) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Audio recording exceeds maximum allowed size.")
+
+    raw_items = _parse_json_list(items_json, "items_json", 50)
+    raw_fees = _parse_json_list(fees_json, "fees_json", 50)
+    raw_history = _parse_json_list(history_json, "history_json", 8)
+
+    try:
+        items = [CartItem(**it).model_dump() for it in raw_items]
+        fees = [FeeItem(**fe).model_dump() for fe in raw_fees]
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Invalid cart item or fee entry.") from exc
+
+    history = [
+        {"role": str(t.get("role", "")), "content": str(t.get("content", ""))[:300]}
+        for t in raw_history
+        if t.get("role") in ("user", "assistant") and str(t.get("content", "")).strip()
+    ]
+
+    breakdown: Optional[Dict[str, Any]] = None
+    clean_merchant = merchant.strip()
+    if clean_merchant and (total_paise is not None or items or fees):
+        try:
+            breakdown = compute_checkout_breakdown(
+                merchant=clean_merchant,
+                items=items,
+                fees=fees,
+                stated_subtotal_paise=subtotal_paise,
+                stated_total_paise=total_paise,
+                budget_limit_paise=budget_limit_paise,
+                default_source="merchant_dom",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    t_start = time.perf_counter()
+    async with _ai_semaphore:
+        try:
+            t0 = time.perf_counter()
+            stt = await transcribe_speech_saaras(
+                audio_bytes=audio_bytes,
+                filename=Path(audio.filename or "voice-turn.webm").name[:80],
+                content_type=raw_ct,
+                language_code="unknown",
+                mode="codemix",
+            )
+            stt_ms = int(round((time.perf_counter() - t0) * 1000))
+            transcript = stt.get("transcript", "").strip()
+            if not transcript:
+                return {
+                    "status": "NO_SPEECH",
+                    "decision": "RETRY",
+                    "transcript": "",
+                    "answer": "",
+                    "stt": stt,
+                    "audio": None,
+                    "audio_error": None,
+                    "timings_ms": {"stt": stt_ms, "llm": 0, "tts": 0, "total": stt_ms},
+                }
+
+            t1 = time.perf_counter()
+            reply = await ask_rukpay_with_105b(
+                question=transcript,
+                breakdown=breakdown,
+                budget_limit_paise=budget_limit_paise,
+                daily_remaining_paise=daily_remaining_paise,
+                language_code=language_code,
+                history=history,
+            )
+            llm_ms = int(round((time.perf_counter() - t1) * 1000))
+
+            audio_payload: Optional[Dict[str, Any]] = None
+            audio_error: Optional[str] = None
+            tts_ms = 0
+            if include_audio and reply.get("answer"):
+                t2 = time.perf_counter()
+                try:
+                    audio_payload = await synthesize_speech_bulbul(
+                        text=reply["answer"][:480],
+                        language_code=language_code,
+                    )
+                except Exception as exc:
+                    audio_error = str(exc)
+                tts_ms = int(round((time.perf_counter() - t2) * 1000))
+
+            total_ms = int(round((time.perf_counter() - t_start) * 1000))
+            return {
+                "status": "OK",
+                "transcript": transcript,
+                "stt": stt,
+                **reply,
+                "audio": audio_payload,
+                "audio_error": audio_error,
+                "timings_ms": {"stt": stt_ms, "llm": llm_ms, "tts": tts_ms, "total": total_ms},
+            }
+        except Exception as exc:
+            raise _map_sarvam_error(exc) from exc
+
+
+class ConfessRequest(BaseModel):
+    merchant: str = "Swiggy"
+    items: List[CartItem] = Field(default_factory=list)
+    fees: List[FeeItem] = Field(default_factory=list)
+    subtotal_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    total_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    hour_local: Optional[int] = Field(default=None, ge=0, le=23)
+    language_code: str = "hi-IN"
+    include_audio: bool = True
+
+
+@app.post("/api/confess")
+async def confess_checkout_endpoint(req: ConfessRequest, request: Request) -> Dict[str, Any]:
+    """Confess Mode: dark-pattern checkout persona explaining extra fees aloud via Sarvam 105B + Bulbul."""
+    _check_rate_limit(request)
+    if req.language_code not in LANGUAGE_CONFIG:
+        raise HTTPException(status_code=400, detail=f"Unsupported language_code: {req.language_code}")
+    try:
+        breakdown = compute_checkout_breakdown(
+            merchant=req.merchant.strip() or "Checkout",
+            items=[it.model_dump() for it in req.items],
+            fees=[fe.model_dump() for fe in req.fees],
+            stated_subtotal_paise=req.subtotal_paise,
+            stated_total_paise=req.total_paise,
+            default_source="merchant_dom",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    hour = req.hour_local if req.hour_local is not None else datetime.now().hour
+    async with _ai_semaphore:
+        try:
+            result = await confess_checkout_with_105b(
+                breakdown=breakdown,
+                language_code=req.language_code,
+                hour_local=hour,
+            )
+            audio_payload: Optional[Dict[str, Any]] = None
+            audio_error: Optional[str] = None
+            if req.include_audio and result.get("confession"):
+                try:
+                    audio_payload = await synthesize_speech_bulbul(
+                        text=result["confession"][:480],
+                        language_code=req.language_code,
+                    )
+                except Exception as exc:
+                    audio_error = str(exc)
+            return {
+                "status": "OK",
+                "merchant": breakdown.get("merchant"),
+                **result,
+                "audio": audio_payload,
+                "audio_error": audio_error,
+            }
+        except Exception as exc:
+            raise _map_sarvam_error(exc) from exc
 
 
 @app.post("/api/bill/scan")

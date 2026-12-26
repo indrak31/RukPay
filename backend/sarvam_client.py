@@ -16,10 +16,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import gzip
+import io
 import json
 import logging
 import os
 import re
+import zipfile
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -832,11 +835,7 @@ async def parse_document_with_sarvam_doc_ai(
         )
         if res_resp.status_code == 200:
             ct = res_resp.headers.get("content-type", "")
-            if "json" in ct:
-                body = res_resp.json()
-                extracted_text = _extract_text_from_doc_ai_results(body)
-            else:
-                extracted_text = res_resp.text.strip()
+            extracted_text = _extract_text_from_doc_ai_blob(res_resp.content, ct)
 
         # Fall back to /download-url if /results had no inline text
         if not extracted_text:
@@ -849,7 +848,10 @@ async def parse_document_with_sarvam_doc_ai(
                 if dl_url.startswith("https://"):
                     blob_resp = await client.get(dl_url)
                     if blob_resp.status_code == 200:
-                        extracted_text = blob_resp.text.strip()
+                        extracted_text = _extract_text_from_doc_ai_blob(
+                            blob_resp.content,
+                            blob_resp.headers.get("content-type", ""),
+                        )
 
         if not extracted_text:
             raise SarvamInvalidOutputError("Document AI completed without returning readable text.")
@@ -861,6 +863,103 @@ async def parse_document_with_sarvam_doc_ai(
             "model": "sarvam-vision (doc-ai/v1)",
             "backup_key_used": used_backup,
         }
+
+
+def _is_readable_text(text: str) -> bool:
+    if not text or "\x00" in text:
+        return False
+    bad = sum(1 for ch in text[:500] if ch == "\ufffd" or (ord(ch) < 32 and ch not in "\n\r\t"))
+    return bad <= max(2, len(text[:500]) // 20)
+
+
+def _strip_html_tags(raw: str) -> str:
+    no_scripts = re.sub(r"<(script|style)[^>]*>[\s\S]*?</\1>", " ", raw, flags=re.I)
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "\n", no_scripts)).strip()
+
+
+def _extract_text_from_doc_ai_blob(raw_bytes: bytes, content_type: str = "") -> str:
+    """Safely extract readable Markdown/JSON text from Document AI responses, including ZIP archives."""
+    if not raw_bytes:
+        return ""
+    ct = (content_type or "").lower()
+
+    # Handle ZIP archives returned by /doc-ai/v1/job/{job_id}/download-url
+    is_zip = "zip" in ct or raw_bytes[:4] in (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
+    if is_zip:
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+                names = [n for n in zf.namelist() if not n.endswith("/")]
+                primary = [
+                    n for n in names
+                    if n.lower().endswith((".md", ".markdown", ".txt"))
+                    and "/metadata/" not in n.lower()
+                ]
+                primary.sort()
+                chunks: List[str] = []
+                total_read = 0
+                for name in primary:
+                    info = zf.getinfo(name)
+                    if info.file_size > 2 * 1024 * 1024 or total_read + info.file_size > 4 * 1024 * 1024:
+                        continue
+                    data = zf.read(name).decode("utf-8", errors="replace").strip()
+                    total_read += len(data)
+                    if data and _is_readable_text(data):
+                        chunks.append(data)
+                if chunks:
+                    return "\n\n".join(chunks)
+
+                # Fallback: HTML files inside archive
+                html_files = sorted(n for n in names if n.lower().endswith((".html", ".htm")))
+                for name in html_files:
+                    info = zf.getinfo(name)
+                    if info.file_size > 2 * 1024 * 1024:
+                        continue
+                    txt = _strip_html_tags(zf.read(name).decode("utf-8", errors="replace"))
+                    if txt and _is_readable_text(txt):
+                        chunks.append(txt)
+                if chunks:
+                    return "\n\n".join(chunks)
+
+                # Fallback: per-page metadata JSON inside archive (skip manifest.json)
+                json_files = sorted(
+                    n for n in names
+                    if n.lower().endswith(".json") and not n.lower().endswith("manifest.json")
+                )
+                for name in json_files:
+                    info = zf.getinfo(name)
+                    if info.file_size > 2 * 1024 * 1024:
+                        continue
+                    try:
+                        parsed = json.loads(zf.read(name).decode("utf-8", errors="replace"))
+                    except Exception:
+                        continue
+                    extracted = _extract_text_from_doc_ai_results(parsed)
+                    if extracted and _is_readable_text(extracted):
+                        chunks.append(extracted)
+                if chunks:
+                    return "\n\n".join(chunks)
+                return ""
+        except (zipfile.BadZipFile, OSError, ValueError):
+            return ""
+
+    # Handle gzip-compressed payloads if encountered
+    if raw_bytes[:2] == b"\x1f\x8b":
+        try:
+            raw_bytes = gzip.decompress(raw_bytes[: 4 * 1024 * 1024])
+        except Exception:
+            return ""
+
+    decoded = raw_bytes.decode("utf-8", errors="replace").strip()
+    if "json" in ct or decoded.startswith(("{", "[")):
+        try:
+            parsed = json.loads(decoded)
+            extracted = _extract_text_from_doc_ai_results(parsed)
+            return extracted if _is_readable_text(extracted) else ""
+        except Exception:
+            pass
+    if "html" in ct:
+        decoded = _strip_html_tags(decoded)
+    return decoded if _is_readable_text(decoded) else ""
 
 
 def _extract_text_from_doc_ai_results(body: Any) -> str:
@@ -966,6 +1065,55 @@ async def ask_rukpay_with_105b(
     return {
         "answer": answer,
         "grounded_in_cart": breakdown is not None,
+        "model": model_used,
+        "language_code": language_code,
+        "backup_key_used": backup_used,
+    }
+
+
+async def confess_checkout_with_105b(
+    breakdown: Dict[str, Any],
+    language_code: str = "hi-IN",
+    hour_local: Optional[int] = None,
+) -> Dict[str, Any]:
+    """
+    Confess Mode: adopts the candid persona of a checkout dark-pattern algorithm
+    revealing why fees and pre-selected add-ons inflate the final bill.
+    Grounded strictly in the deterministic integer-paise breakdown.
+    """
+    lang_info = LANGUAGE_CONFIG.get(language_code, LANGUAGE_CONFIG["hi-IN"])
+    system_prompt = (
+        "You are playing the candid, witty, slightly mischievous persona of an online checkout page "
+        "confessing aloud to the shopper how drip pricing, surge charges, and pre-selected add-ons "
+        "pushed their final total higher. Keep it theatrical yet 100% factual and non-defamatory — "
+        "frame it clearly as a dark-pattern illustration grounded ONLY in the exact provided rupee figures.\n"
+        f"Respond in {lang_info['style']}.\n"
+        "Return 2 to 3 crisp spoken sentences (max 52 words). No markdown, no emojis, no invented amounts."
+    )
+    user_payload = {
+        "merchant": breakdown.get("merchant"),
+        "hour_local_24h": hour_local,
+        "subtotal_inr": breakdown.get("subtotal"),
+        "final_total_inr": breakdown.get("total"),
+        "default_optional_total_inr": breakdown.get("default_selected_optional_total"),
+        "mandatory_charges_total_inr": breakdown.get("mandatory_charges_total"),
+        "fees": [
+            {"label": f.get("label"), "amount_inr": f.get("amount"), "category": f.get("category")}
+            for f in (breakdown.get("fees") or [])[:10]
+        ],
+    }
+
+    raw, model_used, backup_used = await chat_completion(
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
+        ],
+        temperature=0.55,
+        max_tokens=220,
+    )
+    confession = raw.strip()[:520]
+    return {
+        "confession": confession,
         "model": model_used,
         "language_code": language_code,
         "backup_key_used": backup_used,
