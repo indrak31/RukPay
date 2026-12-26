@@ -19,6 +19,7 @@ Thumbs.db
 .impeccable/
 
 # Logs & temp
+test-results/
 *.log
 *.wav
 *.mp3

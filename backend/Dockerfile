@@ -16,6 +16,7 @@ RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 COPY backend/ /app/backend/
 COPY simulator/ /app/simulator/
 COPY assets/ /app/assets/
+COPY extension/branding/ /app/extension/branding/
 COPY extension/fonts/ /app/extension/fonts/
 COPY extension/stores/ /app/extension/stores/
 
