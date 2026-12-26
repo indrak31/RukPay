@@ -2,6 +2,7 @@
 
 [![Sarvam AI Year-End Hackathon 2026](https://img.shields.io/badge/Hackathon-Sarvam%20AI%202026-FF4D2D)](https://www.sarvam.ai/year-end-hackathon)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-rukpay.onrender.com-0EA5E9)](https://rukpay.onrender.com)
+[![Demo Video](https://img.shields.io/badge/Demo%20Video-1m%2028s%20Narrated-E35632)](assets/rukpay-demo.mp4)
 [![Track](https://img.shields.io/badge/Track-Save%20More%20Money-10B981)](#)
 [![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-0C0D12)](#quick-start)
 
@@ -12,6 +13,23 @@
 ![RukPay homepage in dark mode](assets/screenshots/home-dark.png)
 
 [Light homepage](assets/screenshots/home-light.png) · [Light side panel](assets/screenshots/panel-light.png) · [Dark side panel](assets/screenshots/panel-dark.png)
+
+---
+
+## Demo Video (1m 28s · Narrated with Sarvam Bulbul v4-flash)
+
+[![Watch RukPay live Swiggy demo](assets/screenshots/demo-poster.png)](assets/rukpay-demo.mp4)
+
+**[▶ Watch / Download `assets/rukpay-demo.mp4`](assets/rukpay-demo.mp4)** *(1080p, 6.15 MB — live `swiggy.com` checkout with home address privacy-blurred, raw audio muted, narrated using Sarvam `bulbul:v4-flash`)*
+
+- **`0:00`** — Branded intro
+- **`0:08`** — Live Swiggy checkout detection (zero uploads)
+- **`0:17`** — One-click floating AI audit (`Audited in 2.5s` via `Sarvam 105B`)
+- **`0:29`** — Live two-way Hinglish voice (`Saaras 1.0s · 105B 0.9s · Bulbul 2.0s · Total 3.9s`)
+- **`0:49`** — Chrome side panel: **Shield** (Bill X-Ray, Budget, Document AI, Translate)
+- **`1:00`** — **Plan** tab (`Dictate` voice shopping list)
+- **`1:06`** — **Voice** tab (hands-free mode & **Confess Mode**)
+- **`1:16`** — **Insights** tab (local analytics, `Cowork` plan & `Content Studio` recap) → **`1:22`** outro
 
 ---
 

@@ -2916,7 +2916,7 @@ html[data-theme="dark"] .lv-action-chip:hover:not(:disabled) {
 .lv-context-note {
   margin-top: 0;
   text-align: center;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--ink-3);
 }
 
