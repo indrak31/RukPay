@@ -1,6 +1,12 @@
 <div align="center">
 
-# RukPay · Pause before you pay.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/rukpay-wordmark-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/rukpay-wordmark-light.png" />
+  <img src="assets/rukpay-wordmark-light.png" alt="RukPay" width="260" />
+</picture>
+
+### Pause before you pay.
 
 **A floating AI checkout agent, live Hinglish/Indic voice coach, and Chrome side panel that catches hidden fees before you hit pay — powered by all 11 Sarvam AI products.**
 
