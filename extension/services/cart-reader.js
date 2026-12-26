@@ -1,0 +1,240 @@
+/**
+ * RukPay cart & page state reader (shared logic used by reader.js and unit tests).
+ */
+(function (root) {
+  "use strict";
+
+  const TOTAL_LABEL_RE =
+    /^(?:to pay|grand total|order total|total payable|amount payable|total amount|payable amount|total|you pay)$/i;
+  const SUBTOTAL_LABEL_RE =
+    /^(?:items? total|sub\s?total|bag total|total mrp|price)(?:\s*\(\d+ items?\))?$/i;
+
+  function readPageSnapshot(adapter, feeTargetsOut = null) {
+    const A = root.RukPayAdapters;
+    const F = root.RukPayFeeClassifier;
+    const generic = A.getGenericAdapter();
+    const merchant = adapter.name;
+    const feeTargets = feeTargetsOut || new Map();
+    feeTargets.clear();
+
+    const drawerSels = [...new Set([...(adapter.drawerSelectors || []), ...(generic?.drawerSelectors || [])])].join(",");
+    const rootCandidates = [
+      ...document.querySelectorAll(
+        `main,[role=main],#sc-active-cart,[data-testid*="cart" i],#activeCartViewForm,${drawerSels}`,
+      ),
+    ].filter(A.isVisible);
+
+    const cartPath = adapter.cartPathRe.test(location.pathname);
+    const drawer = rootCandidates.find(
+      (n) =>
+        (adapter.drawerSelectors || []).some((s) => n.matches(s) && s !== '[role="dialog"]') ||
+        n.matches('[data-testid="cart-drawer"],[data-testid="instamart-cart-drawer"],#ewc-content') ||
+        (n.matches("[role=dialog]") && /cart|basket|bag|order summary|bill details/i.test(A.visibleText(n).slice(0, 220))),
+    );
+
+    if (!cartPath && !drawer) {
+      const product = A.readProductFallback(adapter);
+      if (product) {
+        return {
+          state: "product_browsing",
+          merchant,
+          product,
+          hint: adapter.hints,
+        };
+      }
+      return {
+        state: "merchant_browsing",
+        merchant,
+        hint: adapter.hints,
+      };
+    }
+
+    const area =
+      drawer ||
+      rootCandidates.find((n) => n.matches("main,[role=main]")) ||
+      document.body;
+
+    const orderKey = JSON.stringify([
+      location.pathname,
+      new URLSearchParams(location.search).get("orderId"),
+      area.getAttribute("data-order-id") || area.querySelector("[data-order-id]")?.getAttribute("data-order-id"),
+    ]);
+
+    const rowSel = [...new Set([...(adapter.rowSelectors || []), ...(generic?.rowSelectors || [])])].join(",");
+    const nameSel = [...new Set([...(adapter.nameSelectors || []), ...(generic?.nameSelectors || [])])].join(",");
+
+    const items = [];
+    const seen = new Set();
+    for (const row of area.querySelectorAll(rowSel)) {
+      if (
+        !A.isVisible(row) ||
+        [...row.querySelectorAll(rowSel)].some((child) => A.isVisible(child) && child.querySelector(nameSel)) ||
+        [...seen].some((other) => other.contains(row))
+      ) {
+        continue;
+      }
+      const title = [...row.querySelectorAll(nameSel)].find((el) => A.isVisible(el) && A.visibleText(el));
+      const name = A.safeText(A.visibleText(title), 120);
+      if (!name) continue;
+      const qtyEl = row.querySelector(
+        'select[name*="quantity" i],input[name*="quantity" i],[data-testid*="quantity" i],.a-dropdown-prompt,[class*="quantity" i]',
+      );
+      const qtyStr =
+        (A.isVisible(qtyEl) && (qtyEl.value || A.visibleText(qtyEl))) ||
+        A.visibleText(row).match(/(?:qty|quantity)\s*:?\s*(\d{1,2})\b/i)?.[1];
+      const qty = Number(String(qtyStr || "").match(/^\D*(\d{1,2})\D*$/)?.[1]) || null;
+      const unit = [
+        ...row.querySelectorAll('[data-testid="unit-price"],[itemprop="price"],.sc-product-price'),
+      ].find(A.isVisible);
+      const line = [
+        ...row.querySelectorAll('[data-testid="line-total"],[class*="line-total"]'),
+      ].find(A.isVisible);
+      const price = A.parseSingleMoney(A.visibleText(line || unit || row));
+      const variantEl = [...row.querySelectorAll('[data-testid="variant"],.variant,[itemprop="size"]')].find(A.isVisible);
+      const detail = A.safeText(A.visibleText(variantEl), 64);
+      if (items.some((it) => it.name === name && it.variant === detail && it.qty === qty && it.price === price)) {
+        continue;
+      }
+      items.push({
+        name,
+        variant: detail,
+        qty,
+        price,
+        kind: line ? "line" : unit ? "each" : "shown",
+      });
+      seen.add(row);
+      if (items.length === 50) break;
+    }
+
+    const fees = [];
+    const totals = new Set();
+    const subtotals = new Set();
+    const lines = [...area.querySelectorAll("div,li,tr,p,span,label,dt,section")].slice(0, 5000);
+    const matched = new Set();
+    for (const el of lines.reverse()) {
+      if (
+        el.children.length > 5 ||
+        el.textContent.length > 145 ||
+        el.closest(rowSel) ||
+        !A.isVisible(el) ||
+        [...matched].some((child) => el.contains(child))
+      ) {
+        continue;
+      }
+      const raw = A.visibleText(el);
+      const value = A.parseSingleMoney(raw);
+      if (value === null) continue;
+      const label = raw
+        .replace(A.AMOUNT_RE, "")
+        .replace(/[−:+–-]/g, " ")
+        .trim()
+        .replace(/\s+/g, " ");
+      if (TOTAL_LABEL_RE.test(label)) {
+        totals.add(value);
+      } else if (SUBTOTAL_LABEL_RE.test(label) && !/mrp/i.test(label)) {
+        subtotals.add(value);
+      } else if (F.FEE_LINE_RE.test(label)) {
+        const option =
+          el.closest('label,[role="checkbox"],[data-fee-row],li,tr') ||
+          (el.parentElement?.querySelector("input[type=checkbox]") && A.visibleText(el.parentElement) === raw
+            ? el.parentElement
+            : el);
+        if (
+          (option.control?.type === "checkbox" && !option.control.checked) ||
+          option.matches('[aria-checked="false"]') ||
+          option.querySelector('input[type=checkbox]:not(:checked),[role="checkbox"][aria-checked="false"]')
+        ) {
+          continue;
+        }
+        const isDiscount = /coupon|discount|promo/i.test(label) || /[−–-]\s*(?:₹|Rs\.?|INR)/i.test(raw);
+        const key = label.toLowerCase() + "|" + value;
+        if (feeTargets.has(key)) {
+          feeTargets.set(key, null);
+          matched.add(el);
+          continue;
+        }
+        feeTargets.set(key, { el, raw });
+        const classified = F.classifyFee(label, isDiscount ? -value : value, {
+          rawText: raw,
+          removable: false,
+        });
+        fees.push({
+          label,
+          amount_paise: classified.signedPaise,
+          category: classified.category,
+          insight_type: classified.insightType,
+          removable: false,
+          selected: true,
+          selection_state: "unknown",
+          source: "merchant_dom",
+        });
+      } else {
+        continue;
+      }
+      matched.add(el);
+    }
+
+    if (totals.size > 1) {
+      return {
+        state: "incomplete_checkout",
+        merchant,
+        conflict: true,
+        orderKey,
+        missing: ["Single payable total (multiple conflicting totals visible)"],
+        items,
+        fees: fees.reverse().slice(0, 50),
+        hint: adapter.hints,
+      };
+    }
+
+    if (totals.size === 0) {
+      if (items.length === 0) {
+        const product = A.readProductFallback(adapter);
+        if (product) return { state: "product_browsing", merchant, product, hint: adapter.hints };
+        return { state: "merchant_browsing", merchant, hint: adapter.hints };
+      }
+      return {
+        state: "incomplete_checkout",
+        merchant,
+        conflict: false,
+        orderKey,
+        missing: ["Final payable total (scroll or expand the bill summary)"],
+        items,
+        fees: fees.reverse().slice(0, 50),
+        subtotal: subtotals.size === 1 ? [...subtotals][0] : null,
+        hint: adapter.hints,
+      };
+    }
+
+    for (const fee of fees) {
+      const key = fee.label.toLowerCase() + "|" + Math.abs(fee.amount_paise);
+      if (feeTargets.get(key)) fee.target = key;
+    }
+
+    const knownItems =
+      items.length && items.every((i) => i.price != null && (i.kind === "line" || (i.kind === "each" && i.qty)));
+    const computed = knownItems
+      ? items.reduce((n, i) => n + i.price * (i.kind === "each" ? i.qty : 1), 0)
+      : null;
+
+    const finalFees = fees.reverse().slice(0, 50);
+    const hasFeeOrCheckoutPath =
+      finalFees.length > 0 || /(?:checkout|payment|order)/i.test(location.pathname);
+
+    return {
+      state: hasFeeOrCheckoutPath ? "checkout_detected" : "cart_detected",
+      merchant,
+      orderKey,
+      items,
+      computed,
+      fees: finalFees,
+      total: [...totals][0],
+      subtotal: subtotals.size === 1 ? [...subtotals][0] : null,
+      hint: adapter.hints,
+    };
+  }
+
+  const api = { readPageSnapshot };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  root.RukPayCartReader = api;
+})(typeof globalThis !== "undefined" ? globalThis : self);
