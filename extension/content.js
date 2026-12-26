@@ -1,41 +1,7 @@
 (() => {
+  if (!["localhost","127.0.0.1"].includes(location.hostname) || !document.documentElement.hasAttribute("data-rukpay-simulator") || new URLSearchParams(location.search).get('overlay') !== '1') return;
   if (window.__rukpayLoaded) return;
   window.__rukpayLoaded = true;
-
-  const SUPPORTED_HOSTS = [
-    { match: /swiggy\.com/i, name: "Swiggy" },
-    { match: /zomato\.com/i, name: "Zomato" },
-    { match: /amazon\.in/i, name: "Amazon" },
-    { match: /flipkart\.com/i, name: "Flipkart" },
-    { match: /blinkit\.com/i, name: "Blinkit" },
-    { match: /zeptonow\.com/i, name: "Zepto" },
-    { match: /myntra\.com/i, name: "Myntra" }
-  ];
-
-  const CHECKOUT_URL_RE = /(checkout|cart|bag|order|payment|buy|simulator)/i;
-  const FEE_KEYWORDS = [
-    "platform fee",
-    "handling fee",
-    "handling charge",
-    "surge",
-    "rain fee",
-    "high demand",
-    "packaging",
-    "small cart",
-    "convenience fee",
-    "processing fee",
-    "delivery fee",
-    "delivery charge",
-    "gst",
-    "tax",
-    "tip",
-    "donation",
-    "feeding india",
-    "warranty",
-    "protection plan",
-    "damage protection"
-  ];
-  const PAYMENT_CHOICE_RE = /\b(upi|card|wallet|cod|cash on delivery|netbanking|emi|pay later|gpay|phonepe|paytm)\b/i;
 
   let currentOverlay = null;
   let lastSignature = "";
@@ -47,30 +13,12 @@
   let overlaySnowRaf = null;
   let overlayFlakes = [];
   let pendingCandidates = [];
-  let lastCartData = null;
   let lastAudioEl = null;
 
   const HOLIDAY_START = new Date("2026-12-15T00:00:00").getTime();
   const HOLIDAY_END = new Date("2027-01-03T00:00:00").getTime();
   const inHolidayWindow = Date.now() >= HOLIDAY_START && Date.now() < HOLIDAY_END;
   const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-
-  function isSimulatorPage() {
-    return (
-      document.documentElement.dataset.rukpaySimulator === "true" ||
-      document.querySelector("[data-rukpay-merchant]") !== null
-    );
-  }
-
-  function detectMerchant() {
-    const simEl = document.querySelector("[data-rukpay-merchant]");
-    if (simEl) return simEl.getAttribute("data-rukpay-merchant") || "Swiggy";
-    const host = location.hostname;
-    for (const s of SUPPORTED_HOSTS) {
-      if (s.match.test(host)) return s.name;
-    }
-    return null;
-  }
 
   function parseRupeesToPaise(text) {
     if (!text) return 0;
@@ -108,7 +56,8 @@
 
   function extractFromSimulator() {
     const root = document.querySelector("[data-rukpay-merchant]");
-    const merchant = root.getAttribute("data-rukpay-merchant") || "Swiggy";
+    const merchant = root.getAttribute("data-rukpay-merchant");
+    if (!merchant) return null;
 
     const items = [];
     root.querySelectorAll("[data-rukpay-item]").forEach((el, idx) => {
@@ -179,87 +128,9 @@
     };
   }
 
-  function extractFromLiveSite(merchant) {
-    // Strictly scoped to main content and excludes RukPay's own overlay.
-    // On unverified live DOMs, ambiguous rows are treated as read-only (removable: false).
-    const items = [];
-    const fees = [];
-    const seenFees = new Set();
-
-    const candidates = document.querySelectorAll("main div, main li, main tr, main p, main span, main label, div, li, tr");
-    for (const el of candidates) {
-      if (el.closest("#rukpay-overlay")) continue;
-      if (el.children.length > 3) continue;
-      const txt = (el.innerText || "").trim();
-      if (!txt || txt.length > 90) continue;
-      if (PAYMENT_CHOICE_RE.test(txt)) continue;
-      const lower = txt.toLowerCase();
-      if (!lower.includes("₹") && !lower.includes("rs")) continue;
-
-      const matched = FEE_KEYWORDS.find((kw) => lower.includes(kw));
-      if (!matched) continue;
-      const paise = parseRupeesToPaise(txt);
-      if (paise <= 0 || paise > 500000) continue;
-
-      const key = `${matched}:${paise}`;
-      if (seenFees.has(key)) continue;
-      seenFees.add(key);
-
-      const isTax = /\b(gst|tax)\b/i.test(matched);
-      fees.push({
-        id: `dom-fee-${fees.length + 1}`,
-        label: txt.slice(0, 48),
-        amount: paise / 100,
-        amount_paise: paise,
-        category: isTax ? "tax" : "required_charge",
-        selection_state: isTax ? "required" : "unknown",
-        selected: true,
-        // Never guess removability on arbitrary unverified live DOM rows!
-        removable: false,
-        source: "merchant_dom"
-      });
-    }
-
-    let subtotalPaise = 0;
-    let totalPaise = 0;
-    for (const el of candidates) {
-      if (el.closest("#rukpay-overlay")) continue;
-      if (el.children.length > 3) continue;
-      const txt = (el.innerText || "").trim();
-      if (!txt || txt.length > 80) continue;
-      const paise = parseRupeesToPaise(txt);
-      if (paise <= 0 || paise > 50000000) continue;
-      if (/(to pay|grand total|order total|total payable|total amount)/i.test(txt)) {
-        totalPaise = Math.max(totalPaise, paise);
-      } else if (/(item total|subtotal|bag total)/i.test(txt)) {
-        subtotalPaise = Math.max(subtotalPaise, paise);
-      }
-    }
-
-    return {
-      source: "merchant_dom",
-      merchant,
-      cartId: getStableCartId(merchant, items, "merchant_dom"),
-      items,
-      subtotal: subtotalPaise > 0 ? subtotalPaise / 100 : null,
-      subtotal_paise: subtotalPaise > 0 ? subtotalPaise : null,
-      total: totalPaise > 0 ? totalPaise / 100 : null,
-      total_paise: totalPaise > 0 ? totalPaise : null,
-      fees,
-      _feeEls: [],
-      hour_local: new Date().getHours(),
-      language_code: currentLanguage
-    };
-  }
-
   function collectCartData() {
-    if (isSimulatorPage()) return extractFromSimulator();
-    const merchant = detectMerchant();
-    if (!merchant) return null;
-    if (!CHECKOUT_URL_RE.test(location.pathname)) return null;
-    const data = extractFromLiveSite(merchant);
-    if (!data.total_paise && data.fees.length === 0) return null;
-    return data;
+    if (location.hash === "#demo" && document.querySelector("[data-rukpay-merchant]")) return extractFromSimulator();
+    return null;
   }
 
   function buildScanSignature(cart) {
@@ -281,23 +152,13 @@
       const el = document.querySelector("[data-rukpay-total]");
       return el ? parseRupeesToPaise(el.textContent) : null;
     }
-    let totalPaise = 0;
-    const els = document.querySelectorAll("div, li, tr, p, span");
-    for (const el of els) {
-      if (el.closest("#rukpay-overlay") || el.children.length > 3) continue;
-      const txt = (el.innerText || "").trim();
-      if (!txt || txt.length > 80) continue;
-      if (/(to pay|grand total|order total|total payable|total amount)/i.test(txt)) {
-        totalPaise = Math.max(totalPaise, parseRupeesToPaise(txt));
-      }
-    }
-    return totalPaise > 0 ? totalPaise : null;
+    return null;
   }
 
   function findConfirmedCandidates(cart) {
     // Only return verified `default_selected` optional add-ons inside scoped rows.
     // Deliberately user_selected add-ons and ambiguous live rows are NEVER auto-unchecked.
-    if (!cart || !Array.isArray(cart._feeEls)) return [];
+    if (cart?.source !== "simulator" || !Array.isArray(cart._feeEls)) return [];
     return cart._feeEls
       .filter((entry) => entry.removable && entry.selectionState === "default_selected")
       .map((entry) => {
@@ -313,7 +174,7 @@
   }
 
   function getOverlayLogoUrl(theme) {
-    const file = theme === "dark" ? "icons/icon48-dark.png" : "icons/icon48-light.png";
+    const file = theme === "dark" ? "icons/rukpay-wordmark-dark.png" : "icons/rukpay-wordmark-light.png";
     return chrome.runtime.getURL(file);
   }
 
@@ -415,7 +276,6 @@
       <div class="rp-head">
         <div class="rp-brand">
           <img class="rp-logo" src="${logoUrl}" alt="RukPay" />
-          <span>Ruk<span class="rp-pay">Pay</span></span>
           <span class="rp-pill">Checkout guard</span>
         </div>
         <button type="button" class="rp-close" id="rp-close-btn" title="Dismiss" aria-label="Dismiss">
@@ -464,15 +324,15 @@
     const body = el.querySelector("#rp-body");
     const bd = data.breakdown || {};
     const a = data.analysis || {};
-    const risk = Number(a.risk_score ?? 0);
-    const level = String(a.risk_level || "LOW").toUpperCase();
+    const risk = Number.isFinite(a.risk_score) ? a.risk_score : "—";
+    const level = String(a.risk_level || "UNRATED").toUpperCase();
     const beforePaise = bd.total_before_paise ?? Math.round(Number(data.total || 0) * 100);
     const removablePaise = bd.removable_paise ?? 0;
     const remainingPaise = bd.remaining_charges_paise ?? 0;
     const afterPaise = bd.total_after_paise ?? beforePaise;
     const itemsPaise = bd.items_subtotal_paise ?? Math.round(Number(data.subtotal || 0) * 100);
 
-    const badgeClass =
+    const badgeClass = level === "UNRATED" ? "" :
       level === "CRITICAL" || level === "HIGH" ? "rp-risk-high" : level === "MEDIUM" ? "rp-risk-med" : "rp-risk-low";
 
     const tacticsHtml = (a.tactics_detected || data.dark_patterns || [])
@@ -569,10 +429,19 @@
           const expectedPaise = pendingCandidates.reduce((s, c) => s + c.amountPaise, 0);
           const beforeDomPaise = readSettledDomTotalPaise(cartSnapshot.source);
           const labels = pendingCandidates.map((c) => c.label);
+          // Each simulator change re-renders the entire cart. Resolve each row anew.
+          const original = collectCartData();
+          if (!original || buildScanSignature(original) !== buildScanSignature(cartSnapshot)) {
+            statusEl.textContent = "The sample bill changed. Review it again.";
+            scheduleScan();
+            return;
+          }
           let unchecked = 0;
-          for (const c of pendingCandidates) {
-            if (c.checkbox.checked && document.contains(c.checkbox)) {
-              c.checkbox.click();
+          for (const candidate of pendingCandidates) {
+            const matches = findConfirmedCandidates(collectCartData()).filter(c =>
+              c.label === candidate.label && c.amountPaise === candidate.amountPaise);
+            if (matches.length === 1 && matches[0].checkbox.closest("#checkout-root")) {
+              matches[0].checkbox.click();
               unchecked++;
             }
           }
@@ -582,12 +451,13 @@
           }
           // Reread settled total after DOM updates before crediting savings
           setTimeout(() => {
+            if (collectCartData()?.cartId !== cartSnapshot.cartId) return;
             const afterDomPaise = readSettledDomTotalPaise(cartSnapshot.source);
             const verifiedDelta =
               beforeDomPaise != null && afterDomPaise != null ? beforeDomPaise - afterDomPaise : null;
             const actionId = `strip:${cartSnapshot.cartId}:${beforeDomPaise ?? 0}:${labels.sort().join("|")}`;
 
-            if (verifiedDelta != null && verifiedDelta === expectedPaise) {
+            if (unchecked === labels.length && verifiedDelta != null && verifiedDelta === expectedPaise) {
               statusEl.textContent = `Verified: removed ${unchecked} optional add-on(s), saved ${formatInrPaise(verifiedDelta)}.`;
               chrome.runtime.sendMessage({
                 type: "RECORD_SAVING",
@@ -623,7 +493,7 @@
     freezeBtn.addEventListener("click", () => {
       confirmBox.innerHTML = `
         <div class="rp-translated-meta">Voluntary 2-hour pause (not counted as savings)</div>
-        <div style="margin-bottom:8px;">Sets a local reminder for ${escapeHtml(data.merchant)} (${formatInrPaise(afterPaise || beforePaise)}). RukPay does not block the merchant.</div>
+        <div style="margin-bottom:8px;">Sets a local reminder for ${escapeHtml(data.merchant)} (${formatInrPaise(beforePaise)}). RukPay does not block the merchant.</div>
         <div style="display:flex;gap:6px;">
           <button type="button" id="rp-pause-yes" class="rp-btn rp-btn-warn" style="flex:1;height:30px;">Start 2h pause</button>
           <button type="button" id="rp-pause-no" class="rp-btn rp-btn-ghost" style="flex:1;height:30px;">Cancel</button>
@@ -718,22 +588,34 @@
     `;
     body.querySelector("#rp-retry-btn").addEventListener("click", () => {
       lastSignature = "";
-      runScan();
+      runScan(true);
     });
   }
 
-  function runScan() {
+  function runScan(requestAI = false) {
     const cart = collectCartData();
-    if (!cart) return;
-    lastCartData = cart;
+    if (!cart) {
+      if (lastSignature) chrome.runtime.sendMessage({type:"DEMO_CHANGED"}).catch(() => {});
+      scanSeq++;
+      lastSignature = "";
+      currentOverlay?.classList.add("rp-hidden");
+      return;
+    }
 
     const sig = buildScanSignature(cart);
-    if (sig === lastSignature) return;
+    if (!requestAI && sig === lastSignature) return;
     lastSignature = sig;
     const mySeq = ++scanSeq;
 
     const el = ensureOverlay();
     el.classList.remove("rp-hidden");
+    if (!requestAI) {
+      chrome.runtime.sendMessage({type:"DEMO_CHANGED"}).catch(() => {});
+      const body = el.querySelector("#rp-body");
+      body.innerHTML = '<p>Sample bill · Send totals and fees to Sarvam for an explanation.</p><button type="button" class="rp-btn rp-btn-ghost">Explain sample bill</button>';
+      body.querySelector("button").onclick = () => runScan(true);
+      return;
+    }
     el.querySelector("#rp-body").innerHTML = `
       <div class="rp-loading">
         <svg class="rp-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
@@ -746,7 +628,7 @@
       source: cart.source,
       merchant: cart.merchant,
       cartId: cart.cartId,
-      items: cart.items,
+      items: [],
       subtotal: cart.subtotal,
       subtotal_paise: cart.subtotal_paise,
       total: cart.total,
@@ -758,7 +640,7 @@
 
     chrome.runtime.sendMessage({ type: "INTERCEPT_CHECKOUT", payload }, (resp) => {
       // Drop out-of-order responses from earlier scans
-      if (mySeq !== scanSeq) return;
+      if (mySeq !== scanSeq || location.hash !== "#demo" || buildScanSignature(collectCartData() || {}) !== sig) return;
       if (chrome.runtime.lastError) {
         renderError("Extension reloaded. Refresh this tab to reconnect.");
         return;
@@ -782,7 +664,7 @@
       const target = m.target instanceof Element ? m.target : m.target?.parentElement;
       return target && !target.closest("#rukpay-overlay");
     });
-    if (relevant && (isSimulatorPage() || CHECKOUT_URL_RE.test(location.pathname))) {
+    if (relevant && location.hash === "#demo") {
       scheduleScan();
     }
   });
@@ -804,5 +686,6 @@
     scheduleScan();
   });
 
+  window.addEventListener("hashchange", () => runScan());
   scheduleScan();
 })();

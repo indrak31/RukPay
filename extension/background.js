@@ -6,11 +6,17 @@ const DEFAULT_STATE = {
   apiBase: "http://localhost:8000",
   languageCode: "hi-IN",
   theme: "light",
-  holidaySnow: true,
+  holidaySnow: false,
+  autoPlayAudio: false,
+  muted: false,
+  budgetLimitPaise: null,
+  dailyLimitPaise: null,
+  weeklyLimitPaise: null,
+  micGrantedAt: null,
   passiveHistory: [],
   savingsVault: Ledger.emptyLedger(),
   lastInterceptByTab: {},
-  lastIntercept: null
+  lastIntercept: null,
 };
 
 // Serialize storage mutations to eliminate read-modify-write races
@@ -27,9 +33,10 @@ function applyToolbarIcon(theme) {
     .setIcon({
       path: {
         16: `icons/icon16${suffix}.png`,
+        32: `icons/icon32${suffix}.png`,
         48: `icons/icon48${suffix}.png`,
-        128: `icons/icon128${suffix}.png`
-      }
+        128: `icons/icon128${suffix}.png`,
+      },
     })
     .catch(() => {});
 }
@@ -41,30 +48,72 @@ async function getState() {
     apiBase: data.apiBase || DEFAULT_STATE.apiBase,
     languageCode: data.languageCode || DEFAULT_STATE.languageCode,
     theme: data.theme === "dark" ? "dark" : "light",
-    holidaySnow: data.holidaySnow !== false,
-    passiveHistory: Array.isArray(data.passiveHistory) ? data.passiveHistory : [],
+    holidaySnow: data.holidaySnow === true,
+    autoPlayAudio: data.autoPlayAudio === true,
+    muted: data.muted === true,
+    budgetLimitPaise:
+      Number.isFinite(Number(data.budgetLimitPaise)) && data.budgetLimitPaise !== null
+        ? Math.max(0, Math.round(Number(data.budgetLimitPaise)))
+        : null,
+    dailyLimitPaise:
+      Number.isFinite(Number(data.dailyLimitPaise)) && data.dailyLimitPaise !== null
+        ? Math.max(0, Math.round(Number(data.dailyLimitPaise)))
+        : null,
+    weeklyLimitPaise:
+      Number.isFinite(Number(data.weeklyLimitPaise)) && data.weeklyLimitPaise !== null
+        ? Math.max(0, Math.round(Number(data.weeklyLimitPaise)))
+        : null,
+    micGrantedAt: data.micGrantedAt || null,
+    passiveHistory: Array.isArray(data.passiveHistory)
+      ? data.passiveHistory
+      : [],
     savingsVault: migratedVault,
-    lastInterceptByTab: data.lastInterceptByTab && typeof data.lastInterceptByTab === "object" ? data.lastInterceptByTab : {},
-    lastIntercept: data.lastIntercept || null
+    lastInterceptByTab:
+      data.lastInterceptByTab && typeof data.lastInterceptByTab === "object"
+        ? data.lastInterceptByTab
+        : {},
+    lastIntercept: data.lastIntercept || null,
   };
 }
 
 function summarizePassiveHistory(history) {
   const now = Date.now();
   const weekAgo = now - 7 * 24 * 60 * 60 * 1000;
-  const recent = history.filter((h) => h.ts >= weekAgo);
+  const recent = history.filter(
+    (h) => h.ts >= weekAgo && h.source !== "simulator",
+  );
   const lateNight = recent.filter((h) => h.hour >= 22 || h.hour <= 3);
   const merchantCounts = {};
+  const merchantSpendPaise = {};
+  let platformFeesPaise = 0;
+  let deliveryFeesPaise = 0;
+  let optionalExpensesPaise = 0;
+  let extraChargesPaise = 0;
+  let totalReviewedPaise = 0;
   for (const h of recent) {
     merchantCounts[h.merchant] = (merchantCounts[h.merchant] || 0) + 1;
+    const tPaise = Math.max(0, Math.round(Number(h.totalPaise) || (Number(h.total) || 0) * 100));
+    merchantSpendPaise[h.merchant] = (merchantSpendPaise[h.merchant] || 0) + tPaise;
+    totalReviewedPaise += tPaise;
+    platformFeesPaise += Math.max(0, Math.round(Number(h.platformPaise) || 0));
+    deliveryFeesPaise += Math.max(0, Math.round(Number(h.deliveryPaise) || 0));
+    optionalExpensesPaise += Math.max(0, Math.round(Number(h.optionalPaise) || 0));
+    extraChargesPaise += Math.max(
+      0,
+      Math.round(Number(h.extraChargesPaise) || (Number(h.junkTotal) || 0) * 100),
+    );
   }
   return {
     checkouts_this_week: recent.length,
     late_night_checkouts: lateNight.length,
     merchant_counts: merchantCounts,
-    total_junk_exposed_inr: Math.round(
-      recent.reduce((acc, h) => acc + (Number(h.junkTotal) || 0), 0)
-    )
+    merchant_spend_paise: merchantSpendPaise,
+    total_reviewed_paise: totalReviewedPaise,
+    platform_fees_paise: platformFeesPaise,
+    delivery_fees_paise: deliveryFeesPaise,
+    optional_expenses_paise: optionalExpensesPaise,
+    extra_charges_paise: extraChargesPaise,
+    total_junk_exposed_inr: Math.round(extraChargesPaise / 100),
   };
 }
 
@@ -77,25 +126,24 @@ function stripHeavyAudioForStorage(data) {
       model: copy.audio.model || null,
       speaker: copy.audio.speaker || null,
       language_code: copy.audio.language_code || null,
-      fallback_used: Boolean(copy.audio.fallback_used)
+      fallback_used: Boolean(copy.audio.fallback_used),
     };
   }
   return copy;
 }
 
+// Register immediately, even when installation and the first toolbar click race.
+chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 chrome.runtime.onInstalled.addListener(async () => {
   await withStorageLock(async () => {
     const existing = await chrome.storage.local.get(["savingsVault", "theme"]);
     const migrated = Ledger.migrateLedger(existing.savingsVault, Date.now());
     await chrome.storage.local.set({
       ...(existing.savingsVault ? {} : DEFAULT_STATE),
-      savingsVault: migrated
+      savingsVault: migrated,
     });
     applyToolbarIcon(existing.theme === "dark" ? "dark" : "light");
   });
-  if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
-    chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
-  }
 });
 
 chrome.runtime.onStartup.addListener(async () => {
@@ -103,17 +151,28 @@ chrome.runtime.onStartup.addListener(async () => {
   applyToolbarIcon(theme === "dark" ? "dark" : "light");
 });
 
-chrome.tabs?.onRemoved?.addListener((tabId) => {
-  withStorageLock(async () => {
-    const { lastInterceptByTab } = await chrome.storage.local.get("lastInterceptByTab");
-    if (lastInterceptByTab && lastInterceptByTab[tabId]) {
-      const next = { ...lastInterceptByTab };
-      delete next[tabId];
-      await chrome.storage.local.set({ lastInterceptByTab: next });
-    }
+const latest = new Map();
+function clearScan(tabId) {
+  latest.delete(tabId);
+  chrome.action.setBadgeText({ text: "", tabId }).catch(() => {});
+  return withStorageLock(async () => {
+    const { lastInterceptByTab: map = {} } =
+      await chrome.storage.local.get("lastInterceptByTab");
+    if (!map[tabId]) return;
+    delete map[tabId];
+    await chrome.storage.local.set({
+      lastInterceptByTab: map,
+      lastIntercept: null,
+    });
   });
+}
+chrome.tabs.onRemoved.addListener(clearScan);
+chrome.tabs.onUpdated.addListener((id, change) => {
+  if (change.status === "loading") clearScan(id);
 });
-
+chrome.runtime.onStartup.addListener(() =>
+  chrome.storage.local.set({ lastInterceptByTab: {}, lastIntercept: null }),
+);
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
     try {
@@ -121,25 +180,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const tabId = sender.tab?.id ?? message.tabId ?? null;
 
       if (message.type === "GET_STATE") {
-        let activeTabIntercept = state.lastIntercept;
-        if (typeof message.activeTabId === "number" && state.lastInterceptByTab[message.activeTabId]) {
-          activeTabIntercept = state.lastInterceptByTab[message.activeTabId];
-        } else if (chrome.tabs?.query) {
-          const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
-          if (tab?.id != null && state.lastInterceptByTab[tab.id]) {
-            activeTabIntercept = state.lastInterceptByTab[tab.id];
-          }
-        }
-        // Persist expired pause pruning cleanly
-        await withStorageLock(async () => {
-          const fresh = await getState();
-          await chrome.storage.local.set({ savingsVault: fresh.savingsVault });
-        });
+        const activeId =
+          message.activeTabId ??
+          (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
+            ?.id;
+        const activeTabIntercept = state.lastInterceptByTab[activeId] || null;
         sendResponse({
           ok: true,
-          state: { ...state, lastIntercept: activeTabIntercept },
+          state: {
+            ...state,
+            lastInterceptByTab: {},
+            lastIntercept: activeTabIntercept,
+          },
           summary: summarizePassiveHistory(state.passiveHistory),
-          totals: Ledger.getActiveTotals(state.savingsVault, Date.now())
+          totals: Ledger.getActiveTotals(state.savingsVault, Date.now()),
         });
         return;
       }
@@ -148,13 +202,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         await withStorageLock(async () => {
           const next = {};
           if (message.languageCode) next.languageCode = message.languageCode;
-          if (message.apiBase) next.apiBase = String(message.apiBase).trim().replace(/\/+$/, "");
+          if (message.apiBase)
+            next.apiBase = String(message.apiBase).trim().replace(/\/+$/, "");
           if (message.theme === "light" || message.theme === "dark") {
             next.theme = message.theme;
             applyToolbarIcon(message.theme);
           }
           if (typeof message.holidaySnow === "boolean") {
             next.holidaySnow = message.holidaySnow;
+          }
+          if (typeof message.autoPlayAudio === "boolean") {
+            next.autoPlayAudio = message.autoPlayAudio;
+          }
+          if (typeof message.muted === "boolean") {
+            next.muted = message.muted;
+          }
+          for (const k of ["budgetLimitPaise", "dailyLimitPaise", "weeklyLimitPaise"]) {
+            if (Object.prototype.hasOwnProperty.call(message, k)) {
+              const v = message[k];
+              next[k] = v === null || v === "" ? null : Math.max(0, Math.round(Number(v) || 0));
+            }
           }
           await chrome.storage.local.set(next);
         });
@@ -170,47 +237,107 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         return;
       }
 
+      if (message.type === "LOCAL_REVIEW") {
+        const merchant = message.merchant;
+        if (
+          sender.tab ||
+          ![
+            "Amazon",
+            "Flipkart",
+            "Zepto",
+            "Zomato",
+            "Blinkit",
+            "Swiggy",
+            "Myntra",
+          ].includes(merchant)
+        ) {
+          sendResponse({ ok: false });
+          return;
+        }
+        await withStorageLock(async () => {
+          const fresh = await getState();
+          // Session ids contain no store data. Session storage survives worker suspension.
+          const key = "review:" + message.session;
+          if (chrome.storage.session && message.session) {
+            if ((await chrome.storage.session.get(key))[key]) return;
+            await chrome.storage.session.set({ [key]: true });
+          }
+          const entry = {
+            merchant,
+            source: "merchant_dom",
+            ts: Date.now(),
+            hour: new Date().getHours(),
+            totalPaise: Math.max(0, Math.round(Number(message.totalPaise) || 0)),
+            platformPaise: Math.max(0, Math.round(Number(message.platformPaise) || 0)),
+            deliveryPaise: Math.max(0, Math.round(Number(message.deliveryPaise) || 0)),
+            optionalPaise: Math.max(0, Math.round(Number(message.optionalPaise) || 0)),
+            extraChargesPaise: Math.max(0, Math.round(Number(message.extraChargesPaise) || 0)),
+          };
+          await chrome.storage.local.set({
+            passiveHistory: [entry, ...fresh.passiveHistory].slice(0, 100),
+          });
+        });
+        sendResponse({ ok: true });
+        return;
+      }
+
+      if (message.type === "DEMO_CHANGED" && sender.tab) {
+        await clearScan(sender.tab.id);
+        sendResponse({ok: true});
+        return;
+      }
       if (message.type === "INTERCEPT_CHECKOUT") {
+        const token = {};
+        latest.set(tabId, token);
         const payload = { ...(message.payload || {}) };
         // Never forward full checkout URLs to the backend
         delete payload.url;
-        const source = payload.source === "simulator" ? "simulator" : "merchant_dom";
+        const source =
+          payload.source === "simulator" ? "simulator" : "merchant_dom";
         const passiveSummary = summarizePassiveHistory(state.passiveHistory);
         const body = {
-          ...payload,
+          merchant: payload.merchant,
+          subtotal_paise: payload.subtotal_paise,
+          total_paise: payload.total_paise,
+          fees: payload.fees,
           source,
           language_code: message.languageCode || state.languageCode,
           hour_local: payload.hour_local ?? new Date().getHours(),
           passive_stats: {
             checkouts_this_week: passiveSummary.checkouts_this_week,
-            late_night_checkouts: passiveSummary.late_night_checkouts
+            late_night_checkouts: passiveSummary.late_night_checkouts,
           },
-          include_audio: true
+          include_audio: true,
         };
 
         const resp = await fetch(`${state.apiBase}/api/intercept`, {
           method: "POST",
+          signal: AbortSignal.timeout(25000),
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body)
+          body: JSON.stringify(body),
         });
 
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) {
-          throw new Error(data.detail || `Backend returned HTTP ${resp.status}`);
+          throw new Error(
+            data.detail || `Backend returned HTTP ${resp.status}`,
+          );
         }
 
-        const cartId = payload.cartId || Ledger.makeStableCartId({
-          merchant: data.merchant,
-          items: payload.items || [],
-          source
-        });
+        const cartId =
+          payload.cartId ||
+          Ledger.makeStableCartId({
+            merchant: data.merchant,
+            items: payload.items || [],
+            source,
+          });
 
         const storedEntry = {
           ...stripHeavyAudioForStorage(data),
           cartId,
           source,
           tabId,
-          capturedAt: Date.now()
+          capturedAt: Date.now(),
         };
 
         const entry = {
@@ -221,17 +348,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           subtotal: data.subtotal,
           junkTotal: data.junk_total,
           hour: data.hour_local,
-          riskScore: data.analysis?.risk_score ?? 0,
+          riskScore: data.analysis?.risk_score ?? null,
           verdict: data.analysis?.verdict || "STRIP_FIRST",
-          source
+          source,
         };
 
         const resultState = await withStorageLock(async () => {
           const fresh = await getState();
+          if (latest.get(tabId) !== token) throw new Error("Checkout changed");
           const nextHistory = [entry, ...fresh.passiveHistory].slice(0, 100);
           const nextVault = {
             ...fresh.savingsVault,
-            interceptCount: (fresh.savingsVault.interceptCount || 0) + 1
+            interceptCount: (fresh.savingsVault.interceptCount || 0) + 1,
           };
           const nextByTab = { ...fresh.lastInterceptByTab };
           if (tabId != null) nextByTab[tabId] = storedEntry;
@@ -240,16 +368,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             passiveHistory: nextHistory,
             savingsVault: nextVault,
             lastInterceptByTab: nextByTab,
-            lastIntercept: storedEntry
+            lastIntercept: null,
           });
           return { nextHistory, nextVault };
         });
 
-        if (tabId != null) {
+        if (tabId != null && Number.isFinite(entry.riskScore)) {
           const score = entry.riskScore;
-          const color = score >= 70 ? "#ef4444" : score >= 45 ? "#f59e0b" : "#10b981";
-          chrome.action.setBadgeText({ text: String(score), tabId }).catch(() => {});
-          chrome.action.setBadgeBackgroundColor({ color, tabId }).catch(() => {});
+          const color =
+            score >= 70 ? "#ef4444" : score >= 45 ? "#f59e0b" : "#10b981";
+          chrome.action
+            .setBadgeText({ text: String(score), tabId })
+            .catch(() => {});
+          chrome.action
+            .setBadgeBackgroundColor({ color, tabId })
+            .catch(() => {});
         }
 
         // Return full live audio to the immediate overlay caller, without persisting base64 in storage
@@ -257,7 +390,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           ok: true,
           data: { ...data, cartId, source },
           passiveSummary: summarizePassiveHistory(resultState.nextHistory),
-          savingsVault: resultState.nextVault
+          savingsVault: resultState.nextVault,
         });
         return;
       }
@@ -265,18 +398,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (message.type === "TRANSLATE_TEXT") {
         const resp = await fetch(`${state.apiBase}/api/translate`, {
           method: "POST",
+          signal: AbortSignal.timeout(25000),
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             text: String(message.text || "").slice(0, 2000),
             source_language_code: message.sourceLanguageCode || "en-IN",
-            target_language_code: message.targetLanguageCode || state.languageCode,
-            mode: message.mode || "formal"
-          })
+            target_language_code:
+              message.targetLanguageCode || state.languageCode,
+            mode: message.mode || "formal",
+          }),
         });
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) {
-          throw new Error(data.detail || `Backend returned HTTP ${resp.status}`);
+          throw new Error(
+            data.detail || `Backend returned HTTP ${resp.status}`,
+          );
         }
+        if (!data.amounts_verified) throw Error("Translation changed the bill amounts.");
         sendResponse({ ok: true, data });
         return;
       }
@@ -289,12 +427,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             message.amountPaise != null
               ? Ledger.toIntPaise(message.amountPaise)
               : Ledger.rupeesToPaise(message.amount || 0);
-          const cartId = String(message.cartId || Ledger.makeStableCartId({
-            merchant: message.merchant,
-            items: message.items || [],
-            source: message.source === "simulator" ? "simulator" : "live_merchant"
-          }));
-          const source = message.source === "simulator" ? "simulator" : "live_merchant";
+          const cartId = String(
+            message.cartId ||
+              Ledger.makeStableCartId({
+                merchant: message.merchant,
+                items: message.items || [],
+                source:
+                  message.source === "simulator"
+                    ? "simulator"
+                    : "live_merchant",
+              }),
+          );
+          const source =
+            message.source === "simulator" ? "simulator" : "live_merchant";
 
           if (message.kind === "verified_saving") {
             const out = Ledger.recordVerifiedSaving(
@@ -305,9 +450,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 amountPaise,
                 merchant: message.merchant,
                 source,
-                note: message.note
+                note: message.note,
               },
-              now
+              now,
             );
             await chrome.storage.local.set({ savingsVault: out.vault });
             return { ok: true, ...out };
@@ -322,15 +467,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 amountPaise,
                 merchant: message.merchant,
                 source,
-                note: message.note
+                note: message.note,
               },
-              now
+              now,
             );
             await chrome.storage.local.set({ savingsVault: out.vault });
             return { ok: true, ...out };
           }
 
           if (message.kind === "freeze") {
+            const durMs = Number(message.durationMs) || Ledger.PAUSE_DURATION_MS;
             const out = Ledger.startVoluntaryPause(
               fresh.savingsVault,
               {
@@ -338,26 +484,36 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                 amountPaise,
                 merchant: message.merchant,
                 source,
-                note: message.note || "Voluntary 2-hour pause"
+                durationMs: durMs,
+                note: message.note || "Voluntary pause",
               },
-              now
+              now,
             );
             await chrome.storage.local.set({ savingsVault: out.vault });
             return { ok: true, ...out };
           }
 
           if (message.kind === "resume") {
-            const out = Ledger.resumeVoluntaryPause(fresh.savingsVault, cartId, now);
+            const out = Ledger.resumeVoluntaryPause(
+              fresh.savingsVault,
+              cartId,
+              now,
+            );
             await chrome.storage.local.set({ savingsVault: out.vault });
             return { ok: true, ...out };
           }
 
-          return { ok: false, error: `Unsupported saving kind: ${message.kind}` };
+          return {
+            ok: false,
+            error: `Unsupported saving kind: ${message.kind}`,
+          };
         });
 
-        sendResponse(result.ok
-          ? { ok: true, savingsVault: result.vault, meta: result }
-          : { ok: false, error: result.error });
+        sendResponse(
+          result.ok
+            ? { ok: true, savingsVault: result.vault, meta: result }
+            : { ok: false, error: result.error },
+        );
         return;
       }
 
@@ -367,14 +523,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             passiveHistory: [],
             savingsVault: Ledger.emptyLedger(),
             lastInterceptByTab: {},
-            lastIntercept: null
+            lastIntercept: null,
           });
         });
         sendResponse({ ok: true });
         return;
       }
 
-      sendResponse({ ok: false, error: `Unknown message type: ${message.type}` });
+      sendResponse({
+        ok: false,
+        error: `Unknown message type: ${message.type}`,
+      });
     } catch (err) {
       sendResponse({ ok: false, error: String(err.message || err) });
     }

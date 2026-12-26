@@ -106,11 +106,10 @@
   color: var(--rp-ink);
 }
 
-.rp-logo {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  object-fit: cover;
+#rukpay-overlay .rp-logo {
+  width: 108px;
+  height: auto;
+  object-fit: contain;
   display: block;
   flex-shrink: 0;
 }

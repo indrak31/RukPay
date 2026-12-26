@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "RukPay — Checkout Intercept",
-  "version": "0.3.0",
-  "description": "Review Indian checkout charges, remove confirmed optional add-ons, and get Sarvam AI explanations in 10 Indian languages + English.",
+  "version": "0.4.0",
+  "description": "Review visible store bills in the side panel, check your budget, scan receipts, set a voluntary pause or ask Sarvam AI in your language.",
   "permissions": [
     "storage",
     "sidePanel",
@@ -13,14 +13,7 @@
     "http://127.0.0.1:8000/*"
   ],
   "optional_host_permissions": [
-    "https://*.onrender.com/*",
-    "https://*.swiggy.com/*",
-    "https://*.zomato.com/*",
-    "https://*.amazon.in/*",
-    "https://*.flipkart.com/*",
-    "https://*.blinkit.com/*",
-    "https://*.zeptonow.com/*",
-    "https://*.myntra.com/*"
+    "https://*.onrender.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -33,39 +26,25 @@
   },
   "icons": {
     "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
   "web_accessible_resources": [
     {
       "resources": [
-        "icons/icon48.png",
-        "icons/icon48-light.png",
-        "icons/icon48-dark.png"
+        "icons/rukpay-wordmark-light.png",
+        "icons/rukpay-wordmark-dark.png"
       ],
       "matches": [
-        "https://*.swiggy.com/*",
-        "https://*.zomato.com/*",
-        "https://*.amazon.in/*",
-        "https://*.flipkart.com/*",
-        "https://*.blinkit.com/*",
-        "https://*.zeptonow.com/*",
-        "https://*.myntra.com/*",
-        "http://localhost:*/*",
-        "http://127.0.0.1:*/*"
+        "http://localhost/*",
+        "http://127.0.0.1/*"
       ]
     }
   ],
   "content_scripts": [
     {
       "matches": [
-        "https://*.swiggy.com/*",
-        "https://*.zomato.com/*",
-        "https://*.amazon.in/*",
-        "https://*.flipkart.com/*",
-        "https://*.blinkit.com/*",
-        "https://*.zeptonow.com/*",
-        "https://*.myntra.com/*",
         "http://localhost:8000/*",
         "http://127.0.0.1:8000/*"
       ],
@@ -74,6 +53,33 @@
       ],
       "css": [
         "overlay.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.swiggy.com/*",
+        "https://*.zomato.com/*",
+        "https://*.amazon.in/*",
+        "https://*.flipkart.com/*",
+        "https://*.blinkit.com/*",
+        "https://*.zeptonow.com/*",
+        "https://*.myntra.com/*",
+        "https://*.zepto.com/*"
+      ],
+      "js": [
+        "services/fee-classifier.js",
+        "adapters/base.js",
+        "adapters/swiggy.js",
+        "adapters/blinkit.js",
+        "adapters/zepto.js",
+        "adapters/zomato.js",
+        "adapters/amazon.js",
+        "adapters/flipkart.js",
+        "adapters/myntra.js",
+        "adapters/generic.js",
+        "services/cart-reader.js",
+        "reader.js"
       ],
       "run_at": "document_idle"
     }
