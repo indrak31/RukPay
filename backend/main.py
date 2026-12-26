@@ -27,6 +27,7 @@ from billing import (
     paise_to_rupees,
     parse_bill_text_to_draft,
 )
+from core.errors import map_provider_error
 from sarvam_client import (
     LANGUAGE_CONFIG,
     SarvamConfigError,
@@ -42,6 +43,30 @@ from sarvam_client import (
     synthesize_speech_bulbul,
     transcribe_speech_saaras,
     translate_with_sarvam,
+)
+from services.content_studio import (
+    build_weekly_recap_script,
+    create_and_start_dubbing_job,
+    decode_base64_audio,
+    get_dubbing_job_status,
+)
+from services.cowork import (
+    cancel_cowork_job,
+    generate_weekly_plan_with_cowork,
+    get_cowork_job,
+    get_cowork_status,
+)
+from services.dictate import dictate_audio, parse_shopping_list_text
+from services.sarvam_prism import assess_purchase_with_prism
+from services.token_factory import (
+    compare_extractions,
+    verify_bill_image_with_token_factory,
+)
+from services.voice_agents import (
+    VOICE_AGENT_TOOLS,
+    execute_read_only_tool,
+    get_voice_agents_status,
+    voice_sessions,
 )
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -90,10 +115,11 @@ def _get_allowed_origins() -> List[str]:
 
 app = FastAPI(
     title="RukPay — Checkout Intercept API",
-    version="0.4.0",
+    version="0.5.0",
     description=(
-        "Deterministic checkout bill breakdown & Sarvam AI explanation API "
-        "(105B + Bulbul + Saaras + Sarvam Translate / Mayura + Document AI)."
+        "Deterministic integer-paise billing engine & all 11 Sarvam AI integrations "
+        "(105B, Bulbul, Saaras, Translate/Mayura, Document AI, Prism, Token Factory, "
+        "Dictate, Voice Agents, Content Studio, Cowork)."
     ),
 )
 
@@ -136,17 +162,7 @@ def _check_rate_limit(request: Request) -> None:
 
 
 def _map_sarvam_error(exc: Exception) -> HTTPException:
-    if isinstance(exc, SarvamConfigError):
-        return HTTPException(status_code=503, detail=str(exc))
-    if isinstance(exc, SarvamQuotaError):
-        return HTTPException(status_code=429, detail=str(exc))
-    if isinstance(exc, SarvamInvalidOutputError):
-        return HTTPException(status_code=502, detail=f"Invalid AI response: {exc}")
-    if isinstance(exc, ValueError):
-        return HTTPException(status_code=400, detail=str(exc))
-    if isinstance(exc, SarvamUpstreamError):
-        return HTTPException(status_code=502, detail=str(exc))
-    return HTTPException(status_code=502, detail="AI provider request failed. Please retry.")
+    return map_provider_error(exc)
 
 
 class CartItem(BaseModel):
@@ -244,7 +260,8 @@ async def serve_demo() -> FileResponse:
 async def health() -> Dict[str, Any]:
     """Basic process liveness plus safe boolean readiness fields."""
     configured, fallback_configured = is_sarvam_configured()
-    samvaad = get_samvaad_status()
+    va = get_voice_agents_status()
+    cw = get_cowork_status()
     return {
         "status": "ok",
         "ready": configured,
@@ -258,7 +275,12 @@ async def health() -> Dict[str, Any]:
             "stt_saaras": configured,
             "translate": configured,
             "document_ai": configured,
-            "voice_agents_samvaad": samvaad["configured"],
+            "prism_decisions": configured,
+            "token_factory": configured,
+            "dictate": configured,
+            "content_studio": configured,
+            "voice_agents_samvaad": va["configured"],
+            "cowork_managed_agents": cw["configured"],
         },
         "models": {
             "reasoning": os.getenv("SARVAM_CHAT_MODEL", "sarvam-105b"),
@@ -266,6 +288,9 @@ async def health() -> Dict[str, Any]:
             "stt": os.getenv("SARVAM_STT_MODEL", "saaras:v4"),
             "translate": os.getenv("SARVAM_TRANSLATE_MODEL", "sarvam-translate:v1"),
             "document_ai": "sarvam-vision (doc-ai/v1)",
+            "prism": os.getenv("SARVAM_PRISM_MODEL", "sarvam-prism"),
+            "token_factory": os.getenv("SARVAM_TOKEN_FACTORY_MODEL", "gemma4"),
+            "dictate": os.getenv("SARVAM_DICTATE_MODEL", "dictate-v1"),
         },
         "supported_languages": {k: v["label"] for k, v in LANGUAGE_CONFIG.items()},
         "timestamp": datetime.now().isoformat(),
@@ -274,20 +299,27 @@ async def health() -> Dict[str, Any]:
 
 @app.get("/api/capabilities")
 async def capabilities() -> Dict[str, Any]:
-    """Expose honest integration readiness without secrets."""
+    """Expose honest integration readiness for all 11 Sarvam products without secrets."""
     configured, fallback_configured = is_sarvam_configured()
-    samvaad = get_samvaad_status()
+    va = get_voice_agents_status()
+    cw = get_cowork_status()
+    state_std = "IMPLEMENTED" if configured else "REQUIRES_KEY"
     return {
         "version": app.version,
         "sarvam_configured": configured,
         "fallback_key_configured": fallback_configured,
         "products": [
-            {"name": "Sarvam 105B", "model": os.getenv("SARVAM_CHAT_MODEL", "sarvam-105b"), "configured": configured},
-            {"name": "Bulbul TTS", "model": os.getenv("SARVAM_TTS_MODEL", "bulbul:v4-flash"), "configured": configured},
-            {"name": "Saaras STT", "model": os.getenv("SARVAM_STT_MODEL", "saaras:v4"), "configured": configured},
-            {"name": "Sarvam Translate / Mayura", "model": os.getenv("SARVAM_TRANSLATE_MODEL", "sarvam-translate:v1"), "configured": configured},
-            {"name": "Document AI (Sarvam Vision)", "model": "doc-ai/v1/job/parse", "configured": configured},
-            {"name": "Voice Agents (Samvaad)", "model": "apps.sarvam.ai", "configured": samvaad["configured"], "note": samvaad["note"]},
+            {"id": "sarvam_105b", "name": "Sarvam 105B", "model": os.getenv("SARVAM_CHAT_MODEL", "sarvam-105b"), "endpoint": "/v2/chat/completions", "configured": configured, "status": state_std},
+            {"id": "saaras", "name": "Saaras STT", "model": os.getenv("SARVAM_STT_MODEL", "saaras:v4"), "endpoint": "/speech-to-text", "configured": configured, "status": state_std},
+            {"id": "bulbul", "name": "Bulbul TTS", "model": os.getenv("SARVAM_TTS_MODEL", "bulbul:v4-flash"), "endpoint": "/text-to-speech", "configured": configured, "status": state_std},
+            {"id": "translate", "name": "Sarvam Translate / Mayura", "model": os.getenv("SARVAM_TRANSLATE_MODEL", "sarvam-translate:v1"), "endpoint": "/translate", "configured": configured, "status": state_std},
+            {"id": "document_ai", "name": "Document AI (Sarvam Vision)", "model": "sarvam-vision", "endpoint": "/doc-ai/v1/job/parse", "configured": configured, "status": state_std},
+            {"id": "prism", "name": "Sarvam Prism", "model": os.getenv("SARVAM_PRISM_MODEL", "sarvam-prism"), "endpoint": "/v2/systemone", "configured": configured, "status": state_std},
+            {"id": "token_factory", "name": "Token Factory", "model": os.getenv("SARVAM_TOKEN_FACTORY_MODEL", "gemma4"), "endpoint": "/v2/chat/completions", "configured": configured, "status": state_std},
+            {"id": "dictate", "name": "Dictate", "model": os.getenv("SARVAM_DICTATE_MODEL", "dictate-v1"), "endpoint": "/v2/dictate", "configured": configured, "status": state_std},
+            {"id": "voice_agents", "name": "Voice Agents (Samvaad)", "model": "samvaad", "endpoint": "apps.sarvam.ai", "configured": va["configured"], "status": va["status"], "note": va["note"]},
+            {"id": "content_studio", "name": "Content Studio (Dubbing)", "model": "dubbing/jobs", "endpoint": "/dubbing/jobs", "configured": configured, "status": state_std},
+            {"id": "cowork", "name": "Cowork (Managed Agents)", "model": os.getenv("SARVAM_COWORK_AGENT_ID") or "unconfigured", "endpoint": "/v1/responses", "configured": cw["configured"], "status": cw["status"], "note": cw["note"]},
         ],
     }
 
@@ -811,6 +843,381 @@ async def explain_scanned_bill(req: BillExplainRequest, request: Request) -> Dic
         "ai_error": ai_error,
         "audio_error": audio_error,
     }
+
+
+# ===========================================================================
+# Product 6 — Sarvam Prism (Decisions API: POST /v2/systemone)
+# ===========================================================================
+
+class PrismAssessRequest(BaseModel):
+    merchant: str = Field(default="Checkout", max_length=60)
+    items: List[CartItem] = Field(default_factory=list, max_length=50)
+    fees: List[FeeItem] = Field(default_factory=list, max_length=50)
+    subtotal_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    total_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    discounts_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    budget_limit_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    intention: Optional[str] = Field(default=None, max_length=300)
+    hour_local: Optional[int] = Field(default=None, ge=0, le=23)
+    data_complete: bool = True
+    include_explanation: bool = False
+    language_code: str = Field(default="en-IN", max_length=16)
+
+
+@app.post("/api/prism/assess")
+async def prism_assess_endpoint(req: PrismAssessRequest, request: Request) -> Dict[str, Any]:
+    """Structured purchase assessment using Sarvam Prism Decisions API (sarvam-prism)."""
+    _check_rate_limit(request)
+    if req.language_code not in LANGUAGE_CONFIG:
+        raise HTTPException(status_code=400, detail=f"Unsupported language_code: {req.language_code}")
+    hour = req.hour_local if req.hour_local is not None else datetime.now().hour
+    try:
+        bd = compute_checkout_breakdown(
+            merchant=req.merchant,
+            items=[i.model_dump() for i in req.items],
+            fees=[f.model_dump() for f in req.fees],
+            stated_subtotal_paise=req.subtotal_paise,
+            stated_total_paise=req.total_paise,
+            discounts_paise=req.discounts_paise,
+            budget_limit_paise=req.budget_limit_paise,
+            default_source="merchant_dom",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    async with _ai_semaphore:
+        try:
+            assessment = await assess_purchase_with_prism(
+                breakdown=bd,
+                intention=req.intention,
+                hour_local=hour,
+                data_complete=req.data_complete,
+            )
+        except Exception as exc:
+            raise _map_sarvam_error(exc) from exc
+
+        explanation: Optional[str] = None
+        if req.include_explanation:
+            try:
+                ans = await ask_rukpay_with_105b(
+                    question=(
+                        f"Briefly explain why Prism assessed this order as '{assessment['decision_label']}' "
+                        f"using only the verified cart numbers."
+                    ),
+                    breakdown=bd,
+                    budget_limit_paise=req.budget_limit_paise,
+                    language_code=req.language_code,
+                )
+                explanation = ans.get("answer")
+            except Exception:
+                explanation = None
+
+    return {
+        "assessment": assessment,
+        "explanation": explanation,
+        "breakdown": bd,
+        "summary_text": build_trusted_summary_text(bd),
+    }
+
+
+# ===========================================================================
+# Product 7 — Token Factory (gemma4 independent bill second opinion)
+# ===========================================================================
+
+@app.post("/api/token-factory/verify-bill")
+async def token_factory_verify_bill(
+    request: Request,
+    file: UploadFile = File(...),
+    consent: bool = Form(False),
+    doc_ai_draft_json: Optional[str] = Form(None),
+) -> Dict[str, Any]:
+    """
+    Independently inspect an uploaded bill image using Token Factory (gemma4)
+    and compare against Document AI extraction without silently altering amounts.
+    """
+    _check_rate_limit(request)
+    if not consent:
+        raise HTTPException(
+            status_code=400,
+            detail="Explicit consent is required before sending an image to Token Factory.",
+        )
+    raw_ct = (file.content_type or "").split(";")[0].strip().lower()
+    if raw_ct not in ("image/png", "image/jpeg", "image/webp"):
+        raise HTTPException(
+            status_code=400,
+            detail="Token Factory visual verification supports PNG, JPEG, or WEBP images.",
+        )
+    img_bytes = await file.read(MAX_DOCUMENT_BYTES + 1)
+    if not img_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded image is empty.")
+    if len(img_bytes) > MAX_DOCUMENT_BYTES:
+        raise HTTPException(status_code=413, detail="Image exceeds maximum allowed size (10 MB).")
+
+    import json as _json
+    doc_draft: Optional[Dict[str, Any]] = None
+    if doc_ai_draft_json:
+        try:
+            parsed = _json.loads(doc_ai_draft_json)
+            if isinstance(parsed, dict):
+                doc_draft = parsed
+        except Exception:
+            raise HTTPException(status_code=400, detail="Invalid doc_ai_draft_json payload.")
+
+    async with _ai_semaphore:
+        try:
+            tf = await verify_bill_image_with_token_factory(img_bytes, content_type=raw_ct)
+        except Exception as exc:
+            raise _map_sarvam_error(exc) from exc
+
+    comparison = compare_extractions(doc_draft, tf["extraction"]) if doc_draft else None
+    return {
+        "model": tf["model"],
+        "extraction": tf["extraction"],
+        "comparison": comparison,
+        "retained": False,
+        "note": "Review differences before accepting. Final amounts are computed deterministically.",
+    }
+
+
+# ===========================================================================
+# Product 8 — Sarvam Dictate (Voice Shopping Planner: POST /v2/dictate)
+# ===========================================================================
+
+@app.post("/api/dictate/shopping-list")
+async def dictate_shopping_list(
+    request: Request,
+    audio: Optional[UploadFile] = File(None),
+    text_fallback: Optional[str] = Form(None),
+    language_code: str = Form("auto"),
+    mode: str = Form("codemix"),
+) -> Dict[str, Any]:
+    """
+    Create an editable shopping list & proposed budget via Sarvam Dictate (POST /v2/dictate),
+    or parse typed fallback text when microphone access is unavailable.
+    """
+    _check_rate_limit(request)
+    if audio is not None:
+        raw_ct = (audio.content_type or "audio/webm").split(";")[0].strip().lower()
+        if raw_ct not in ALLOWED_AUDIO_TYPES:
+            raise HTTPException(status_code=400, detail=f"Unsupported audio content type: {raw_ct}")
+        audio_bytes = await audio.read(MAX_AUDIO_BYTES + 1)
+        if not audio_bytes:
+            raise HTTPException(status_code=400, detail="Empty audio clip.")
+        if len(audio_bytes) > MAX_AUDIO_BYTES:
+            raise HTTPException(status_code=413, detail="Audio clip exceeds maximum allowed size.")
+
+        async with _ai_semaphore:
+            try:
+                dic = await dictate_audio(
+                    audio_bytes,
+                    filename=Path(audio.filename or "list.webm").name[:80],
+                    content_type=raw_ct,
+                    language_code=language_code,
+                    mode=mode,
+                )
+            except Exception as exc:
+                raise _map_sarvam_error(exc) from exc
+
+        parsed = parse_shopping_list_text(dic["text"])
+        return {
+            "source": "dictate_api",
+            "dictate": dic,
+            "shopping_list": parsed,
+        }
+
+    typed = (text_fallback or "").strip()
+    if not typed:
+        raise HTTPException(status_code=400, detail="Provide an audio clip or typed shopping note.")
+    return {
+        "source": "typed_fallback",
+        "dictate": None,
+        "shopping_list": parse_shopping_list_text(typed),
+    }
+
+
+# ===========================================================================
+# Product 9 — Voice Agents (Samvaad) isolated session & read-only HTTPS tools
+# ===========================================================================
+
+class VoiceSessionCreateRequest(BaseModel):
+    consent: bool = False
+    merchant: Optional[str] = Field(default=None, max_length=60)
+    items: List[CartItem] = Field(default_factory=list, max_length=50)
+    fees: List[FeeItem] = Field(default_factory=list, max_length=50)
+    subtotal_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    total_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    budget_limit_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    daily_limit_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    weekly_limit_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    spending_summary: Dict[str, Any] = Field(default_factory=dict)
+
+
+@app.post("/api/voice-agents/session")
+async def create_voice_agent_session(req: VoiceSessionCreateRequest, request: Request) -> Dict[str, Any]:
+    """Create a short-lived, isolated read-only tool session for Talk to RukPay."""
+    _check_rate_limit(request)
+    if not req.consent:
+        raise HTTPException(status_code=400, detail="Explicit consent is required to share cart data with a voice session.")
+    bd: Optional[Dict[str, Any]] = None
+    if req.merchant and (req.total_paise is not None or req.items or req.fees):
+        bd = compute_checkout_breakdown(
+            merchant=req.merchant,
+            items=[i.model_dump() for i in req.items],
+            fees=[f.model_dump() for f in req.fees],
+            stated_subtotal_paise=req.subtotal_paise,
+            stated_total_paise=req.total_paise,
+            budget_limit_paise=req.budget_limit_paise,
+            default_source="merchant_dom",
+        )
+    session = voice_sessions.create({
+        "breakdown": bd,
+        "budget_limit_paise": req.budget_limit_paise,
+        "daily_limit_paise": req.daily_limit_paise,
+        "weekly_limit_paise": req.weekly_limit_paise,
+        "spending_summary": req.spending_summary,
+    })
+    return {
+        **session,
+        "samvaad": get_voice_agents_status(),
+        "allowed_tools": list(VOICE_AGENT_TOOLS),
+    }
+
+
+@app.delete("/api/voice-agents/session/{session_id}")
+async def end_voice_agent_session(session_id: str, request: Request) -> Dict[str, Any]:
+    auth = request.headers.get("authorization", "")
+    token = auth.removeprefix("Bearer ").strip() if auth.lower().startswith("bearer ") else ""
+    deleted = voice_sessions.delete(session_id, token)
+    if not deleted:
+        raise HTTPException(status_code=401, detail="Invalid or expired voice session token.")
+    return {"deleted": True, "session_id": session_id}
+
+
+@app.get("/api/voice-agents/tools/{session_id}/{tool_name}")
+async def call_voice_agent_tool(session_id: str, tool_name: str, request: Request) -> Dict[str, Any]:
+    """Read-only HTTPS tool endpoint called by Samvaad Voice Agents with per-session bearer auth."""
+    _check_rate_limit(request)
+    auth = request.headers.get("authorization", "")
+    token = auth.removeprefix("Bearer ").strip() if auth.lower().startswith("bearer ") else ""
+    entry = voice_sessions.get_authorized(session_id, token)
+    if not entry:
+        raise HTTPException(status_code=401, detail="Unauthorized or expired voice agent session.")
+    try:
+        return execute_read_only_tool(entry, tool_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+# ===========================================================================
+# Product 10 — Content Studio (Multilingual Dubbing Recap)
+# ===========================================================================
+
+class ContentStudioRecapRequest(BaseModel):
+    summary: Dict[str, Any] = Field(default_factory=dict)
+    source_language_code: str = Field(default="en-IN", max_length=16)
+    target_language_codes: List[str] = Field(default_factory=lambda: ["hi-IN"], max_length=10)
+    export_options: List[str] = Field(default_factory=lambda: ["audio", "srt"], max_length=3)
+    generate_media: bool = False  # Opt-in only to prevent accidental credit spend
+    consent: bool = False
+
+
+@app.post("/api/content-studio/recap")
+async def content_studio_recap(req: ContentStudioRecapRequest, request: Request) -> Dict[str, Any]:
+    """Preview weekly recap script locally, or start an opt-in Content Studio dubbing job."""
+    _check_rate_limit(request)
+    script_info = build_weekly_recap_script(req.summary)
+    if not req.generate_media:
+        return {
+            "mode": "preview",
+            "script": script_info,
+            "job": None,
+            "note": "Preview only — set generate_media=true with consent=true to start a paid Dubbing job.",
+        }
+    if not req.consent:
+        raise HTTPException(status_code=400, detail="Explicit consent is required to generate a Content Studio recap.")
+
+    valid_targets = [c for c in req.target_language_codes if c in LANGUAGE_CONFIG]
+    if not valid_targets:
+        raise HTTPException(status_code=400, detail="No supported target languages selected.")
+
+    async with _ai_semaphore:
+        try:
+            tts = await synthesize_speech_bulbul(
+                text=script_info["script"][:490],
+                language_code=req.source_language_code if req.source_language_code in LANGUAGE_CONFIG else "en-IN",
+            )
+            wav_bytes = decode_base64_audio(tts["audio_base64"])
+            job = await create_and_start_dubbing_job(
+                source_audio_bytes=wav_bytes,
+                source_language_code=req.source_language_code,
+                target_language_codes=valid_targets,
+                export_options=req.export_options,
+                content_type="audio/wav",
+            )
+        except Exception as exc:
+            raise _map_sarvam_error(exc) from exc
+
+    return {
+        "mode": "dubbing_started",
+        "script": script_info,
+        "source_narration_model": tts.get("model"),
+        "job": job,
+    }
+
+
+@app.get("/api/content-studio/jobs/{job_id}")
+async def content_studio_job_status(job_id: str, request: Request) -> Dict[str, Any]:
+    _check_rate_limit(request)
+    try:
+        return await get_dubbing_job_status(job_id)
+    except Exception as exc:
+        raise _map_sarvam_error(exc) from exc
+
+
+# ===========================================================================
+# Product 11 — Cowork / Managed Agents (RukPay Savings Analyst)
+# ===========================================================================
+
+class CoworkPlanRequest(BaseModel):
+    summary: Dict[str, Any] = Field(default_factory=dict)
+    consent: bool = False
+    language_code: str = Field(default="en-IN", max_length=16)
+
+
+@app.post("/api/cowork/weekly-plan")
+async def cowork_weekly_plan(req: CoworkPlanRequest, request: Request) -> Dict[str, Any]:
+    """Generate a weekly spending action plan using a configured Sarvam Cowork agent."""
+    _check_rate_limit(request)
+    if not req.consent:
+        raise HTTPException(
+            status_code=400,
+            detail="Explicit consent is required before sending aggregate spending records to Cowork.",
+        )
+    if req.language_code not in LANGUAGE_CONFIG:
+        raise HTTPException(status_code=400, detail=f"Unsupported language_code: {req.language_code}")
+    async with _ai_semaphore:
+        try:
+            return await generate_weekly_plan_with_cowork(
+                summary=req.summary,
+                language_code=req.language_code,
+            )
+        except Exception as exc:
+            raise _map_sarvam_error(exc) from exc
+
+
+@app.get("/api/cowork/jobs/{job_id}")
+async def cowork_job_status(job_id: str) -> Dict[str, Any]:
+    job = get_cowork_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Cowork job not found.")
+    return job
+
+
+@app.post("/api/cowork/jobs/{job_id}/cancel")
+async def cowork_job_cancel(job_id: str) -> Dict[str, Any]:
+    if not cancel_cowork_job(job_id):
+        raise HTTPException(status_code=404, detail="Cowork job not found.")
+    return {"job_id": job_id, "status": "cancelled"}
 
 
 if __name__ == "__main__":
