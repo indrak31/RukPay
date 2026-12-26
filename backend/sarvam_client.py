@@ -31,6 +31,12 @@ from billing import (
     format_inr,
     verify_amounts_preserved,
 )
+from core.errors import (
+    SarvamConfigError,
+    SarvamInvalidOutputError,
+    SarvamQuotaError,
+    SarvamUpstreamError,
+)
 
 load_dotenv()
 
@@ -110,22 +116,6 @@ LANGUAGE_CONFIG: Dict[str, Dict[str, str]] = {
         "v3_speaker": "ritu",
     },
 }
-
-
-class SarvamConfigError(RuntimeError):
-    """Raised when SARVAM_API_KEY is missing or placeholder."""
-
-
-class SarvamQuotaError(RuntimeError):
-    """Raised when Sarvam returns HTTP 402/429 across all configured keys."""
-
-
-class SarvamUpstreamError(RuntimeError):
-    """Raised on upstream HTTP or network failure (safe public message only)."""
-
-
-class SarvamInvalidOutputError(RuntimeError):
-    """Raised when Sarvam returns malformed JSON or invalid structured fields."""
 
 
 def _get_api_keys() -> List[str]:
