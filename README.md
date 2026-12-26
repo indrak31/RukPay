@@ -1,68 +1,135 @@
+<div align="center">
+
 # RukPay · Pause before you pay.
+
+**A floating AI checkout agent, live Hinglish/Indic voice coach, and Chrome side panel that catches hidden fees before you hit pay — powered by all 11 Sarvam AI products.**
 
 [![Sarvam AI Year-End Hackathon 2026](https://img.shields.io/badge/Hackathon-Sarvam%20AI%202026-FF4D2D)](https://www.sarvam.ai/year-end-hackathon)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-rukpay.onrender.com-0EA5E9)](https://rukpay.onrender.com)
 [![Demo Video](https://img.shields.io/badge/Demo%20Video-1m%2028s%20Narrated-E35632)](assets/rukpay-demo.mp4)
-[![Track](https://img.shields.io/badge/Track-Save%20More%20Money-10B981)](#)
-[![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-0C0D12)](#quick-start)
+[![Sarvam Stack](https://img.shields.io/badge/Sarvam%20Products-11%2F11%20Configured-10B981)](https://rukpay.onrender.com/api/capabilities)
+[![Tests](https://img.shields.io/badge/Tests-47%20Python%20%2B%2010%20Node-16A34A)](#testing--verification)
+[![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest%20V3-0C0D12)](#quick-start)
 
-> **Live Web App & API:** **https://rukpay.onrender.com** *(Interactive demo at `/` · Health at `/health` · All 11/11 Sarvam products configured on Render)*
->
-> **RukPay v0.5.0** — A floating AI checkout agent, streaming Hinglish/Indic voice assistant, and Chrome side panel companion for Indian shoppers integrating all **11 Sarvam AI products** (all 11 configured live; 6 live-verified/auth-verified, 5 implemented & mock-tested) on top of a deterministic **integer-paise** billing engine.
+**[Try Live Web Demo →](https://rukpay.onrender.com)** &nbsp;·&nbsp; **[Watch 1m 28s Narrated Demo →](assets/rukpay-demo.mp4)** &nbsp;·&nbsp; **[API Health & 11/11 Capabilities →](https://rukpay.onrender.com/api/capabilities)** &nbsp;·&nbsp; **[Install Extension (Zero Setup) →](#quick-start)**
 
-![RukPay homepage in dark mode](assets/screenshots/home-dark.png)
-
-[Light homepage](assets/screenshots/home-light.png) · [Light side panel](assets/screenshots/panel-light.png) · [Dark side panel](assets/screenshots/panel-dark.png)
+</div>
 
 ---
 
-## Demo Video (1m 28s · Narrated with Sarvam Bulbul v4-flash)
+## Live Demo (1m 28s · Real `swiggy.com` Checkout · Narrated with Sarvam Bulbul v4-flash)
 
-[![Watch RukPay live Swiggy demo](assets/rukpay-demo-preview.gif)](assets/rukpay-demo.mp4)
+<p align="center">
+  <a href="assets/rukpay-demo.mp4">
+    <img src="assets/rukpay-demo-preview.gif" alt="RukPay live Swiggy checkout demo preview" width="820" />
+  </a>
+</p>
 
-**[▶ Watch / Download Full 1080p Narrated Video (`assets/rukpay-demo.mp4`)](assets/rukpay-demo.mp4)** *(6.15 MB — auto-playing silent preview above; click to watch full 1m 28s with Sarvam `bulbul:v4-flash` narration · home address privacy-blurred)*
+<p align="center">
+  <a href="assets/rukpay-demo.mp4"><strong>▶ Watch / Download Full 1080p Narrated Video (6.15 MB)</strong></a><br/>
+  <sub>Auto-playing 16s preview above · Full video narrated with Sarvam <code>bulbul:v4-flash</code> · Home address privacy-blurred</sub>
+</p>
 
-- **`0:00`** — Branded intro
-- **`0:08`** — Live Swiggy checkout detection (zero uploads)
-- **`0:17`** — One-click floating AI audit (`Audited in 2.5s` via `Sarvam 105B`)
-- **`0:29`** — Live two-way Hinglish voice (`Saaras 1.0s · 105B 0.9s · Bulbul 2.0s · Total 3.9s`)
-- **`0:49`** — Chrome side panel: **Shield** (Bill X-Ray, Budget, Document AI, Translate)
-- **`1:00`** — **Plan** tab (`Dictate` voice shopping list)
-- **`1:06`** — **Voice** tab (hands-free mode & **Confess Mode**)
-- **`1:16`** — **Insights** tab (local analytics, `Cowork` plan & `Content Studio` recap) → **`1:22`** outro
-
----
-
-## Problem & Solution
-
-Indian food-delivery, quick-commerce, and e-commerce checkouts frequently layer platform fees, surge charges, handling fees, packaging charges, taxes, and pre-selected optional add-ons onto the final payable total.
-
-**RukPay** never replaces your shopping site. It lives inside Chrome's side panel and follows your journey:
-1. Detects the active store (`Swiggy`, `Blinkit`, `Zepto`, `Zomato`, `Amazon India`, `Flipkart`, `Myntra`) or product browsing page.
-2. Reads the visible cart & checkout DOM locally — excluding sponsored items, recommendations, saved-for-later sections, hidden nodes, struck-out prices, and unchecked add-ons.
-3. Runs **Bill X-Ray** in exact **integer paise**, tracks **What changed?**, highlights exact fee rows with **Show in store**, and checks your persisted **Smart Budget**.
-4. Explains, translates (number-locked), speaks, or answers questions via **Sarvam AI** — only when you explicitly ask — through a **floating checkout AI agent** (Shadow-DOM isolated), streaming **Voice Studio** (`Saaras v4 → 105B → Bulbul v4-flash` via MV3 offscreen audio), and a 5-stage **Sarvam Toolkit** drawer.
-5. Lets you **Scan Any Bill** (screenshots/PDFs with `.zip` & split-line OCR support), **Defend Your Cart** by voice or text (including Indic/Hinglish voice actions), set voluntary cooldown pauses (`15m`–`24h`), generate a minimal weekly savings plan via deployed **Sarvam Cowork**, and track local **Insights**.
+| Timestamp | What you see |
+| :---: | :--- |
+| **`0:00`** | Branded intro |
+| **`0:08`** | Live `swiggy.com` checkout detection (local DOM read, zero uploads) |
+| **`0:17`** | One-click floating AI audit (`Audited in 2.5s` via `sarvam-105b`) |
+| **`0:29`** | Two-way Hinglish voice loop (`Saaras 1.0s · 105B 0.9s · Bulbul 2.0s · Total 3.9s`) |
+| **`0:49`** | Chrome side panel: **Shield** (Bill X-Ray, Budget, Document AI, Translate) |
+| **`1:00`** | **Plan** tab (`Dictate` voice shopping list & budget proposal) |
+| **`1:06`** | **Voice** tab (hands-free Voice Studio & **Confess Mode**) |
+| **`1:16`** | **Insights** tab (local ledger, `Cowork` minimal plan card & `Content Studio` recap) → **`1:22`** outro |
 
 ---
 
-## Sarvam AI Integrations (All 11 Products)
+## Why We Built It
 
-| # | Product | Model / API | Module | Feature | Status |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| 1 | **Sarvam 105B** | `sarvam-105b` (`/v2/chat/completions`) | `backend/sarvam_client.py` | Bill explanation, Voice Studio replies, Ask RukPay | `LIVE-VERIFIED` |
-| 2 | **Saaras** | `saaras:v4` (`/speech-to-text`, `codemix`) | `backend/sarvam_client.py` | Streaming Voice Studio STT & Indic/Hinglish commands | `LIVE-VERIFIED` |
-| 3 | **Bulbul** | `bulbul:v4-flash` / `v3` (`/text-to-speech`) | `backend/sarvam_client.py` | Spoken alerts & offscreen extension audio replies | `LIVE-VERIFIED` |
-| 4 | **Mayura / Translate** *(1 product)* | `sarvam-translate:v1` / `mayura:v1` (`/translate`) | `backend/sarvam_client.py` | Number-locked translation (10 Indian languages) | `MOCK-TESTED` |
+Indian food-delivery, quick-commerce, and e-commerce checkouts (`Swiggy`, `Zomato`, `Blinkit`, `Zepto`, `Amazon India`, `Flipkart`, `Myntra`) routinely layer platform fees, surge charges, handling fees, packaging costs, taxes, and pre-ticked optional add-ons onto the final payable total. Most fine print is written in English, and late-night or rushed orders make it easy to lose ₹80–₹200 without noticing.
+
+**RukPay** is built for **students, young professionals, and regional-language Indian families** who want a calm, honest check before paying — in Hindi, Hinglish, or 9 other Indian languages — **without ever handing over payment credentials or letting AI click checkout buttons.**
+
+---
+
+## Product Showcase
+
+<table>
+  <tr>
+    <th width="50%">Web App (Dark)</th>
+    <th width="50%">Web App (Light)</th>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/home-dark.png" alt="RukPay homepage dark mode" /></td>
+    <td><img src="assets/screenshots/home-light.png" alt="RukPay homepage light mode" /></td>
+  </tr>
+  <tr>
+    <th>Side Panel (Light)</th>
+    <th>Side Panel (Dark)</th>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/panel-light.png" alt="RukPay side panel light mode" /></td>
+    <td><img src="assets/screenshots/panel-dark.png" alt="RukPay side panel dark mode" /></td>
+  </tr>
+</table>
+
+---
+
+## 5-Stage Shopping Workflow (All 11 Sarvam Tools, 1 Tap Away)
+
+Every tool is discoverable from the **How it works** rail and the **Sarvam Toolkit** drawer inside the extension — with live status dots synced straight from `/api/capabilities`.
+
+| Stage | Where | User action | Sarvam AI products |
+| :--- | :--- | :--- | :--- |
+| **01 · Plan** | **Plan** tab | Speak or type your shopping list & budget before opening a store | **Dictate** (`dictate-v1`, `or-IN` for Odia) |
+| **02 · Checkout** | **Shield** tab / Floating Agent | Read bill in exact paise, explain fees, score risk, translate into 10 languages | **Sarvam 105B** · **Sarvam Prism** · **Translate / Mayura** |
+| **03 · Verify** | **Scan a bill** drawer | Upload any receipt screenshot or PDF and cross-check totals with a second model | **Document AI** · **Token Factory (`gemma4`)** |
+| **04 · Talk live** | **Voice** tab / Floating Agent | Hands-free Hinglish/Indic voice coaching with spectrum, tone switch & commands | **Saaras v4** · **Bulbul v4-flash** · **Samvaad Voice Agents** |
+| **05 · Review** | **Insights** tab | Generate a clean 1-glance 7-day spending plan card or opt-in dubbed recap | **Cowork (Managed Agents)** · **Content Studio (Dubbing)** |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Shopper on Swiggy / Zomato / Zepto / Blinkit / Amazon / Flipkart / Myntra] --> CS[Content Script + Floating Agent\nShadow-DOM Isolated]
+    CS --> SP[Chrome Side Panel MV3\nShield · Plan · Voice · Insights]
+    SP --> OFF[Offscreen Audio Doc\nUSER_MEDIA + AUDIO_PLAYBACK]
+    SP --> API[FastAPI Backend\nhttps://rukpay.onrender.com]
+    WEB[Zero-Install Web Demo\n/] --> API
+    API --> BILL[Deterministic Integer-Paise Engine\nbackend/billing.py]
+    API --> S1[105B · Saaras v4 · Bulbul v4-flash\nTranslate / Mayura · Document AI]
+    API --> S2[Prism · Token Factory gemma4\nDictate · Content Studio]
+    API --> S3[Cowork Managed Agent v1\nSamvaad Voice Agents]
+```
+
+### Key Engineering Decisions
+- **LLMs never do money math:** `backend/billing.py` computes subtotals, required fees, taxes, discounts, optional add-ons, and unclassified differences strictly in **integer paise** — Sarvam models only explain verified numbers.
+- **Streaming Voice Studio (`POST /api/voice/chat/stream`):** NDJSON pipeline streaming `stt` → `answer` → `audio` (`Saaras v4 → Sarvam 105B → Bulbul v4-flash`, measured `3.9s` end-to-end in the demo video) with auto-language detection, real Web Audio spectrum, barge-in interrupt, tone switch (`Calm` / `Direct` / `Confess`), and Indic/Hinglish voice actions (e.g. `रुको 2 घंटे`, `1500 ka budget hai`, `Surge fee dikhao`, `बजेट १५००` with Devanagari digit normalization).
+- **Zero-friction MV3 offscreen audio (`extension/offscreen.js`):** Moves mic capture (`USER_MEDIA`) and Bulbul TTS playback (`AUDIO_PLAYBACK`) into the extension origin — eliminating repeated per-site microphone prompts and merchant autoplay blocks on Swiggy.
+- **Real-world Document AI hardening:** Safe bounded `.zip` / `.md` extraction for Doc AI `/download-url` archives plus split-line vertical OCR merging (`"Item Total\n₹2185"`).
+- **Live Sarvam Cowork Managed Agent (`v1`):** Two-step `/v1/conversations` → `/v1/responses` SSE integration that filters out internal `reasoning-delta` chunks, extracts compact JSON via balanced-brace parsing, and renders a minimal KPI + merchant-bar card with deterministic integer-paise stats.
+- **Key failover & privacy:** Automatic backup key failover on HTTP `402/429`, strict redaction of sensitive patterns, product names kept local, and zero payment/DOM-click access.
+
+---
+
+## Sarvam AI Integrations (All 11 Products — Honest Status)
+
+> **Honest status policy:** Fallback models (`bulbul:v3` behind `bulbul:v4-flash`, `mayura:v1` behind `sarvam-translate:v1`) count as **one product**. All 11 report `configured: true` live at [`https://rukpay.onrender.com/api/capabilities`](https://rukpay.onrender.com/api/capabilities).
+
+| # | Product | Model / Endpoint | Backend Module | User Feature | Status |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| 1 | **Sarvam 105B** | `sarvam-105b` (`POST /v2/chat/completions`) | `backend/sarvam_client.py` | Bill explanation, Voice Studio replies, Ask RukPay | `LIVE-VERIFIED` |
+| 2 | **Saaras** | `saaras:v4` (`POST /speech-to-text`, `codemix`) | `backend/sarvam_client.py` | Streaming Voice Studio STT & Indic/Hinglish commands | `LIVE-VERIFIED` |
+| 3 | **Bulbul** | `bulbul:v4-flash` / `v3` (`POST /text-to-speech`) | `backend/sarvam_client.py` | Spoken alerts, narrated demo & offscreen audio replies | `LIVE-VERIFIED` |
+| 4 | **Mayura / Translate** *(1 product)* | `sarvam-translate:v1` / `mayura:v1` (`POST /translate`) | `backend/sarvam_client.py` | Number-locked translation across 10 Indian languages | `MOCK-TESTED` |
 | 5 | **Document AI** | `sarvam-vision` (`/doc-ai/v1/job/parse`) | `backend/sarvam_client.py` | **Scan Any Bill** (`.zip` archive + split-line OCR) | `LIVE-VERIFIED` |
-| 6 | **Sarvam Prism** | `sarvam-prism` (`/v2/systemone`) | `backend/services/sarvam_prism.py` | **Decision Engine** (`choice`/`noul`/`score`) | `MOCK-TESTED` |
-| 7 | **Token Factory** | `gemma4` (`/v2/chat/completions` vision) | `backend/services/token_factory.py` | **Second Opinion** bill verification & diff | `MOCK-TESTED` |
-| 8 | **Dictate** | `POST /v2/dictate` | `backend/services/dictate.py` | **Plan → Voice Shopping List** (`or-IN` for Odia) | `MOCK-TESTED` |
-| 9 | **Voice Agents (Samvaad)** | `apps.sarvam.ai` + HTTPS tools | `backend/services/voice_agents.py` | **Voice → Samvaad** (5 read-only tools) | `AUTH-VERIFIED` |
-| 10 | **Content Studio** | `/dubbing/jobs` (`src_lang` / `target_langs`) | `backend/services/content_studio.py` | **Insights → Weekly Recap** (preview + opt-in) | `MOCK-TESTED` |
+| 6 | **Sarvam Prism** | `sarvam-prism` (`POST /v2/systemone`) | `backend/services/sarvam_prism.py` | **Decision Engine** (`choice` / `noul` / `score`) | `MOCK-TESTED` |
+| 7 | **Token Factory** | `gemma4` (`POST /v2/chat/completions` vision) | `backend/services/token_factory.py` | **Second Opinion** receipt verification & field diff | `MOCK-TESTED` |
+| 8 | **Dictate** | `dictate-v1` (`POST /v2/dictate`) | `backend/services/dictate.py` | **Plan → Voice Shopping List** (`or-IN` for Odia) | `MOCK-TESTED` |
+| 9 | **Voice Agents (Samvaad)** | `apps.sarvam.ai` + HTTPS tools | `backend/services/voice_agents.py` | **Voice → Samvaad** (5 read-only HTTPS tools) | `AUTH-VERIFIED` |
+| 10 | **Content Studio** | `POST /dubbing/jobs` (`src_lang`, `target_langs`) | `backend/services/content_studio.py` | **Insights → Weekly Recap** (free preview + opt-in dub) | `MOCK-TESTED` |
 | 11 | **Cowork (Managed Agents)** | `/v1/conversations` → `/v1/responses` SSE | `backend/services/cowork.py` | **Insights → Minimal weekly plan card** (`v1` live agent) | `LIVE-VERIFIED` |
-
-> Fallback models are **never** counted as separate products. All 11 products report `configured: true` live at [`https://rukpay.onrender.com/api/capabilities`](https://rukpay.onrender.com/api/capabilities). See [`docs/sarvam-integrations.md`](docs/sarvam-integrations.md).
 
 ---
 
@@ -70,79 +137,89 @@ Indian food-delivery, quick-commerce, and e-commerce checkouts frequently layer 
 
 | Merchant | Domains | Adapter | Live Checkout |
 | :--- | :--- | :--- | :--- |
-| Swiggy | `swiggy.com` | `extension/adapters/swiggy.js` | `Live-verified` (incl. demo video) |
-| Zomato | `zomato.com` | `extension/adapters/zomato.js` | `Live-verified` |
-| Zepto | `zeptonow.com`, `zepto.com` | `extension/adapters/zepto.js` | `Live-verified` |
-| Blinkit | `blinkit.com` | `extension/adapters/blinkit.js` | Synthetic pass *(live check pending)* |
-| Amazon India | `amazon.in` | `extension/adapters/amazon.js` | Synthetic pass *(live check pending)* |
-| Flipkart | `flipkart.com` | `extension/adapters/flipkart.js` | Synthetic pass *(live check pending)* |
-| Myntra | `myntra.com` | `extension/adapters/myntra.js` | Synthetic pass *(live check pending)* |
+| **Swiggy** | `swiggy.com` | `extension/adapters/swiggy.js` | `Live-verified` *(incl. demo video)* |
+| **Zomato** | `zomato.com` | `extension/adapters/zomato.js` | `Live-verified` |
+| **Zepto** | `zeptonow.com`, `zepto.com` | `extension/adapters/zepto.js` | `Live-verified` |
+| **Blinkit** | `blinkit.com` | `extension/adapters/blinkit.js` | Synthetic pass *(live check pending)* |
+| **Amazon India** | `amazon.in` | `extension/adapters/amazon.js` | Synthetic pass *(live check pending)* |
+| **Flipkart** | `flipkart.com` | `extension/adapters/flipkart.js` | Synthetic pass *(live check pending)* |
+| **Myntra** | `myntra.com` | `extension/adapters/myntra.js` | Synthetic pass *(live check pending)* |
 
-See [`docs/merchant-support.md`](docs/merchant-support.md) for details and exclusions.
+See [`docs/merchant-support.md`](docs/merchant-support.md) for DOM exclusion rules (sponsored items, recommendations, hidden duplicates, struck-out prices, and unchecked add-ons).
 
 ## Supported Languages (11 Locales)
 
-`hi-IN` (Hindi / Hinglish), `mr-IN` (Marathi), `ta-IN` (Tamil), `te-IN` (Telugu), `bn-IN` (Bengali), `gu-IN` (Gujarati), `kn-IN` (Kannada), `ml-IN` (Malayalam), `pa-IN` (Punjabi), `od-IN` (Odia), `en-IN` (English — India).
+`hi-IN` (Hindi / Hinglish) · `mr-IN` (Marathi) · `ta-IN` (Tamil) · `te-IN` (Telugu) · `bn-IN` (Bengali) · `gu-IN` (Gujarati) · `kn-IN` (Kannada) · `ml-IN` (Malayalam) · `pa-IN` (Punjabi) · `od-IN` (Odia) · `en-IN` (English — India)
 
-See [`docs/language-matrix.md`](docs/language-matrix.md) for mocked vs live vs human-review status.
+See [`docs/language-matrix.md`](docs/language-matrix.md) for exact code mappings and verification details.
 
 ---
 
 ## Quick Start
 
-### 1. Load the Chrome Extension (Unpacked MV3)
-1. Open `chrome://extensions` in desktop Chrome and enable **Developer mode**.
-2. Click **Load unpacked** and select the `extension/` folder.
-3. Pin **RukPay** and open a supported store tab. Local cart reading, Smart Budget, *What changed?*, cooldown pauses, and Insights work even without a backend.
+### Option A — Try instantly in your browser (Zero install)
+Open **[https://rukpay.onrender.com](https://rukpay.onrender.com)** *(note: Render free tier may take ~30–50s to wake after idle)*.
 
-### 2. Run the Backend & Interactive Web Demo
+### Option B — Load the Chrome Extension (Zero backend setup)
+The extension **defaults directly to `https://rukpay.onrender.com`** — no Python or `.env` needed.
+1. Clone or download this repo.
+2. Open `chrome://extensions` in desktop Chrome and enable **Developer mode**.
+3. Click **Load unpacked** and select the **`extension/`** folder.
+4. Pin **RukPay**, open Swiggy / Zomato / Zepto (or any supported store), and click **Check this tab**.
+
+### Option C — Run the Backend Locally (or via Docker)
 ```bash
-python3 -m venv backend/.venv
-source backend/.venv/bin/activate
+python -m venv backend/.venv
+# Windows: backend\.venv\Scripts\activate   |   macOS/Linux: source backend/.venv/bin/activate
 python -m pip install -r backend/requirements.txt
-cp backend/.env.example backend/.env   # Add your SARVAM_API_KEY (never commit .env!)
-python -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8000
+cp backend/.env.example backend/.env        # Add your SARVAM_API_KEY (never commit .env!)
+python backend/main.py
 ```
-- Point **Settings → Backend API URL** in the Chrome extension to `https://rukpay.onrender.com` (no local server required), or run locally below.
-- Live public demo: `https://rukpay.onrender.com/`
-- Health / Readiness / Capabilities: `/health`, `/ready`, `/api/capabilities`
+Or with Docker using the root [`Dockerfile`](Dockerfile):
+```bash
+docker build -t rukpay .
+docker run --rm -p 8000:8000 --env-file backend/.env rukpay
+```
+Then point **Settings → Backend API URL** in the extension to `http://localhost:8000`.
 
 ---
 
-## Testing Commands
+## Testing & Verification
 
-```bash
-# Unit & mocked API tests (zero API spend)
-backend/.venv/bin/python -m unittest discover -s tests -v
-backend/.venv/bin/python backend/test_sarvam.py
-node --test tests/test_ledger.mjs tests/test_services.mjs
-
-# Opt-in live Sarvam tests (consumes API credits)
-RUN_LIVE_SARVAM_TESTS=1 backend/.venv/bin/python backend/test_sarvam.py
-RUN_LIVE_SARVAM_TESTS=1 backend/.venv/bin/python backend/test_sarvam.py --languages
-
-# Playwright branding, smoke & real MV3 extension tests (with server running & blank keys)
-node tests/branding.cjs
-node tests/browser-smoke.cjs
-node tests/extension-integration.cjs
-```
+| Suite | Command | Result |
+| :--- | :--- | :--- |
+| Python unit, API, SSE & Cowork tests | `backend/.venv/bin/python -m unittest discover -s tests -p "test_*.py"` | **47 / 47 passed** |
+| Ledger, diff, budget & merchant tests | `node --test tests/test_ledger.mjs tests/test_services.mjs` | **10 / 10 passed** |
+| Integration dry-run (all 11 products) | `backend/.venv/bin/python backend/verify_integrations.py` | **11 / 11 configured** |
+| Live backend health & capabilities | `GET https://rukpay.onrender.com/health` & `/api/capabilities` | **`200 OK` · `11/11` ready** |
+| Opt-in live CLI checks *(uses credits)* | `RUN_LIVE_SARVAM_TESTS=1 backend/.venv/bin/python backend/verify_integrations.py --product prism` | Opt-in |
+| Playwright MV3 & branding *(needs Playwright)* | `node tests/branding.cjs && node tests/browser-smoke.cjs && node tests/extension-integration.cjs` | See [`docs/testing-report.md`](docs/testing-report.md) |
 
 ---
 
 ## Documentation
 
-- [`docs/architecture.md`](docs/architecture.md) — System diagram, 7-state machine & module map
-- [`docs/sarvam-integrations.md`](docs/sarvam-integrations.md) — Honest Sarvam product mapping & guards
-- [`docs/merchant-support.md`](docs/merchant-support.md) — Merchant verification matrix & exclusions
-- [`docs/language-matrix.md`](docs/language-matrix.md) — 11-locale verification matrix
-- [`docs/privacy.md`](docs/privacy.md) — Privacy & security guarantees
-- [`docs/deployment.md`](docs/deployment.md) — Docker & Render deployment guide
-- [`docs/testing-report.md`](docs/testing-report.md) — Exact test outputs & scope
-- [`docs/demo-script.md`](docs/demo-script.md) — 60–90 second hackathon demo script
-- [`docs/hackathon-readiness.md`](docs/hackathon-readiness.md) — Hackathon scoring checklist
+| Doc | Contents |
+| :--- | :--- |
+| [`docs/architecture.md`](docs/architecture.md) | System diagram, 7-state machine & module map |
+| [`docs/sarvam-integrations.md`](docs/sarvam-integrations.md) | Detailed 11-product Sarvam mapping & guards |
+| [`docs/merchant-support.md`](docs/merchant-support.md) | Merchant verification matrix & DOM exclusions |
+| [`docs/language-matrix.md`](docs/language-matrix.md) | 11-locale verification matrix |
+| [`docs/privacy.md`](docs/privacy.md) | Privacy & security guarantees |
+| [`docs/deployment.md`](docs/deployment.md) | Docker & Render deployment guide |
+| [`docs/testing-report.md`](docs/testing-report.md) | Exact test outputs & scope |
+| [`docs/demo-script.md`](docs/demo-script.md) | 60–90s hackathon demo script |
+| [`docs/hackathon-readiness.md`](docs/hackathon-readiness.md) | Hackathon readiness checklist |
 
-## Privacy & Limitations
-- Never collects card numbers, CVV, UPI PIN, OTP, passwords, cookies, addresses, or full page HTML.
-- Product names remain local; checkout URLs are stripped before any API request.
-- Translate, Prism, Token Factory, Dictate, and Content Studio are configured live on Render and unit/mock-tested; live per-feature verification across all 11 locales is ongoing.
-- Not yet listed on the Chrome Web Store (available unpacked + live web app at `https://rukpay.onrender.com`).
+---
+
+## Privacy, Security & Honest Limitations
+
+- **Never collects** card numbers, CVV, UPI PIN, OTP, passwords, cookies, delivery addresses, or full page HTML.
+- **Read-only by design:** never places orders, modifies merchant checkboxes, or auto-clicks payment buttons.
+- **Data minimization:** product names stay local; checkout URLs are stripped before API calls; Cowork receives only consent-gated aggregate 7-day totals (no product names/URLs).
+- **Secrets & keys:** all API keys live strictly server-side (Render env / gitignored `backend/.env`), never shipped in the Chrome extension.
+- **Current limitations:**
+  - `Translate`, `Prism`, `Token Factory`, `Dictate`, and `Content Studio` are configured live on Render and unit/mock-tested; live per-feature passes across all 11 locales are ongoing.
+  - `Blinkit`, `Amazon India`, `Flipkart`, and `Myntra` pass synthetic MV3 fixtures; live authenticated checkout passes are pending.
+  - Not yet published on the Chrome Web Store (available unpacked pointing straight to `https://rukpay.onrender.com`, plus the zero-install live web app).
