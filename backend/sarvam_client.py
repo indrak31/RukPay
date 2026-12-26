@@ -1,10 +1,12 @@
 """
 Sarvam AI API client for RukPay (Checkout Intercept).
-Uses four Sarvam AI capabilities natively:
-  1. Sarvam 105B (chat completions) - dark-pattern explanation, risk scoring & rebuttal verdict
-  2. Bulbul (text-to-speech) - spoken reality check in 10 Indian languages + English
-  3. Saaras (speech-to-text) - live voice defense transcription with codemix support
-  4. Sarvam Translate / Mayura (translate) - fee breakdown translation (counted as one product)
+Integrates Sarvam AI products natively:
+  1. Sarvam 105B (chat completions) - checkout explanation, rebuttal verdict & Ask RukPay
+  2. Bulbul (text-to-speech) - spoken alerts & replies in 10 Indian languages + English
+  3. Saaras (speech-to-text) - live voice defense & voice queries with codemix support
+  4. Sarvam Translate / Mayura (translate) - fee breakdown translation (counted as ONE product)
+  5. Document AI (Sarvam Vision / doc-ai/v1/job/parse) - Scan Any Bill receipt & PDF parsing
+  6. Voice Agents (Samvaad) - optional workspace-gated conversational voice agent status/integration
 
 Never fabricates keyword-only verdicts as AI decisions, never logs API keys,
 and never leaks raw provider error bodies to public clients.
@@ -12,6 +14,7 @@ and never leaks raw provider error bodies to public clients.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -24,6 +27,7 @@ from dotenv import load_dotenv
 
 from billing import (
     build_trusted_voice_script,
+    extract_number_tokens,
     format_inr,
     verify_amounts_preserved,
 )
@@ -451,8 +455,6 @@ async def analyze_checkout_with_105b(
             trusted_summary["taxes"],
             trusted_summary["discounts"],
             trusted_summary["unclassified_difference"],
-            str(validated["risk_score"]),
-            "2",
             "0",
         ]
         + [r["amount"] for r in trusted_summary["classified_rows"]]
@@ -461,18 +463,21 @@ async def analyze_checkout_with_105b(
         b = breakdown["budget"]
         allowed_nums_src += f" {format_inr(b['limit_paise'], include_symbol=False)} {format_inr(abs(b['before_delta_paise']), include_symbol=False)} {format_inr(abs(b['after_delta_paise']), include_symbol=False)}"
 
-    # Check if model invented any unknown currency amount in voice_script
-    money_mentions = re.findall(r"(?:₹|Rs\.?|INR)\s*(\d[\d,]*(?:\.\d{1,2})?)", validated["voice_script"], re.IGNORECASE)
-    allowed_ok = True
-    unsupported: List[str] = []
-    if money_mentions:
-        src_tokens = set(re.findall(r"\d+", allowed_nums_src.replace(",", "")))
-        for m in money_mentions:
-            norm = m.replace(",", "").rstrip("0").rstrip(".") if "." in m else m.replace(",", "")
-            if norm and norm.split(".")[0] not in src_tokens:
-                allowed_ok = False
-                unsupported.append(m)
+    allowed = set(extract_number_tokens(allowed_nums_src))
+    def unsupported_numbers(text: str) -> List[str]:
+        # A two-hour reminder is a duration, not a price.
+        text = re.sub(r"\b2[ -]?(?:h|hours?|hrs?)\b", "", text, flags=re.I)
+        return sorted(set(extract_number_tokens(text)) - allowed)
 
+    unsupported = unsupported_numbers(validated["voice_script"])
+    allowed_ok = not unsupported
+    if unsupported_numbers(validated["headline"]):
+        validated["headline"] = "Review your checkout"
+    if unsupported_numbers(validated["smart_move"]):
+        validated["smart_move"] = "Check the itemised bill before paying."
+    validated["tactics_detected"] = [
+        tag for tag in validated["tactics_detected"] if not unsupported_numbers(tag)
+    ]
     if not allowed_ok:
         validated["voice_script"] = build_trusted_voice_script(breakdown, hour_local=hour_local)
         validated["amounts_replaced_by_code"] = True
@@ -528,6 +533,24 @@ async def judge_rebuttal_with_105b(
         max_tokens=450,
     )
     validated = validate_rebuttal_output(_extract_json_block(raw))
+    allowed_parts = [
+        user_payload["total_before_removal"],
+        user_payload["pre_selected_optional_removable"],
+        user_payload["total_after_removal"],
+        "0",
+    ]
+    if breakdown.get("budget"):
+        b = breakdown["budget"]
+        allowed_parts.extend([
+            format_inr(b["limit_paise"], include_symbol=False),
+            format_inr(abs(b["before_delta_paise"]), include_symbol=False),
+            format_inr(abs(b["after_delta_paise"]), include_symbol=False),
+        ])
+    allowed = set(extract_number_tokens(" ".join(allowed_parts)))
+    for field in ("reason", "voice_reply", "verdict_title"):
+        claim = re.sub(r"\b(?:15|30)\s*(?:m|min|mins|minutes)\b|\b(?:1|2|24)[ -]?(?:h|hours?|hrs?)\b", "", validated[field], flags=re.I)
+        if set(extract_number_tokens(claim)) - allowed:
+            raise SarvamInvalidOutputError("The explanation changed a bill amount.")
     validated["model"] = model_used
     validated["backup_key_used"] = backup_used
     validated["input_mode"] = input_mode
@@ -729,3 +752,256 @@ async def translate_with_sarvam(
     if last_err:
         raise last_err
     raise SarvamUpstreamError("Sarvam Translate failed across configured models.")
+
+
+# ---------------------------------------------------------------------------
+# Product 5: Sarvam Document AI (Scan Any Bill)
+# Official async API: POST /doc-ai/v1/job/parse -> poll /status -> fetch /download-url or /results
+# ---------------------------------------------------------------------------
+
+async def parse_document_with_sarvam_doc_ai(
+    file_bytes: bytes,
+    *,
+    filename: str = "receipt.png",
+    content_type: str = "image/png",
+    language_code: str = "en-IN",
+    output_format: str = "md",
+    max_polls: int = 15,
+    poll_interval_s: float = 2.0,
+) -> Dict[str, Any]:
+    """
+    Submit an image or PDF receipt to Sarvam Document AI (/doc-ai/v1/job/parse),
+    poll until complete, and return extracted Markdown/text without retaining the file.
+    """
+    lang = language_code if language_code in LANGUAGE_CONFIG else "en-IN"
+    timeout = httpx.Timeout(30.0, connect=8.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        submit_resp, used_backup = await _post_with_key_fallback(
+            client,
+            f"{SARVAM_BASE}/doc-ai/v1/job/parse",
+            files={"file": (filename, file_bytes, content_type)},
+            data={"language": lang, "output_format": output_format},
+        )
+        if submit_resp.status_code not in (200, 201, 202):
+            _raise_safe_http_error(submit_resp, "Sarvam Document AI")
+        try:
+            submit_data = submit_resp.json()
+        except Exception as exc:
+            raise SarvamInvalidOutputError("Document AI returned invalid JSON on submit.") from exc
+
+        # Support synchronous inline response if provider returns text directly
+        inline_text = (
+            submit_data.get("text")
+            or submit_data.get("markdown")
+            or submit_data.get("content")
+            or ""
+        )
+        if inline_text and isinstance(inline_text, str):
+            return {
+                "job_id": submit_data.get("job_id"),
+                "status": "completed",
+                "raw_text": inline_text.strip(),
+                "model": "sarvam-vision (doc-ai/v1)",
+                "backup_key_used": used_backup,
+            }
+
+        job_id = str(submit_data.get("job_id") or "").strip()
+        if not job_id:
+            raise SarvamInvalidOutputError("Document AI did not return a job_id.")
+
+        keys = _get_api_keys()
+        headers = {"api-subscription-key": keys[1] if used_backup and len(keys) > 1 else keys[0]}
+
+        status = str(submit_data.get("status") or "pending").lower()
+        for _ in range(max_polls):
+            if status in ("completed", "partially_completed", "done", "succeeded"):
+                break
+            if status in ("failed", "rejected", "error"):
+                raise SarvamUpstreamError("Document AI could not process this file. Try a clearer photo.")
+            await asyncio.sleep(poll_interval_s)
+            try:
+                st_resp = await client.get(
+                    f"{SARVAM_BASE}/doc-ai/v1/job/{job_id}/status",
+                    headers=headers,
+                )
+            except httpx.HTTPError as exc:
+                raise SarvamUpstreamError("Failed while polling Document AI job status.") from exc
+            if st_resp.status_code != 200:
+                _raise_safe_http_error(st_resp, "Sarvam Document AI status")
+            st_data = st_resp.json()
+            status = str(st_data.get("status") or "pending").lower()
+
+        if status not in ("completed", "partially_completed", "done", "succeeded"):
+            raise SarvamUpstreamError("Document AI job timed out. Please retry with a smaller file.")
+
+        extracted_text = ""
+        # Try /results first
+        res_resp = await client.get(
+            f"{SARVAM_BASE}/doc-ai/v1/job/{job_id}/results",
+            headers=headers,
+        )
+        if res_resp.status_code == 200:
+            ct = res_resp.headers.get("content-type", "")
+            if "json" in ct:
+                body = res_resp.json()
+                extracted_text = _extract_text_from_doc_ai_results(body)
+            else:
+                extracted_text = res_resp.text.strip()
+
+        # Fall back to /download-url if /results had no inline text
+        if not extracted_text:
+            dl_resp = await client.get(
+                f"{SARVAM_BASE}/doc-ai/v1/job/{job_id}/download-url",
+                headers=headers,
+            )
+            if dl_resp.status_code == 200:
+                dl_url = str(dl_resp.json().get("url") or "").strip()
+                if dl_url.startswith("https://"):
+                    blob_resp = await client.get(dl_url)
+                    if blob_resp.status_code == 200:
+                        extracted_text = blob_resp.text.strip()
+
+        if not extracted_text:
+            raise SarvamInvalidOutputError("Document AI completed without returning readable text.")
+
+        return {
+            "job_id": job_id,
+            "status": status,
+            "raw_text": extracted_text[:12000],
+            "model": "sarvam-vision (doc-ai/v1)",
+            "backup_key_used": used_backup,
+        }
+
+
+def _extract_text_from_doc_ai_results(body: Any) -> str:
+    if isinstance(body, str):
+        return body.strip()
+    if isinstance(body, dict):
+        for key in ("markdown", "text", "content", "extracted_text"):
+            val = body.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+        pages = body.get("pages") or body.get("results") or body.get("output")
+        if isinstance(pages, list):
+            chunks = [_extract_text_from_doc_ai_results(p) for p in pages]
+            return "\n".join(c for c in chunks if c).strip()
+    if isinstance(body, list):
+        chunks = [_extract_text_from_doc_ai_results(p) for p in body]
+        return "\n".join(c for c in chunks if c).strip()
+    return ""
+
+
+# ---------------------------------------------------------------------------
+# Product 1 (extended): Ask RukPay grounded conversational assistant
+# ---------------------------------------------------------------------------
+
+async def ask_rukpay_with_105b(
+    *,
+    question: str,
+    breakdown: Optional[Dict[str, Any]] = None,
+    budget_limit_paise: Optional[int] = None,
+    daily_remaining_paise: Optional[int] = None,
+    language_code: str = "en-IN",
+    history: Optional[List[Dict[str, str]]] = None,
+) -> Dict[str, Any]:
+    """
+    Answer a shopper's question grounded strictly in the active cart breakdown (if any)
+    and budget context. Never invents cart totals or claims authority to place orders.
+    """
+    lang_info = LANGUAGE_CONFIG.get(language_code, LANGUAGE_CONFIG["en-IN"])
+    q = (question or "").strip()[:500]
+    if not q:
+        raise ValueError("Question cannot be empty.")
+
+    context: Dict[str, Any] = {
+        "has_active_cart": breakdown is not None,
+        "response_language_code": language_code,
+        "style": lang_info["style"],
+    }
+    if budget_limit_paise is not None:
+        context["shopping_budget"] = format_inr(budget_limit_paise, include_symbol=False)
+    if daily_remaining_paise is not None:
+        context["daily_remaining_budget"] = format_inr(daily_remaining_paise, include_symbol=False)
+    if breakdown is not None:
+        context["cart"] = {
+            "merchant": breakdown["merchant"],
+            "items_subtotal": format_inr(breakdown["items_subtotal_paise"], include_symbol=False),
+            "total": format_inr(breakdown["total_before_paise"], include_symbol=False),
+            "pre_selected_optional_removable": format_inr(breakdown["removable_paise"], include_symbol=False),
+            "remaining_charges": format_inr(breakdown["remaining_charges_paise"], include_symbol=False),
+            "revised_total": format_inr(breakdown["total_after_paise"], include_symbol=False),
+            "discounts": format_inr(breakdown["discounts_paise"], include_symbol=False),
+            "fees": [
+                {
+                    "label": r["label"],
+                    "amount": format_inr(r["amount_paise"], include_symbol=False),
+                    "category": r["category"],
+                    "removable": r["removable"],
+                }
+                for r in breakdown["rows"]
+                if r["active"]
+            ],
+        }
+
+    system_prompt = (
+        "You are RukPay, a helpful, concise, non-judgemental Indian shopping and spending assistant. "
+        "Answer the user's question in the requested language/style in 2–4 short sentences (max 65 words). "
+        "No markdown headers, no emojis, no shaming.\n"
+        "Strict rules:\n"
+        "- If has_active_cart is false, clearly say no cart is currently open and answer the question generally — NEVER invent cart items, merchants, or totals.\n"
+        "- If has_active_cart is true, copy every rupee amount EXACTLY from context.cart. Never recalculate or invent numbers.\n"
+        "- Never claim you can place orders, make payments, or modify merchant checkboxes.\n"
+        "- Do not claim all fees are removable; only optional add-ons can be reviewed."
+    )
+
+    messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]
+    for turn in (history or [])[-4:]:
+        role = turn.get("role")
+        content = str(turn.get("content") or "").strip()[:300]
+        if role in ("user", "assistant") and content:
+            messages.append({"role": role, "content": content})
+    messages.append(
+        {
+            "role": "user",
+            "content": json.dumps({"context": context, "question": q}, ensure_ascii=False),
+        }
+    )
+
+    raw, model_used, backup_used = await chat_completion(
+        messages=messages,
+        temperature=0.3,
+        max_tokens=320,
+    )
+    answer = raw.strip()[:600]
+    return {
+        "answer": answer,
+        "grounded_in_cart": breakdown is not None,
+        "model": model_used,
+        "language_code": language_code,
+        "backup_key_used": backup_used,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Product 6: Sarvam Voice Agents (Samvaad) — optional workspace-gated status
+# ---------------------------------------------------------------------------
+
+def get_samvaad_status() -> Dict[str, Any]:
+    """
+    Report whether Sarvam Voice Agents (Samvaad) workspace credentials are configured.
+    Never fakes live access when Samvaad org/workspace/app IDs are missing.
+    """
+    api_key = os.getenv("SAMVAAD_API_KEY", "").strip()
+    org_id = os.getenv("SAMVAAD_ORG_ID", "").strip()
+    workspace_id = os.getenv("SAMVAAD_WORKSPACE_ID", "").strip()
+    app_id = os.getenv("SAMVAAD_APP_ID", "").strip()
+    configured = bool(api_key and org_id and workspace_id and app_id)
+    return {
+        "configured": configured,
+        "base_url": "https://apps.sarvam.ai/api/analytics/v1" if configured else None,
+        "note": (
+            "Samvaad workspace credentials configured."
+            if configured
+            else "Requires Samvaad workspace access (SAMVAAD_API_KEY, SAMVAAD_ORG_ID, SAMVAAD_WORKSPACE_ID, SAMVAAD_APP_ID). Ask RukPay uses Saaras v4 + Sarvam 105B + Bulbul directly as the conversational voice flow."
+        ),
+    }
