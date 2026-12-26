@@ -142,6 +142,8 @@
     const fees = [];
     const totals = new Set();
     const subtotals = new Set();
+    const mrpSubtotals = new Set();
+    let hasMrpDiscount = false;
     const lines = [...area.querySelectorAll("div,li,tr,p,span,label,dt,section")].slice(0, 5000);
     const matched = new Set();
     for (const el of lines.reverse()) {
@@ -164,9 +166,11 @@
         .replace(/\s+/g, " ");
       if (TOTAL_LABEL_RE.test(label)) {
         totals.add(value);
-      } else if (SUBTOTAL_LABEL_RE.test(label) && !/mrp/i.test(label)) {
-        subtotals.add(value);
+      } else if (SUBTOTAL_LABEL_RE.test(label)) {
+        if (/mrp/i.test(label)) mrpSubtotals.add(value);
+        else subtotals.add(value);
       } else if (F.FEE_LINE_RE.test(label)) {
+        if (/discount\s+on\s+mrp/i.test(label)) hasMrpDiscount = true;
         const option =
           el.closest('label,[role="checkbox"],[data-fee-row],li,tr') ||
           (el.parentElement?.querySelector("input[type=checkbox]") && A.visibleText(el.parentElement) === raw
@@ -250,7 +254,19 @@
       ? items.reduce((n, i) => n + i.price * (i.kind === "each" ? i.qty : 1), 0)
       : null;
 
-    const finalFees = fees.reverse().slice(0, 50);
+    const finalFeesRaw = fees.reverse().slice(0, 50);
+    // Avoid double-counting "Discount on MRP" when subtotal is already net selling price;
+    // when subtotal is absent and Total MRP + Discount on MRP exist (e.g. Myntra), pair them cleanly.
+    const useMrpBasis = subtotals.size === 0 && mrpSubtotals.size === 1 && hasMrpDiscount;
+    const finalFees = useMrpBasis
+      ? finalFeesRaw
+      : finalFeesRaw.filter((f) => !/discount\s+on\s+mrp/i.test(f.label));
+    const resolvedSubtotal =
+      subtotals.size === 1
+        ? [...subtotals][0]
+        : useMrpBasis
+          ? [...mrpSubtotals][0]
+          : null;
     const hasFeeOrCheckoutPath =
       finalFees.length > 0 || /(?:checkout|payment|order)/i.test(location.pathname);
 
@@ -262,7 +278,7 @@
       computed,
       fees: finalFees,
       total: [...totals][0],
-      subtotal: subtotals.size === 1 ? [...subtotals][0] : null,
+      subtotal: resolvedSubtotal,
       hint: adapter.hints,
     };
   }

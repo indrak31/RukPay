@@ -406,6 +406,11 @@ async def analyze_checkout_with_105b(
         "- Distinguish pre-selected optional add-ons (default_selected) from user-selected add-ons (user_selected) "
         "and mandatory/tax charges.\n"
         "- A 2-hour pause is always voluntary; never tell the user you can block a merchant.\n"
+        "Risk scoring rubric (follow strictly):\n"
+        "- LOW (0-30, verdict ALLOW): non-item charges/fees are <= 5% of total, zero pre-selected optional add-ons, budget not exceeded, and no unclassified gap. Late hour alone adds at most +10 and MUST NOT push a clean low-fee cart into MEDIUM. When discounts > 0, highlight the discount as a positive value signal (stay factual; do not invent hype urgency).\n"
+        "- MEDIUM (31-59): moderate fees (5-15%), or a small pre-selected optional add-on (STRIP_FIRST), or minor budget nudge.\n"
+        "- HIGH (60-79): high fees/surge (> 15%), multiple pre-selected add-ons, clear budget overshoot, or large unclassified difference.\n"
+        "- CRITICAL (80-100, verdict FREEZE): extreme fees (> 25%) combined with budget overshoot or multiple pre-selected traps.\n"
         "Return ONLY valid JSON with these exact keys:\n"
         '{"risk_score": <int 0-100>, "risk_level": "<LOW|MEDIUM|HIGH|CRITICAL>", '
         '"verdict": "<ALLOW|STRIP_FIRST|FREEZE>", '
@@ -477,6 +482,35 @@ async def analyze_checkout_with_105b(
         validated["unsupported_claims"] = unsupported
     else:
         validated["amounts_replaced_by_code"] = False
+
+    # Deterministic calibration guard: spotless low-fee carts (<=5% charges, 0 optional add-ons,
+    # no budget overshoot, no unclassified gap) must never be over-penalized as MEDIUM/HIGH solely for time of day.
+    total_b = max(1, int(breakdown.get("total_before_paise") or 0))
+    non_item_p = (
+        int(breakdown.get("required_charges_paise") or 0)
+        + int(breakdown.get("taxes_paise") or 0)
+        + int(breakdown.get("optional_selected_paise") or 0)
+    )
+    budget_info = breakdown.get("budget")
+    over_budget = bool(budget_info and int(budget_info.get("before_delta_paise") or 0) < 0)
+    has_unclassified = abs(int(breakdown.get("unclassified_diff_paise") or 0)) > 0
+    if (
+        int(breakdown.get("total_before_paise") or 0) > 0
+        and int(breakdown.get("removable_paise") or 0) == 0
+        and not has_unclassified
+        and not over_budget
+        and (non_item_p * 100) <= (total_b * 5)
+    ):
+        has_discount = int(breakdown.get("discounts_paise") or 0) > 0
+        cap = 22 if has_discount else 30
+        if validated["risk_score"] > cap or validated["risk_level"] != "LOW":
+            validated["risk_score"] = min(validated["risk_score"], cap)
+            validated["risk_level"] = "LOW"
+            validated["verdict"] = "ALLOW"
+            if has_discount and validated["headline"] in ("Review your checkout", ""):
+                validated["headline"] = "Fair deal — low fees & discount"
+            elif validated["headline"] in ("Review your checkout", ""):
+                validated["headline"] = "Low fees — clean checkout"
 
     validated["model"] = model_used
     validated["backup_key_used"] = backup_used
