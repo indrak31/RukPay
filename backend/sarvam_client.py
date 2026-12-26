@@ -1227,7 +1227,8 @@ async def ask_rukpay_with_105b(
         "- If has_active_cart is false, clearly say no cart is currently open and answer the question generally — NEVER invent cart items, merchants, or totals.\n"
         "- If has_active_cart is true, copy every rupee amount EXACTLY from context.cart. Never recalculate or invent numbers.\n"
         "- Never claim you can place orders, make payments, or modify merchant checkboxes.\n"
-        "- Do not claim all fees are removable; only optional add-ons can be reviewed."
+        "- Do not claim all fees are removable; only optional add-ons can be reviewed.\n"
+        "- If pre_selected_optional_removable is 0, do NOT mention 'Rs 0 optional add-on'; focus directly on the real charges and total. If an unclassified charge difference exists, advise checking the bill instead of saying to pay now."
     )
 
     messages: List[Dict[str, str]] = [{"role": "system", "content": system_prompt}]

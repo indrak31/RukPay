@@ -26,6 +26,10 @@
   let lastLevelSentAt = 0;
   let streamAbort = null;
   let currentCfg = {};
+  let replyAudio = null;
+  let playCtx = null;
+  let playAnalyser = null;
+  let playTimer = null;
 
   function emit(msg) {
     chrome.runtime.sendMessage({ target: "voice-relay", ...msg }).catch(() => {});
@@ -59,10 +63,88 @@
     }
   }
 
+  function stopPlayback() {
+    if (playTimer) {
+      clearInterval(playTimer);
+      playTimer = null;
+    }
+    if (replyAudio) {
+      try { replyAudio.pause(); } catch {}
+      replyAudio = null;
+    }
+  }
+
+  async function playAudioInOffscreen(audioBase64, mimeType = "audio/wav", mySeq = sessionSeq, { resumeAfter = true } = {}) {
+    stopPlayback();
+    if (!audioBase64) return false;
+    try {
+      const audio = new Audio(`data:${mimeType};base64,${audioBase64}`);
+      audio.volume = 1.0;
+      replyAudio = audio;
+
+      let freqBuf = null;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) {
+          if (!playCtx) playCtx = new Ctx();
+          if (playCtx.state === "suspended") await playCtx.resume().catch(() => {});
+          const src = playCtx.createMediaElementSource(audio);
+          playAnalyser = playCtx.createAnalyser();
+          playAnalyser.fftSize = 64;
+          src.connect(playAnalyser);
+          playAnalyser.connect(playCtx.destination);
+          freqBuf = new Uint8Array(playAnalyser.frequencyBinCount);
+        }
+      } catch {
+        freqBuf = null;
+      }
+
+      emit({ event: "speaking_start" });
+      playTimer = setInterval(() => {
+        if (!replyAudio || replyAudio.paused || replyAudio.ended) {
+          clearInterval(playTimer);
+          playTimer = null;
+          return;
+        }
+        if (playAnalyser && freqBuf) {
+          playAnalyser.getByteFrequencyData(freqBuf);
+          const levels = Array.from({ length: 16 }, (_, i) => {
+            const dist = Math.round(Math.abs(i - 7.5));
+            return 5 + Math.round(((freqBuf[Math.min(freqBuf.length - 1, dist)] || 0) / 255) * 22);
+          });
+          emit({ event: "output_levels", levels });
+        }
+      }, 80);
+
+      const finish = () => {
+        stopPlayback();
+        emit({ event: "speaking_end" });
+        if (resumeAfter && active && mySeq === sessionSeq && stream) {
+          startListenTurn(mySeq);
+        }
+      };
+      audio.addEventListener("ended", finish, { once: true });
+      audio.addEventListener("error", () => {
+        stopPlayback();
+        emit({ event: "playback_error", message: "Audio playback failed in extension." });
+        if (resumeAfter && active && mySeq === sessionSeq && stream) startListenTurn(mySeq);
+      }, { once: true });
+
+      await audio.play();
+      return true;
+    } catch (err) {
+      stopPlayback();
+      emit({ event: "playback_error", message: String(err?.message || "Audio playback blocked.") });
+      if (resumeAfter && active && mySeq === sessionSeq && stream) startListenTurn(mySeq);
+      return false;
+    }
+  }
+
   function releaseAll() {
     active = false;
     sessionSeq++;
     stopStreamRequest();
+    stopPlayback();
     stopVadAndRecorder(true);
     if (stream) {
       stream.getTracks().forEach((t) => {
@@ -317,12 +399,30 @@
             return handleQuietTurn(mySeq);
           }
           if (ev.event === "stt") noSpeechCount = 0;
+          if (ev.event === "audio") {
+            emit({ ...ev, handled_in_offscreen: Boolean(ev.audio?.audio_base64) });
+            if (ev.audio?.audio_base64) {
+              await playAudioInOffscreen(ev.audio.audio_base64, ev.audio.mime_type || "audio/wav", mySeq, { resumeAfter: true });
+            } else if (active && mySeq === sessionSeq) {
+              startListenTurn(mySeq);
+            }
+            continue;
+          }
           emit(ev);
         }
       }
       if (active && mySeq === sessionSeq && buf.trim()) {
         const ev = JSON.parse(buf.trim());
         if (ev.event === "no_speech") return handleQuietTurn(mySeq);
+        if (ev.event === "audio") {
+          emit({ ...ev, handled_in_offscreen: Boolean(ev.audio?.audio_base64) });
+          if (ev.audio?.audio_base64) {
+            await playAudioInOffscreen(ev.audio.audio_base64, ev.audio.mime_type || "audio/wav", mySeq, { resumeAfter: true });
+          } else if (active && mySeq === sessionSeq) {
+            startListenTurn(mySeq);
+          }
+          return;
+        }
         emit(ev);
       }
     } catch (err) {
@@ -378,6 +478,24 @@
       }
       sendResponse({ ok: true });
       return;
+    }
+
+    if (msg.cmd === "INTERRUPT") {
+      stopPlayback();
+      if (active && stream) {
+        const mySeq = ++sessionSeq;
+        startListenTurn(mySeq);
+      }
+      sendResponse({ ok: true });
+      return;
+    }
+
+    if (msg.cmd === "REPLAY_AUDIO") {
+      (async () => {
+        await playAudioInOffscreen(msg.audioBase64, msg.mimeType || "audio/wav", sessionSeq, { resumeAfter: false });
+        sendResponse({ ok: true });
+      })();
+      return true;
     }
 
     if (msg.cmd === "STOP") {

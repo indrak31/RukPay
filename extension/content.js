@@ -489,20 +489,26 @@
     `;
     document.body.appendChild(el);
 
-    el.querySelector("#rp-check-cart-btn").addEventListener("click", () => {
+    el.querySelector("#rp-check-cart-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
       setExpanded(true);
       runScan(true);
     });
-    el.querySelector("#rp-sidepanel-btn").addEventListener("click", () => {
-      chrome.runtime.sendMessage({ type: "OPEN_SIDE_PANEL" });
+    el.querySelector("#rp-sidepanel-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      try {
+        chrome.runtime.sendMessage({ type: "OPEN_SIDE_PANEL" }, () => { void chrome.runtime.lastError; });
+      } catch {}
     });
-    el.querySelector("#rp-min-btn").addEventListener("click", () => {
+    el.querySelector("#rp-min-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
       setExpanded(false);
     });
-    el.querySelector("#rp-close-btn").addEventListener("click", () => {
-      stopLiveVoice({ clearNote: true });
-      stopAudioPlayback();
+    el.querySelector("#rp-close-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
       el.classList.add("rp-hidden");
+      try { stopLiveVoice({ clearNote: true }); } catch {}
+      try { stopAudioPlayback(); } catch {}
     });
 
     el.querySelector("#rp-composer").addEventListener("submit", (e) => {
@@ -776,7 +782,7 @@
     renderChatSection(true);
     try {
       offscreenPort.postMessage({
-        cmd: "LISTEN_AGAIN",
+        cmd: "INTERRUPT",
         config: {
           ...buildCartContextFields(),
           languageCode: currentLanguage,
@@ -888,6 +894,22 @@
         if (voiceState === "listening") setEqualizerLevels(ev.levels.slice(0, 5));
         return;
       }
+      if (ev.event === "output_levels" && Array.isArray(ev.levels)) {
+        if (voiceState === "speaking") setEqualizerLevels(ev.levels.slice(0, 5));
+        return;
+      }
+      if (ev.event === "speaking_start") {
+        voiceState = "speaking";
+        voiceNote = "";
+        updateHeaderPill();
+        renderChatSection(true);
+        return;
+      }
+      if (ev.event === "playback_error") {
+        voiceNote = "Audio playback failed — tap Replay.";
+        renderChatSection(true);
+        return;
+      }
       if (ev.event === "listening") {
         voiceState = "listening";
         voiceStatusSub = "Speak naturally · pauses auto-send";
@@ -929,7 +951,12 @@
           aiMsg.audioBase64 = ev.audio?.audio_base64 || null;
           aiMsg.mimeType = ev.audio?.mime_type || "audio/wav";
         }
-        if (aiMsg?.audioBase64) {
+        if (ev.handled_in_offscreen) {
+          voiceState = "speaking";
+          voiceNote = "";
+          updateHeaderPill();
+          renderChatSection(true);
+        } else if (aiMsg?.audioBase64) {
           voiceState = "speaking";
           updateHeaderPill();
           renderChatSection(true);
@@ -948,6 +975,7 @@
           });
         } else {
           voiceNote = ev.audio_error ? "Voice reply unavailable — showing text reply." : "";
+          renderChatSection(true);
           try { port.postMessage({ cmd: "LISTEN_AGAIN", config: cfg() }); } catch {}
         }
       }

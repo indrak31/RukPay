@@ -188,8 +188,8 @@ async function ensureOffscreenDocument() {
     creatingOffscreen = chrome.offscreen
       .createDocument({
         url: "offscreen.html",
-        reasons: ["USER_MEDIA"],
-        justification: "One-time extension-origin microphone capture for RukPay live voice mode.",
+        reasons: ["USER_MEDIA", "AUDIO_PLAYBACK"],
+        justification: "One-time extension-origin microphone capture and Bulbul audio playback for RukPay live voice mode.",
       })
       .catch((err) => {
         if (!/single offscreen/i.test(String(err?.message || err))) throw err;
@@ -240,9 +240,11 @@ chrome.runtime.onConnect.addListener((port) => {
           cmd: "START",
           config: { ...(msg.config || {}), apiBase: state.apiBase },
         });
-      } else if (["SET_CONFIG", "SEND_NOW", "LISTEN_AGAIN", "STOP"].includes(msg?.cmd)) {
+      } else if (["SET_CONFIG", "SEND_NOW", "LISTEN_AGAIN", "INTERRUPT", "REPLAY_AUDIO", "STOP"].includes(msg?.cmd)) {
         await sendToOffscreen({
           cmd: msg.cmd,
+          audioBase64: msg.audioBase64,
+          mimeType: msg.mimeType,
           config: msg.config ? { ...msg.config, apiBase: state.apiBase } : undefined,
         });
       }
@@ -353,6 +355,31 @@ chrome.runtime.onConnect.addListener((port) => {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.target) return;
+  // Handle user-gesture-gated APIs synchronously BEFORE any await (preserves Chrome's gesture token!)
+  if (message?.type === "OPEN_SIDE_PANEL") {
+    const targetTabId = sender.tab?.id ?? message.tabId ?? null;
+    if (targetTabId != null && chrome.sidePanel?.open) {
+      chrome.sidePanel
+        .open({ tabId: targetTabId })
+        .then(() => sendResponse({ ok: true }))
+        .catch((err) => sendResponse({ ok: false, error: String(err?.message || err) }));
+      return true;
+    }
+    sendResponse({ ok: false, error: "Side panel unavailable." });
+    return;
+  }
+  if (message?.type === "OPEN_MIC_PERMISSION") {
+    const url = chrome.runtime.getURL("mic-permission.html");
+    if (chrome.tabs?.create) {
+      chrome.tabs
+        .create({ url })
+        .then(() => sendResponse({ ok: true, url }))
+        .catch((err) => sendResponse({ ok: false, error: String(err?.message || err) }));
+      return true;
+    }
+    sendResponse({ ok: false, error: "Could not open mic setup tab." });
+    return;
+  }
   (async () => {
     try {
       const state = await getState();
@@ -405,23 +432,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           await chrome.storage.local.set(next);
         });
         sendResponse({ ok: true, ...(await getState()) });
-        return;
-      }
-
-      if (message.type === "OPEN_SIDE_PANEL") {
-        if (sender.tab?.id && chrome.sidePanel?.open) {
-          await chrome.sidePanel.open({ tabId: sender.tab.id });
-        }
-        sendResponse({ ok: true });
-        return;
-      }
-
-      if (message.type === "OPEN_MIC_PERMISSION") {
-        const url = chrome.runtime.getURL("mic-permission.html");
-        if (chrome.tabs?.create) {
-          await chrome.tabs.create({ url });
-        }
-        sendResponse({ ok: true, url });
         return;
       }
 

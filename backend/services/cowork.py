@@ -21,8 +21,10 @@ Never fakes Cowork execution when workspace/agent access is missing.
 
 from __future__ import annotations
 
+import json
 import os
 import secrets
+import uuid
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -151,22 +153,53 @@ async def generate_weekly_plan_with_cowork(
         f"Approved aggregate tool data:\n{tool_outputs}"
     )
 
-    payload = {
-        "model": target_agent,
-        "input": prompt,
-        "metadata": {"source": "rukpay", "job_id": job_id},
-    }
-
     timeout = httpx.Timeout(45.0, connect=8.0)
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
-            resp, used_backup = await post_with_key_fallback(
+            # Step 1: Create a Managed Agents conversation for the configured agentId
+            conv_resp, used_backup = await post_with_key_fallback(
+                client,
+                f"{COWORK_BASE}/v1/conversations",
+                json_payload={"agentId": target_agent},
+                auth_mode="bearer",
+                extra_headers={"X-Panja-Origin": "managed_agents"},
+            )
+            if conv_resp.status_code == 409:
+                body_text = conv_resp.text or ""
+                _cowork_jobs[job_id]["status"] = "failed"
+                if "AGENT_NOT_DEPLOYED" in body_text:
+                    raise SarvamConfigError(
+                        "Your Cowork agent is created but not deployed yet. Open Sarvam Cowork → Agents → RukPay and deploy it, then retry."
+                    )
+                raise_safe_http_error(conv_resp, "Sarvam Cowork")
+            if conv_resp.status_code not in (200, 201):
+                _cowork_jobs[job_id]["status"] = "failed"
+                raise_safe_http_error(conv_resp, "Sarvam Cowork")
+
+            conv_data = conv_resp.json()
+            conv_id = str(conv_data.get("id") or conv_data.get("conversationId") or "").strip()
+            if not conv_id:
+                _cowork_jobs[job_id]["status"] = "failed"
+                raise SarvamInvalidOutputError("Cowork did not return a conversation id.")
+
+            # Step 2: Send user message via POST /v1/responses using Managed Agents schema
+            payload = {
+                "id": conv_id,
+                "message": {
+                    "id": str(uuid.uuid4()),
+                    "role": "user",
+                    "parts": [{"type": "text", "text": prompt}],
+                },
+                "stream": True,
+            }
+            resp, b2 = await post_with_key_fallback(
                 client,
                 f"{COWORK_BASE}/v1/responses",
                 json_payload=payload,
                 auth_mode="bearer",
                 extra_headers={"X-Panja-Origin": "managed_agents"},
             )
+            used_backup = used_backup or b2
     except Exception:
         _cowork_jobs[job_id]["status"] = "failed"
         raise
@@ -174,13 +207,17 @@ async def generate_weekly_plan_with_cowork(
     if _cowork_jobs[job_id]["cancelled"]:
         return {"job_id": job_id, "status": "cancelled", "report": None}
 
-    if resp.status_code != 200:
+    if resp.status_code not in (200, 201, 202):
         _cowork_jobs[job_id]["status"] = "failed"
         raise_safe_http_error(resp, "Sarvam Cowork")
 
     try:
-        body = resp.json()
-        text = _extract_responses_text(body)
+        ct = (resp.headers.get("content-type") or "").lower()
+        if "text/event-stream" in ct or resp.text.lstrip().startswith(("data:", "event:")):
+            text = _extract_sse_text(resp.text)
+        else:
+            body = resp.json()
+            text = _extract_responses_text(body)
     except Exception as exc:
         _cowork_jobs[job_id]["status"] = "failed"
         raise SarvamInvalidOutputError("Cowork returned unexpected response format.") from exc
@@ -200,12 +237,37 @@ async def generate_weekly_plan_with_cowork(
     }
 
 
+def _extract_sse_text(raw_sse: str) -> str:
+    parts: List[str] = []
+    for line in (raw_sse or "").splitlines():
+        s = line.strip()
+        if not s.startswith("data:"):
+            continue
+        data_str = s[5:].strip()
+        if not data_str or data_str == "[DONE]":
+            continue
+        try:
+            obj = json.loads(data_str)
+        except Exception:
+            continue
+        t = _extract_responses_text(obj)
+        if t:
+            parts.append(t)
+    return "".join(parts).strip()
+
+
 def _extract_responses_text(body: Any) -> str:
     if isinstance(body, dict):
+        if isinstance(body.get("delta"), str) and body["delta"]:
+            return body["delta"]
         if isinstance(body.get("output_text"), str) and body["output_text"].strip():
             return body["output_text"].strip()
         if isinstance(body.get("text"), str) and body["text"].strip():
             return body["text"].strip()
+        if isinstance(body.get("parts"), list):
+            p = [x.get("text", "") for x in body["parts"] if isinstance(x, dict) and isinstance(x.get("text"), str)]
+            if p:
+                return "".join(p).strip()
         output = body.get("output")
         if isinstance(output, list):
             parts: List[str] = []

@@ -266,22 +266,28 @@
     document.body.appendChild(hostEl);
     overlayEl = el;
 
-    el.querySelector("#rp-check-cart-btn").addEventListener("click", () => {
+    el.querySelector("#rp-check-cart-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
       dismissedForSig = "";
       setExpanded(true);
       runAudit(true);
     });
-    el.querySelector("#rp-sidepanel-btn").addEventListener("click", () => {
-      chrome.runtime.sendMessage({ type: "OPEN_SIDE_PANEL" });
+    el.querySelector("#rp-sidepanel-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      try {
+        chrome.runtime.sendMessage({ type: "OPEN_SIDE_PANEL" }, () => { void chrome.runtime.lastError; });
+      } catch {}
     });
-    el.querySelector("#rp-min-btn").addEventListener("click", () => {
+    el.querySelector("#rp-min-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
       setExpanded(false);
     });
-    el.querySelector("#rp-close-btn").addEventListener("click", () => {
+    el.querySelector("#rp-close-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
       dismissedForSig = lastSig;
-      stopLiveVoice({ clearNote: true });
-      stopAudioPlayback();
       el.classList.add("rp-hidden");
+      try { stopLiveVoice({ clearNote: true }); } catch {}
+      try { stopAudioPlayback(); } catch {}
     });
     el.querySelector("#rp-composer").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -457,10 +463,10 @@
     if (!overlayEl) return;
     overlayEl.classList.toggle("rp-collapsed", !isExpanded);
     if (!isExpanded) {
-      stopLiveVoice({ clearNote: true });
-      stopAudioPlayback();
+      try { stopLiveVoice({ clearNote: true }); } catch {}
+      try { stopAudioPlayback(); } catch {}
     }
-    syncSnow();
+    try { syncSnow(); } catch {}
   }
 
   function renderTraceStepsHtml(steps) {
@@ -791,7 +797,7 @@
     voiceStatusSub = "Speak naturally · pauses auto-send";
     updateHeaderPill();
     renderChatSection(true);
-    try { streamPort.postMessage({ cmd: "LISTEN_AGAIN", config: buildOffscreenConfig() }); } catch {}
+    try { streamPort.postMessage({ cmd: "INTERRUPT", config: buildOffscreenConfig() }); } catch {}
   }
 
   function startLiveVoice() {
@@ -837,6 +843,25 @@
       if (!voiceModeActive || mySession !== voiceTurnSeq || streamPort !== port) return;
       if (ev.event === "levels" && Array.isArray(ev.levels)) {
         if (voiceState === "listening") setSpectrumLevels(ev.levels);
+        return;
+      }
+      if (ev.event === "output_levels" && Array.isArray(ev.levels)) {
+        if (voiceState === "speaking") setSpectrumLevels(ev.levels);
+        return;
+      }
+      if (ev.event === "speaking_start") {
+        voiceState = "speaking";
+        voiceNote = "";
+        updateHeaderPill();
+        renderChatSection(true);
+        return;
+      }
+      if (ev.event === "speaking_end") {
+        return;
+      }
+      if (ev.event === "playback_error") {
+        voiceNote = "Audio playback failed — tap Replay.";
+        renderChatSection(true);
         return;
       }
       if (ev.event === "listening") {
@@ -893,7 +918,12 @@
           aiMsg.audioBase64 = ev.audio?.audio_base64 || null;
           aiMsg.mimeType = ev.audio?.mime_type || "audio/wav";
         }
-        if (aiMsg?.audioBase64) {
+        if (ev.handled_in_offscreen) {
+          voiceState = "speaking";
+          voiceNote = "";
+          updateHeaderPill();
+          renderChatSection(true);
+        } else if (aiMsg?.audioBase64) {
           voiceState = "speaking";
           updateHeaderPill();
           renderChatSection(true);
@@ -915,6 +945,7 @@
           if (el) startOutputSpectrum(el);
         } else {
           voiceNote = ev.audio_error ? "Voice reply unavailable — showing text reply." : "";
+          renderChatSection(true);
           try { port.postMessage({ cmd: "LISTEN_AGAIN", config: buildOffscreenConfig() }); } catch {}
         }
       }

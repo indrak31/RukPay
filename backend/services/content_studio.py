@@ -93,10 +93,11 @@ async def create_and_start_dubbing_job(
 
     exports = export_options or ["audio", "srt"]
     create_payload = {
-        "source_language_code": source_language_code,
-        "target_language_codes": target_language_codes[:12],
+        "src_lang": source_language_code,
+        "target_langs": target_language_codes[:12],
         "export_options": exports,
         "voice_cloning": False,  # Never clone voices without explicit authorization
+        "voice_id": "shubh",  # Preset voice (single-speaker mode with voice_cloning=False)
         "num_speakers": 1,
     }
 
