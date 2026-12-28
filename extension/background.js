@@ -1,6 +1,7 @@
-importScripts("ledger.js");
+importScripts("ledger.js", "services/storage.js");
 
 const Ledger = self.RukPayLedger;
+const StoreHelpers = self.RukPayStorage;
 
 const DEFAULT_STATE = {
   apiBase: "https://rukpay.onrender.com",
@@ -391,16 +392,114 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
             ?.id;
         const activeTabIntercept = state.lastInterceptByTab[activeId] || null;
+        const peerIntercepts = Object.entries(state.lastInterceptByTab || {})
+          .filter(([id, data]) => String(id) !== String(activeId) && data && data.merchant)
+          .map(([id, data]) => {
+            const itemNames = (data.items || [])
+              .map((it) => String(it?.name || "").trim())
+              .filter(Boolean)
+              .slice(0, 8);
+            return {
+              tabId: Number(id),
+              merchant: data.merchant,
+              total_paise:
+                data.total_paise ??
+                (data.total != null ? Math.round(Number(data.total) * 100) : null),
+              capturedAt: data.capturedAt || 0,
+              firstItem: itemNames[0] || "",
+              itemNames,
+            };
+          })
+          .filter((p) => Number.isFinite(p.total_paise) && p.total_paise > 0);
         sendResponse({
           ok: true,
           state: {
             ...state,
             lastInterceptByTab: {},
             lastIntercept: activeTabIntercept,
+            peerIntercepts,
           },
           summary: summarizePassiveHistory(state.passiveHistory),
           totals: Ledger.getActiveTotals(state.savingsVault, Date.now()),
         });
+        return;
+      }
+
+      if (message.type === "GET_COMPARE_FOR_TAB") {
+        const activeId = tabId ?? message.activeTabId;
+        const peerIntercepts = Object.entries(state.lastInterceptByTab || {})
+          .filter(([id, data]) => String(id) !== String(activeId) && data && data.merchant)
+          .map(([id, data]) => {
+            const itemNames = (data.items || [])
+              .map((it) => String(it?.name || "").trim())
+              .filter(Boolean)
+              .slice(0, 8);
+            return {
+              tabId: Number(id),
+              merchant: data.merchant,
+              total_paise:
+                data.total_paise ??
+                (data.total != null ? Math.round(Number(data.total) * 100) : null),
+              capturedAt: data.capturedAt || 0,
+              firstItem: itemNames[0] || "",
+              itemNames,
+            };
+          })
+          .filter((p) => Number.isFinite(p.total_paise) && p.total_paise > 0);
+        const merchant = message.merchant || "";
+        const firstItem = message.firstItem || "";
+        const currentPaise = Number(message.currentPaise) || 0;
+        const matches = StoreHelpers?.findBestPeerComparisons
+          ? StoreHelpers.findBestPeerComparisons(
+              { merchant, items: message.items || (firstItem ? [{ name: firstItem }] : []) },
+              peerIntercepts,
+              currentPaise,
+              1,
+            )
+          : [];
+        const deepLinks = StoreHelpers?.getComparePeers
+          ? StoreHelpers.getComparePeers(merchant, firstItem, 3)
+          : [];
+        sendResponse({ ok: true, matches, deepLinks });
+        return;
+      }
+
+      if (message.type === "SWITCH_TO_TAB") {
+        const targetId = Number(message.tabId);
+        if (Number.isFinite(targetId) && chrome.tabs?.update) {
+          const tab = await chrome.tabs.update(targetId, { active: true });
+          if (tab?.windowId && chrome.windows?.update) {
+            await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+          }
+          sendResponse({ ok: true });
+        } else {
+          sendResponse({ ok: false, error: "Invalid tab ID" });
+        }
+        return;
+      }
+
+      if (message.type === "FIND_CHEAPER_DEALS") {
+        const apiBase = (state.apiBase || DEFAULT_STATE.apiBase).replace(/\/+$/, "");
+        const resp = await fetch(`${apiBase}/api/compare/find-cheaper`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            query: String(message.query || "").slice(0, 140),
+            current_merchant: String(message.current_merchant || "").slice(0, 60),
+            current_price_paise:
+              Number.isFinite(Number(message.current_price_paise)) && Number(message.current_price_paise) > 0
+                ? Math.round(Number(message.current_price_paise))
+                : null,
+            max_results: 5,
+          }),
+          signal: AbortSignal.timeout(55000),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          sendResponse({ ok: false, error: data.detail || `Server returned HTTP ${resp.status}.` });
+        } else {
+          sendResponse({ ok: true, data });
+        }
         return;
       }
 
@@ -437,18 +536,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       if (message.type === "LOCAL_REVIEW") {
         const merchant = message.merchant;
-        if (
-          sender.tab ||
-          ![
-            "Amazon",
-            "Flipkart",
-            "Zepto",
-            "Zomato",
-            "Blinkit",
-            "Swiggy",
-            "Myntra",
-          ].includes(merchant)
-        ) {
+        const allowedMerchant = Boolean(StoreHelpers?.STORE_CATEGORIES?.[merchant]);
+        if (sender.tab || !allowedMerchant) {
           sendResponse({ ok: false });
           return;
         }

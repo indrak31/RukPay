@@ -55,6 +55,7 @@ from services.content_studio import (
 )
 from services.cowork import (
     cancel_cowork_job,
+    find_cheaper_deals_with_cowork,
     generate_weekly_plan_with_cowork,
     get_cowork_job,
     get_cowork_status,
@@ -1668,6 +1669,29 @@ async def cowork_job_cancel(job_id: str) -> Dict[str, Any]:
     if not cancel_cowork_job(job_id):
         raise HTTPException(status_code=404, detail="Cowork job not found.")
     return {"job_id": job_id, "status": "cancelled"}
+
+
+class FindCheaperRequest(BaseModel):
+    query: str = Field(min_length=3, max_length=140)
+    current_merchant: str = Field(default="", max_length=60)
+    current_price_paise: Optional[int] = Field(default=None, ge=0, le=500_000_000)
+    max_results: int = Field(default=5, ge=1, le=8)
+
+
+@app.post("/api/compare/find-cheaper")
+async def compare_find_cheaper(req: FindCheaperRequest, request: Request) -> Dict[str, Any]:
+    """Opt-in live price comparison via Sarvam Cowork web_search with strict citation URL checks."""
+    _check_rate_limit(request)
+    async with _ai_semaphore:
+        try:
+            return await find_cheaper_deals_with_cowork(
+                query=req.query,
+                current_merchant=req.current_merchant,
+                current_price_paise=req.current_price_paise,
+                max_results=req.max_results,
+            )
+        except Exception as exc:
+            raise _map_sarvam_error(exc) from exc
 
 
 if __name__ == "__main__":

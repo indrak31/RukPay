@@ -86,3 +86,31 @@ test("fee classifier matches Flipkart Fees, Protect Promise Fee, and Secured Pac
   }
   assert.equal(FeeClassifier.FEE_LINE_RE.test("Delivery by Jan 1, Fri"), false);
 });
+
+test("expanded Indian stores resolve and compare peer carts by item & category", () => {
+  assert.equal(Storage.detectMerchantFromUrl("https://pizzaonline.dominos.co.in/menu"), "Domino's");
+  assert.equal(Storage.detectMerchantFromUrl("https://www.bigbasket.com/basket/"), "BigBasket");
+  assert.equal(Storage.detectMerchantFromUrl("https://www.nykaa.com/checkout"), "Nykaa");
+  assert.equal(Storage.detectMerchantFromUrl("https://www.1mg.com/cart"), "Tata 1mg");
+  assert.equal(Storage.detectMerchantFromUrl("https://in.bookmyshow.com/"), "BookMyShow");
+  // Every STORE_URLS brand must exist in STORE_CATEGORIES (used by LOCAL_REVIEW allowlist)
+  for (const brand of Object.keys(Storage.STORE_URLS)) {
+    assert.ok(Storage.STORE_CATEGORIES[brand], `Missing STORE_CATEGORIES entry for '${brand}'`);
+  }
+  assert.ok(Storage.scoreItemMatch("McSpicy Paneer Burger (1 pc)", "McSpicy Paneer") >= 0.55);
+  const peers = Storage.findBestPeerComparisons(
+    { merchant: "Swiggy", items: [{ name: "McSpicy Paneer Burger" }] },
+    [
+      { tabId: 2, merchant: "Zomato", total_paise: 24900, capturedAt: Date.now(), itemNames: ["McSpicy Paneer"] },
+      { tabId: 3, merchant: "BigBasket", total_paise: 12000, capturedAt: Date.now(), itemNames: ["Milk"] },
+    ],
+    29900,
+    2,
+  );
+  assert.equal(peers.length, 1);
+  assert.equal(peers[0].merchant, "Zomato");
+  assert.equal(peers[0].cheaper, true);
+  assert.equal(peers[0].diffPaise, 5000);
+  assert.equal(peers[0].itemMatched, true);
+  assert.ok(Storage.getComparePeers("Swiggy", "Paneer", 3).length >= 2);
+});

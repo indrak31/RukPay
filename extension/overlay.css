@@ -1467,6 +1467,232 @@
   color: var(--rp-ink-3);
 }
 
+/* Minimal native Compare & Switch strip inside floating agent */
+.rp-compare {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.rp-compare-win,
+.rp-compare-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.rp-compare-win {
+  background: var(--rp-ok-soft);
+  border: 1px solid var(--rp-ok-border);
+  color: var(--rp-ok);
+}
+
+.rp-compare-note {
+  background: var(--rp-subtle);
+  border: 1px solid var(--rp-rule);
+  color: var(--rp-ink-2);
+}
+
+.rp-compare-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-compare-switch {
+  flex: none;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rp-compare-switch:hover {
+  opacity: 0.85;
+}
+
+.rp-compare-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--rp-ink-3);
+}
+
+.rp-compare-lbl {
+  font-weight: 600;
+  margin-right: 1px;
+}
+
+.rp-compare-link {
+  color: var(--rp-ink-2);
+  text-decoration: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--rp-rule);
+  background: var(--rp-subtle);
+  font-weight: 600;
+  transition: border-color 0.14s ease, color 0.14s ease;
+}
+
+.rp-compare-link:hover {
+  border-color: var(--rp-accent);
+  color: var(--rp-accent-text);
+}
+
+/* Deal Radar — direct verified cheaper product cards */
+.rp-find-deals-btn {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--rp-accent);
+  background: transparent;
+  color: var(--rp-accent-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+.rp-find-deals-btn:hover:not(:disabled) {
+  background: rgba(227, 86, 50, 0.1);
+}
+.rp-find-deals-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.rp-deals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 250px;
+  overflow-y: auto;
+}
+.rp-deal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--rp-rule);
+  background: var(--rp-subtle);
+  color: var(--rp-ink);
+  text-decoration: none;
+  transition: border-color 0.14s ease;
+}
+.rp-deal-card:hover {
+  border-color: var(--rp-accent);
+}
+.rp-deal-card.is-cheaper {
+  background: var(--rp-ok-soft);
+  border-color: var(--rp-ok-border);
+}
+.rp-deal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rp-deal-store {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rp-ink);
+}
+.rp-deal-price-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rp-deal-price {
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--rp-ink);
+}
+.rp-deal-save {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--rp-ok);
+  color: #fff;
+}
+#rukpay-overlay.rp-dark .rp-deal-save {
+  color: #052e20;
+}
+.rp-deal-more {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--rp-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.rp-deal-title {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--rp-ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.rp-deal-note {
+  font-size: 10.5px;
+  color: var(--rp-ink-3);
+}
+.rp-deal-cta {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--rp-accent-text);
+  margin-top: 2px;
+}
+.rp-deal-card.is-cheaper .rp-deal-cta {
+  color: var(--rp-ok);
+}
+.rp-deal-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--rp-rule);
+  background: var(--rp-subtle);
+  font-size: 12px;
+  color: var(--rp-ink-2);
+}
+.rp-deal-spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--rp-rule);
+  border-top-color: var(--rp-accent);
+  animation: rp-spin 0.8s linear infinite;
+}
+@keyframes rp-spin {
+  to { transform: rotate(360deg); }
+}
+.rp-deal-empty {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--rp-rule);
+  background: var(--rp-subtle);
+  font-size: 11.5px;
+  color: var(--rp-ink-3);
+}
+
 @media (prefers-reduced-motion: reduce) {
   #rukpay-overlay,
   #rukpay-overlay * {

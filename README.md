@@ -151,6 +151,17 @@ flowchart LR
 | **Flipkart** | `flipkart.com` | `extension/adapters/flipkart.js` | `Live-verified` |
 | **Myntra** | `myntra.com` | `extension/adapters/myntra.js` | `Live-verified` |
 
+### Expanded Indian Store Coverage (+37 Brands · 47 Storefront Domains)
+Added via `extension/adapters/indian-stores.js`, `extension/services/storage.js`, and `extension/manifest.json` using the read-only generic checkout/fee adapter, plus category-aware **`getComparePeers()`** 1-click compare deep links (zero scraped/fake prices):
+- **Food & QSR:** Magicpin, EatClub (Box8), McDonald's (`mcdelivery.co.in`), KFC (`online.kfc.co.in`), Burger King, Domino's, Pizza Hut, Subway, Biryani By Kilo
+- **Quick Commerce & Grocery:** BigBasket, JioMart, DMart Ready, Dunzo
+- **E-Commerce & Electronics:** Meesho, Croma, Reliance Digital, Vijay Sales, Tata CLiQ, Tata Neu, Snapdeal, FirstCry
+- **Fashion & Beauty:** Ajio, Nykaa / Nykaa Fashion, Lenskart, Purplle, Bewakoof
+- **Pharmacy & Health:** Tata 1mg, PharmEasy, Apollo 24/7, Netmeds
+- **Movies & Travel:** BookMyShow, District, MakeMyTrip, Goibibo, Cleartrip, Ixigo, RedBus
+
+*(Note: The 37 expanded brands use the generic read-only adapter and are not yet individually live-verified like the core 7.)*
+
 See [`docs/merchant-support.md`](docs/merchant-support.md) for DOM exclusion rules (sponsored items, recommendations, hidden duplicates, struck-out prices, and unchecked add-ons).
 
 ## Supported Languages (11 Locales)

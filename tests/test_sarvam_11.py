@@ -31,7 +31,14 @@ from billing import compute_checkout_breakdown
 from core.errors import SarvamAccessError, SarvamInvalidOutputError, SarvamQuotaError, SarvamUpstreamError
 from core.privacy import redact_sensitive_text
 from services.content_studio import build_weekly_recap_script, create_and_start_dubbing_job, get_dubbing_job_status
-from services.cowork import _extract_sse_text, _parse_cowork_plan, build_aggregate_tool_outputs, cancel_cowork_job, get_cowork_job
+from services.cowork import (
+    _clean_deal_results,
+    _extract_sse_text,
+    _parse_cowork_plan,
+    build_aggregate_tool_outputs,
+    cancel_cowork_job,
+    get_cowork_job,
+)
 from services.dictate import parse_shopping_list_text
 from services.sarvam_prism import validate_prism_response
 from services.token_factory import compare_extractions, validate_second_opinion
@@ -342,6 +349,35 @@ class TestContentStudioAndCowork(unittest.TestCase):
         self.assertEqual(plan["merchants"][0]["pct"], 83)
         self.assertEqual(plan["stats"][0]["value"], "₹46,541.38")
         self.assertEqual(plan["stats"][3]["value"], "Not set")
+
+    def test_deal_radar_citation_verification_and_sorting(self):
+        raw_json = (
+            '{"results":['
+            '{"store":"Flipkart","title":"boAt 141","price_inr":900,"url":"https://www.flipkart.com/boat/p/abc"},'
+            '{"store":"Amazon India","title":"boAt 141 Gen 2","price_inr":799,"url":"https://www.amazon.in/dp/B0F8BVSK21"},'
+            '{"store":"Amazon India","title":"boAt 141 Old","price_inr":999,"url":"https://www.amazon.in/dp/B09N3ZNHTY"},'
+            '{"store":"Croma","title":"Fake Uncited","price_inr":199,"url":"https://www.croma.com/fake-item/p/123"},'
+            '{"store":"Evil","title":"Bad Host","price_inr":1,"url":"https://evil.example.com/p/1"}'
+            ']}'
+        )
+        cited = {
+            "https://www.flipkart.com/boat/p/abc",
+            "https://www.amazon.in/dp/B0F8BVSK21",
+            "https://www.amazon.in/dp/B09N3ZNHTY",
+        }
+        deals = _clean_deal_results(raw_json, cited, current_merchant="Flipkart", current_price_paise=115900)
+        self.assertEqual(len(deals), 1)
+        self.assertEqual(deals[0]["store"], "Amazon India")
+        self.assertEqual(deals[0]["price_paise"], 79900)
+        self.assertEqual(deals[0]["diff_paise"], 36000)
+        self.assertTrue(deals[0]["cheaper"])
+        self.assertTrue(deals[0]["url_verified"])
+
+        mock_deals = {"query": "boAt 141", "deals": deals, "cheapest_saving_paise": 36000, "source": "sarvam_cowork_web_search"}
+        with patch.object(app_module, "find_cheaper_deals_with_cowork", AsyncMock(return_value=mock_deals)):
+            r = _req("POST", "/api/compare/find-cheaper", json={"query": "boAt 141", "current_merchant": "Flipkart", "current_price_paise": 115900})
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json()["cheapest_saving_paise"], 36000)
 
     def test_all_11_products_listed_in_capabilities(self):
         with patch.dict(os.environ, {"SARVAM_API_KEY": "", "SARVAM_API_KEY_FALLBACK": "", "SARVAM_COWORK_AGENT_ID": "", "SAMVAAD_API_KEY": ""}):

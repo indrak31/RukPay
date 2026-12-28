@@ -2920,6 +2920,211 @@ html[data-theme="dark"] .lv-action-chip:hover:not(:disabled) {
   color: var(--ink-3);
 }
 
+/* Compare & Switch (cross-tab real price compare + 1-click peer store links) */
+.compare-box {
+  margin-top: 10px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--rule-strong);
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.compare-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.compare-winner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--ok-soft);
+  border: 1px solid var(--ok);
+  color: var(--ok);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.compare-alt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.compare-switch-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.compare-peers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.compare-peer-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--rule-strong);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.compare-peer-link:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+[data-theme="dark"] .compare-peer-link:hover {
+  border-color: #f37b58;
+  color: #f37b58;
+}
+
+/* Deal Radar — direct verified cheaper listings */
+.deal-radar-btn {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+[data-theme="dark"] .deal-radar-btn {
+  border-color: #f37b58;
+  color: #f37b58;
+}
+.deal-radar-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+.sp-deals-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 8px;
+}
+.sp-deal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+  color: var(--ink);
+  text-decoration: none;
+}
+.sp-deal-card:hover {
+  border-color: var(--accent);
+}
+.sp-deal-card.is-cheaper {
+  background: var(--ok-soft);
+  border-color: var(--ok);
+}
+.sp-deal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sp-deal-store {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.sp-deal-price-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sp-deal-price {
+  font-size: 13.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.sp-deal-save {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--ok);
+  color: #fff;
+}
+[data-theme="dark"] .sp-deal-save {
+  color: #052e20;
+}
+.sp-deal-more {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.sp-deal-title {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+.sp-deal-note {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+.sp-deal-cta {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--accent);
+  margin-top: 2px;
+}
+[data-theme="dark"] .sp-deal-cta {
+  color: #f37b58;
+}
+.sp-deal-card.is-cheaper .sp-deal-cta {
+  color: var(--ok);
+}
+.sp-deal-empty {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
 .lv-samvaad-details {
   padding-top: 12px;
   padding-bottom: 12px;

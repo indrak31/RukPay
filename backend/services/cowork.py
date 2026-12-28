@@ -25,8 +25,10 @@ import json
 import os
 import re
 import secrets
+import time
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
+from urllib.parse import urlparse
 
 import httpx
 
@@ -44,6 +46,20 @@ COWORK_TOOLS = (
 
 # Simple in-memory job registry for status polling / cancellation
 _cowork_jobs: Dict[str, Dict[str, Any]] = {}
+# Short TTL cache for live web-search deal lookups (saves credits & latency on repeat views)
+_deal_cache: Dict[str, Dict[str, Any]] = {}
+_DEAL_CACHE_TTL_SEC = 900.0
+_ALLOWED_STORE_HOSTS = (
+    "amazon.in", "flipkart.com", "myntra.com", "ajio.com", "nykaa.com", "nykaafashion.com",
+    "meesho.com", "croma.com", "reliancedigital.in", "vijaysales.com", "tatacliq.com",
+    "tataneu.com", "snapdeal.com", "firstcry.com", "lenskart.com", "purplle.com", "bewakoof.com",
+    "bigbasket.com", "jiomart.com", "dmart.in", "blinkit.com", "zeptonow.com", "zepto.com",
+    "swiggy.com", "zomato.com", "magicpin.in", "eatclub.in", "box8.in",
+    "1mg.com", "pharmeasy.in", "apollo247.com", "netmeds.com",
+    "mcdelivery.co.in", "kfc.co.in", "burgerking.in", "dominos.co.in", "pizzahut.co.in",
+    "subway.in", "biryanibykilo.com", "bookmyshow.com", "district.in",
+    "makemytrip.com", "goibibo.com", "cleartrip.com", "ixigo.com", "redbus.in",
+)
 
 
 def get_cowork_status() -> Dict[str, Any]:
@@ -397,6 +413,233 @@ def _format_plan_plain_text(plan: Dict[str, Any]) -> str:
     if plan.get("data_note"):
         lines.append(plan["data_note"])
     return "\n".join(lines).strip()
+
+
+def _extract_urls_recursive(obj: Any, out: Set[str]) -> None:
+    if isinstance(obj, str):
+        for m in re.findall(r"https://[^\s\"'<>)\]]+", obj):
+            out.add(m.rstrip(".,;:"))
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            _extract_urls_recursive(v, out)
+    elif isinstance(obj, list):
+        for item in obj:
+            _extract_urls_recursive(item, out)
+
+
+def _normalize_url_key(url: str) -> str:
+    try:
+        p = urlparse(url.strip())
+        if p.scheme != "https" or not p.netloc:
+            return ""
+        host = p.netloc.lower().removeprefix("www.")
+        path = p.path.rstrip("/")
+        return f"{host}{path}"
+    except Exception:
+        return ""
+
+
+def _is_allowed_store_url(url: str) -> bool:
+    try:
+        p = urlparse(url.strip())
+        if p.scheme != "https" or not p.netloc:
+            return False
+        host = p.netloc.lower()
+        return any(host == d or host.endswith("." + d) for d in _ALLOWED_STORE_HOSTS)
+    except Exception:
+        return False
+
+
+def _extract_sse_text_and_citations(raw_sse: str) -> tuple[str, Set[str]]:
+    text = _extract_sse_text(raw_sse)
+    cited: Set[str] = set()
+    for line in (raw_sse or "").splitlines():
+        s = line.strip()
+        if not s.startswith("data:"):
+            continue
+        data_str = s[5:].strip()
+        if not data_str or data_str == "[DONE]":
+            continue
+        try:
+            obj = json.loads(data_str)
+        except Exception:
+            continue
+        if isinstance(obj, dict) and obj.get("type") in ("data-citations", "tool-output-available"):
+            _extract_urls_recursive(obj, cited)
+    return text, cited
+
+
+def _clean_deal_results(
+    raw_text: str,
+    cited_urls: Set[str],
+    *,
+    current_merchant: str = "",
+    current_price_paise: Optional[int] = None,
+    max_results: int = 5,
+) -> List[Dict[str, Any]]:
+    parsed = _extract_json_object(raw_text)
+    raw_list = parsed.get("results") if isinstance(parsed, dict) else None
+    if not isinstance(raw_list, list):
+        return []
+
+    cited_keys = {_normalize_url_key(u) for u in cited_urls}
+    cited_keys.discard("")
+    my_norm = re.sub(r"[^a-z0-9]", "", (current_merchant or "").lower())
+
+    best_by_store: Dict[str, Dict[str, Any]] = {}
+    for entry in raw_list:
+        if not isinstance(entry, dict):
+            continue
+        url = str(entry.get("url") or "").strip()
+        if not _is_allowed_store_url(url):
+            continue
+        url_key = _normalize_url_key(url)
+        verified = bool(url_key and (not cited_keys or url_key in cited_keys))
+        if cited_keys and not verified:
+            continue
+
+        store = _strip_md(entry.get("store") or "")[:40]
+        if not store:
+            host = urlparse(url).netloc.lower().removeprefix("www.")
+            store = host.split(".")[0].title()
+        store_norm = re.sub(r"[^a-z0-9]", "", store.lower())
+        if my_norm and (store_norm == my_norm or (my_norm in store_norm and len(my_norm) >= 4) or (store_norm in my_norm and len(store_norm) >= 4)):
+            continue
+
+        raw_price = entry.get("price_inr")
+        price_paise: Optional[int] = None
+        if isinstance(raw_price, (int, float)) and not isinstance(raw_price, bool) and 1 <= raw_price <= 5_000_000:
+            price_paise = int(round(float(raw_price) * 100))
+        elif isinstance(raw_price, str):
+            digits = re.sub(r"[^\d.]", "", raw_price)
+            try:
+                val = float(digits)
+                if 1 <= val <= 5_000_000:
+                    price_paise = int(round(val * 100))
+            except Exception:
+                price_paise = None
+
+        diff_paise: Optional[int] = None
+        cheaper = False
+        if price_paise is not None and current_price_paise is not None and current_price_paise > 0:
+            diff_paise = current_price_paise - price_paise
+            cheaper = diff_paise > 0
+
+        item = {
+            "store": store,
+            "title": _strip_md(entry.get("title") or "")[:110] or store,
+            "price_paise": price_paise,
+            "price_inr": round(price_paise / 100, 2) if price_paise is not None else None,
+            "diff_paise": diff_paise,
+            "cheaper": cheaper,
+            "url": url,
+            "url_verified": verified,
+            "note": _strip_md(entry.get("note") or "")[:100],
+        }
+        prev = best_by_store.get(store_norm)
+        if not prev:
+            best_by_store[store_norm] = item
+        elif item["price_paise"] is not None and (prev["price_paise"] is None or item["price_paise"] < prev["price_paise"]):
+            best_by_store[store_norm] = item
+
+    deals = list(best_by_store.values())
+    deals.sort(key=lambda d: (0 if d["cheaper"] else (1 if d["price_paise"] is not None else 2), d["price_paise"] or 999_999_999))
+    return deals[:max_results]
+
+
+async def find_cheaper_deals_with_cowork(
+    *,
+    query: str,
+    current_merchant: str = "",
+    current_price_paise: Optional[int] = None,
+    max_results: int = 5,
+    agent_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Use our deployed Sarvam Cowork Managed Agent's built-in web_search tool to find
+    real, citation-verified product links & prices across Indian stores.
+    Never invents prices or URLs.
+    """
+    clean_q = re.sub(r"\s+", " ", str(query or "")).strip()[:140]
+    if len(clean_q) < 3:
+        raise SarvamInvalidOutputError("Product name is too short to compare.")
+
+    target_agent = (agent_id or os.getenv("SARVAM_COWORK_AGENT_ID", "")).strip()
+    if not target_agent:
+        raise SarvamConfigError("Sarvam Cowork agent is not configured (set SARVAM_COWORK_AGENT_ID).")
+
+    cache_key = f"{clean_q.lower()}|{(current_merchant or '').lower()}|{current_price_paise or 0}"
+    cached = _deal_cache.get(cache_key)
+    if cached and (time.monotonic() - cached["ts"]) < _DEAL_CACHE_TTL_SEC:
+        return {**cached["data"], "cached": True}
+
+    exclude_note = f" Exclude {current_merchant}." if current_merchant else ""
+    prompt = (
+        f'Use web search to find the exact same product "{clean_q}" on OTHER Indian shopping sites '
+        f"(Amazon India, Flipkart, Myntra, Ajio, Croma, Reliance Digital, Vijay Sales, Tata CLiQ, Meesho, Nykaa, BigBasket, JioMart, 1mg, PharmEasy, Netmeds)."
+        f"{exclude_note} Prefer direct product pages (/dp/, /p/, /product/) with the current INR price visible. "
+        "Do NOT invent any URL or price. Return ONLY valid JSON (no markdown, no explanation):\n"
+        '{"results":[{"store":"...","title":"...","price_inr":1299,"url":"https://...","note":"optional variant note"}]}'
+    )
+
+    timeout = httpx.Timeout(50.0, connect=8.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        conv_resp, used_backup = await post_with_key_fallback(
+            client,
+            f"{COWORK_BASE}/v1/conversations",
+            json_payload={"agentId": target_agent},
+            auth_mode="bearer",
+            extra_headers={"X-Panja-Origin": "managed_agents"},
+        )
+        if conv_resp.status_code not in (200, 201):
+            raise_safe_http_error(conv_resp, "Sarvam Cowork")
+        conv_id = str(conv_resp.json().get("id") or conv_resp.json().get("conversationId") or "").strip()
+        if not conv_id:
+            raise SarvamInvalidOutputError("Cowork did not return a conversation id.")
+
+        payload = {
+            "id": conv_id,
+            "message": {
+                "id": str(uuid.uuid4()),
+                "role": "user",
+                "parts": [{"type": "text", "text": prompt}],
+            },
+            "stream": True,
+        }
+        resp, b2 = await post_with_key_fallback(
+            client,
+            f"{COWORK_BASE}/v1/responses",
+            json_payload=payload,
+            auth_mode="bearer",
+            extra_headers={"X-Panja-Origin": "managed_agents"},
+        )
+        used_backup = used_backup or b2
+
+    if resp.status_code not in (200, 201, 202):
+        raise_safe_http_error(resp, "Sarvam Cowork")
+
+    raw_text, cited_urls = _extract_sse_text_and_citations(resp.text)
+    deals = _clean_deal_results(
+        raw_text,
+        cited_urls,
+        current_merchant=current_merchant,
+        current_price_paise=current_price_paise,
+        max_results=max_results,
+    )
+    cheaper_savings = [d["diff_paise"] for d in deals if d["cheaper"] and isinstance(d["diff_paise"], int)]
+    result = {
+        "query": clean_q,
+        "current_merchant": current_merchant,
+        "current_price_paise": current_price_paise,
+        "deals": deals,
+        "cheapest_saving_paise": max(cheaper_savings) if cheaper_savings else 0,
+        "source": "sarvam_cowork_web_search",
+        "backup_key_used": used_backup,
+        "cached": False,
+    }
+    if deals:
+        _deal_cache[cache_key] = {"ts": time.monotonic(), "data": result}
+    return result
 
 
 def _extract_sse_text(raw_sse: str) -> str:

@@ -61,6 +61,7 @@ const interceptCountEl = document.getElementById("intercept-count");
 const estimateMetaEl = document.getElementById("estimate-meta");
 const activeCartEl = document.getElementById("active-cart");
 const replayRowEl = document.getElementById("replay-row");
+const compareBoxEl = document.getElementById("compare-box");
 const translateBtn = document.getElementById("translate-btn");
 const translateLabelEl = document.getElementById("translate-label");
 const pauseDurationSelect = document.getElementById("pause-duration-select");
@@ -547,6 +548,8 @@ function buildProductBrowsingHtml(snap) {
       ${fitHtml}
     </div>
     <button class="call" data-scan>Check cart on this tab</button>
+    <button type="button" class="qa-btn deal-radar-btn" style="width:100%;margin-top:6px;" data-find-cheaper="${escapeHtml(p.name)}" data-find-merchant="${escapeHtml(snap.merchant)}" data-find-price="${Math.round(p.price_paise || 0)}">Find cheaper on other stores →</button>
+    <div id="sp-deals-box" class="sp-deals-box hidden" role="status" aria-live="polite"></div>
     <p class="note" role="status" id="hint">Add to cart to inspect delivery, platform &amp; optional fees.</p>
     ${buildQuickActions(true)}
     <button type="button" class="qa-btn" style="width:100%;" data-ask-prompt="Does ${escapeHtml(p.name)} at ${formatPaise(p.price_paise)} fit my shopping budget?">Ask RukPay about this item</button>
@@ -903,6 +906,7 @@ function resetContext(sameCart = false) {
   if (currentState) currentState.lastIntercept = null;
   activeCartEl.innerHTML = renderActiveStageHtml();
   replayRowEl.classList.add("hidden");
+  compareBoxEl?.classList.add("hidden");
   viewShield.classList.remove("has-cart");
   voiceDock.classList.add("hidden");
   shieldFooter.classList.toggle("hidden", currentView !== "shield");
@@ -1072,6 +1076,17 @@ activeCartEl.addEventListener("click", (e) => {
     openOverlayDrawer("ask");
     askInput.value = askPrompt.dataset.askPrompt;
     askInput.focus();
+  }
+  const findBtn = e.target.closest("[data-find-cheaper]");
+  if (findBtn) {
+    const outBox = document.getElementById("sp-deals-box");
+    runSidepanelDealRadar(
+      findBtn,
+      outBox,
+      findBtn.dataset.findCheaper,
+      findBtn.dataset.findMerchant || "",
+      Number(findBtn.dataset.findPrice) || 0,
+    );
   }
 });
 
@@ -1342,6 +1357,7 @@ function renderState(state, summary, totals) {
     if (last.raw) setupReceipt(last);
     window.dispatchEvent(new Event("rukpay:bill"));
     replayRowEl.classList.remove("hidden");
+    renderCompareBox(last, state.peerIntercepts || [], beforePaise);
     pauseCartBtn.disabled = isPaused || !beforePaise;
     pauseDurationSelect.disabled = isPaused || !beforePaise;
     pauseCartBtn.textContent = isPaused ? "Paused" : "Pause";
@@ -1351,6 +1367,7 @@ function renderState(state, summary, totals) {
     activeCartEl.classList.remove("is-active");
     activeCartEl.innerHTML = renderActiveStageHtml();
     replayRowEl.classList.add("hidden");
+    compareBoxEl?.classList.add("hidden");
     translatedBoxEl.classList.add("hidden");
     setDefenseEnabled(false, last ? "Last scan is stale — re-scan checkout" : "Scan a cart to enable");
   }
@@ -3681,6 +3698,141 @@ lvMuteBtn?.addEventListener("click", () => {
     lvStartListeningTurn();
   }
 });
+
+function safeHttpsDealUrl(url) {
+  try {
+    const u = new URL(String(url || ""));
+    return u.protocol === "https:" ? u.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function renderSidepanelDeals(outBox, deals, currentPaise) {
+  if (!outBox) return;
+  outBox.replaceChildren();
+  if (!Array.isArray(deals) || deals.length === 0) {
+    outBox.appendChild(makeEl("div", "sp-deal-empty", "No verified matching listings found on other Indian stores."));
+    outBox.classList.remove("hidden");
+    return;
+  }
+  for (const d of deals) {
+    const href = safeHttpsDealUrl(d.url);
+    if (!href) continue;
+    const a = document.createElement("a");
+    a.className = `sp-deal-card${d.cheaper ? " is-cheaper" : ""}`;
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+
+    const top = makeEl("div", "sp-deal-top");
+    top.appendChild(makeEl("span", "sp-deal-store", d.store || "Store"));
+    const priceRow = makeEl("span", "sp-deal-price-row");
+    if (d.cheaper && Number.isFinite(d.diff_paise) && d.diff_paise > 0) {
+      priceRow.appendChild(makeEl("span", "sp-deal-save", `Save ${formatPaise(d.diff_paise)}`));
+    } else if (Number.isFinite(d.price_paise) && Number.isFinite(currentPaise) && d.price_paise > currentPaise) {
+      priceRow.appendChild(makeEl("span", "sp-deal-more", `+${formatPaise(d.price_paise - currentPaise)}`));
+    }
+    priceRow.appendChild(makeEl("strong", "sp-deal-price", Number.isFinite(d.price_paise) ? formatPaise(d.price_paise) : "Check price"));
+    top.appendChild(priceRow);
+
+    a.appendChild(top);
+    if (d.title) a.appendChild(makeEl("div", "sp-deal-title", d.title));
+    if (d.note) a.appendChild(makeEl("div", "sp-deal-note", d.note));
+    a.appendChild(makeEl("div", "sp-deal-cta", "Open product ↗"));
+    outBox.appendChild(a);
+  }
+  outBox.classList.remove("hidden");
+}
+
+function runSidepanelDealRadar(btn, outBox, query, merchant, currentPaise) {
+  if (!query || !outBox || !chrome.runtime?.sendMessage) return;
+  btn.disabled = true;
+  const oldLabel = btn.textContent;
+  btn.textContent = "Searching Indian stores…";
+  outBox.replaceChildren(makeEl("div", "sp-deal-empty", "Searching verified listings via Sarvam Cowork…"));
+  outBox.classList.remove("hidden");
+  chrome.runtime.sendMessage(
+    {
+      type: "FIND_CHEAPER_DEALS",
+      query,
+      current_merchant: merchant,
+      current_price_paise: currentPaise,
+    },
+    (resp) => {
+      btn.disabled = false;
+      btn.textContent = oldLabel.includes("Refresh") ? oldLabel : "Refresh deals";
+      if (chrome.runtime.lastError || !resp?.ok) {
+        outBox.replaceChildren(makeEl("div", "sp-deal-empty", resp?.error || "Could not search deals right now."));
+        return;
+      }
+      renderSidepanelDeals(outBox, resp.data?.deals || [], currentPaise);
+    },
+  );
+}
+
+function renderCompareBox(activeCart, peerIntercepts, currentPaise) {
+  if (!compareBoxEl || !activeCart?.merchant) return;
+  const merchant = activeCart.merchant;
+  const firstItem = activeCart.items?.[0]?.name || "";
+
+  const matches = StoreHelpers?.findBestPeerComparisons
+    ? StoreHelpers.findBestPeerComparisons(activeCart, peerIntercepts, currentPaise, 2)
+    : [];
+  const deepLinks = StoreHelpers?.getComparePeers?.(merchant, firstItem, 4) || [];
+
+  if (matches.length === 0 && deepLinks.length === 0 && !firstItem) {
+    compareBoxEl.classList.add("hidden");
+    return;
+  }
+
+  let html = `<div class="compare-head"><span>Compare on other stores</span><span>${matches.some((m) => m.itemMatched) ? "Item matched" : matches.length ? "Live tab totals" : "Direct search"}</span></div>`;
+
+  for (const peer of matches) {
+    const scopeLabel = peer.itemMatched ? "Same item · " : "";
+    if (peer.cheaper) {
+      html += `
+        <div class="compare-winner">
+          <span>${scopeLabel}${escapeHtml(peer.merchant)} is ${formatPaise(peer.diffPaise)} cheaper (${formatPaise(peer.total_paise)})</span>
+          <button type="button" class="compare-switch-btn" data-switch-tab="${peer.tabId}">Switch</button>
+        </div>`;
+    } else {
+      const extra = Math.abs(peer.diffPaise);
+      html += `
+        <div class="compare-alt">
+          <span>${scopeLabel}${escapeHtml(peer.merchant)}: ${formatPaise(peer.total_paise)}${extra ? ` (+${formatPaise(extra)})` : " (same)"}</span>
+          <button type="button" class="compare-switch-btn" data-switch-tab="${peer.tabId}">View</button>
+        </div>`;
+    }
+  }
+
+  if (firstItem && firstItem.length >= 3) {
+    html += `<button type="button" id="cmp-find-deals-btn" class="deal-radar-btn">Find cheaper listing for this item →</button><div id="cmp-deals-box" class="sp-deals-box hidden"></div>`;
+  }
+
+  if (deepLinks.length > 0) {
+    html += `<div class="compare-peers">${deepLinks
+      .map(
+        (p) =>
+          `<a class="compare-peer-link" href="${escapeHtml(p.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.name)} ↗</a>`,
+      )
+      .join("")}</div>`;
+  }
+
+  compareBoxEl.innerHTML = html;
+  compareBoxEl.querySelectorAll("[data-switch-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tabId = Number(btn.dataset.switchTab);
+      if (Number.isFinite(tabId) && chrome.runtime?.sendMessage) {
+        chrome.runtime.sendMessage({ type: "SWITCH_TO_TAB", tabId });
+      }
+    });
+  });
+  const cBtn = compareBoxEl.querySelector("#cmp-find-deals-btn");
+  const cBox = compareBoxEl.querySelector("#cmp-deals-box");
+  cBtn?.addEventListener("click", () => runSidepanelDealRadar(cBtn, cBox, firstItem, merchant, currentPaise));
+  compareBoxEl.classList.remove("hidden");
+}
 
 if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
   chrome.storage.onChanged.addListener((changes, area) => {
