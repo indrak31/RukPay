@@ -397,7 +397,7 @@
 
 .rp-scan-kicker {
   display: block;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -661,7 +661,7 @@
 }
 
 .rp-meta-chip {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 999px;
@@ -1656,7 +1656,7 @@
   margin-bottom: 9px;
 }
 .rp-deal-count {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
@@ -1687,7 +1687,7 @@
   min-width: 0;
 }
 .rp-deal-sum-lbl {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1807,7 +1807,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.02em;
   color: #ffffff;
@@ -1831,7 +1831,7 @@
 .rp-deal-best-tag {
   display: inline-flex;
   align-self: flex-start;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -1855,7 +1855,7 @@
   color: var(--rp-ok);
 }
 .rp-deal-save {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   padding: 2px 7px;
   border-radius: 999px;
@@ -1868,7 +1868,7 @@
   color: #042117;
 }
 .rp-deal-same {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 999px;
@@ -1878,7 +1878,7 @@
   white-space: nowrap;
 }
 .rp-deal-more {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--rp-ink-3);
   font-variant-numeric: tabular-nums;
@@ -1893,7 +1893,7 @@
   overflow: hidden;
 }
 .rp-deal-note {
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.3;
   color: var(--rp-ink-3);
   white-space: nowrap;
@@ -1911,7 +1911,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 500;
   color: var(--rp-ink-3);
   white-space: nowrap;
@@ -2001,7 +2001,7 @@
   border-radius: 999px;
   background: var(--rp-subtle);
   border: 1px solid var(--rp-rule);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--rp-ink-2);
   white-space: nowrap;

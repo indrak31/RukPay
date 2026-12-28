@@ -1706,7 +1706,7 @@ html[data-theme="dark"] .holiday-chip {
   color: var(--ok);
 }
 .xray-group-label {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -3132,7 +3132,7 @@ html[data-theme="dark"] .lv-action-chip:hover:not(:disabled) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.02em;
   color: #ffffff;
@@ -3156,7 +3156,7 @@ html[data-theme="dark"] .lv-action-chip:hover:not(:disabled) {
 .sp-deal-best-tag {
   display: inline-flex;
   align-self: flex-start;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -3180,7 +3180,7 @@ html[data-theme="dark"] .lv-action-chip:hover:not(:disabled) {
   color: var(--ok);
 }
 .sp-deal-save {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   padding: 2px 7px;
   border-radius: 999px;
@@ -3193,7 +3193,7 @@ html[data-theme="dark"] .lv-action-chip:hover:not(:disabled) {
   color: #042117;
 }
 .sp-deal-same {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   padding: 1px 6px;
   border-radius: 999px;
@@ -3203,7 +3203,7 @@ html[data-theme="dark"] .lv-action-chip:hover:not(:disabled) {
   white-space: nowrap;
 }
 .sp-deal-more {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
@@ -3218,7 +3218,7 @@ html[data-theme="dark"] .lv-action-chip:hover:not(:disabled) {
   overflow: hidden;
 }
 .sp-deal-note {
-  font-size: 10.5px;
+  font-size: 11px;
   line-height: 1.3;
   color: var(--ink-3);
   white-space: nowrap;
@@ -3236,7 +3236,7 @@ html[data-theme="dark"] .lv-action-chip:hover:not(:disabled) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 500;
   color: var(--ink-3);
   white-space: nowrap;
