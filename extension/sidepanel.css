@@ -1354,21 +1354,45 @@ html[data-theme="dark"] .holiday-chip {
   justify-content: space-between;
   gap: 12px;
 }
+.real {
+  animation: sp-fade-up 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .real { animation: none; }
+}
+@keyframes sp-fade-up {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .real .due {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--rule);
-  font-size: 15px;
+  margin-top: 10px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--rule);
+  font-size: 13px;
+  color: var(--ink-3);
+  font-weight: 600;
 }
 .due strong {
-  font-size: 29px;
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--ink);
   letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
 }
 .real h3,
 #limit-form label {
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 700;
+  letter-spacing: 0.01em;
   display: block;
-  margin: 16px 0 7px;
+  margin: 15px 0 6px;
+}
+.xray-foot {
+  margin: 10px 0 2px;
+  font-size: 11px !important;
+  color: var(--ink-3);
 }
 .entry {
   font-size: 13px;
@@ -1674,17 +1698,20 @@ html[data-theme="dark"] .holiday-chip {
 }
 
 .xray-group {
-  margin-top: 10px;
+  margin-top: 9px;
   padding-top: 8px;
-  border-top: 1px dashed var(--rule-strong);
+  border-top: 1px solid var(--rule);
+}
+.xray-group.is-discount .entry b {
+  color: var(--ok);
 }
 .xray-group-label {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   color: var(--ink-3);
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
 .pause-controls {

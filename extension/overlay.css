@@ -325,22 +325,46 @@
   padding: 14px 16px 13px;
 }
 
-/* Real Step-by-Step Agent Trace */
+.rp-anim-in {
+  animation: rp-fade-up 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes rp-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes rp-shimmer {
+  0% { background-position: 180% 0; }
+  100% { background-position: -80% 0; }
+}
+
+@keyframes rp-pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+@keyframes rp-bar-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Real Step-by-Step Agent Trace — minimal & animated */
 .rp-trace-box {
-  padding: 16px 16px 15px;
+  padding: 16px 16px 14px;
 }
 
 .rp-scan-hero {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 13px;
 }
 
 .rp-scan-orbit {
   position: relative;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -350,10 +374,10 @@
 .rp-scan-ring {
   position: absolute;
   inset: 0;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   color: var(--rp-accent);
-  animation: rp-spin 1.15s linear infinite;
+  animation: rp-spin 1.1s linear infinite;
 }
 
 .rp-scan-ring-bg {
@@ -361,8 +385,8 @@
 }
 
 .rp-scan-mascot {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   object-fit: contain;
   display: block;
 }
@@ -371,13 +395,23 @@
   min-width: 0;
 }
 
+.rp-scan-kicker {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--rp-ink-3);
+}
+
 .rp-scan-title {
   display: block;
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 800;
   color: var(--rp-ink);
-  line-height: 1.25;
-  letter-spacing: -0.015em;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
 }
 
 .rp-scan-sub {
@@ -418,46 +452,48 @@
 
 .rp-trace-progress {
   position: relative;
-  height: 3px;
+  height: 2px;
   border-radius: 999px;
   background: var(--rp-rule);
   overflow: hidden;
-  margin-bottom: 12px;
+  margin-bottom: 13px;
 }
 
 .rp-trace-progress::after {
   content: "";
   position: absolute;
   inset: 0 auto 0 0;
-  width: 42%;
+  width: 40%;
   border-radius: 999px;
-  background: var(--rp-accent);
-  animation: rp-sweep 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  background: linear-gradient(90deg, transparent, var(--rp-accent), transparent);
+  animation: rp-sweep 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 @keyframes rp-sweep {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(260%); }
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(280%); }
 }
 
 .rp-trace-list {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
 }
 
 .rp-step {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 9px;
   font-size: 12.5px;
-  line-height: 1.4;
+  line-height: 1.3;
+  padding: 2px 0;
+  animation: rp-fade-up 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--i, 0) * 55ms);
 }
 
 .rp-step-icon {
   width: 16px;
   height: 16px;
-  margin-top: 1px;
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -465,13 +501,13 @@
 }
 
 .rp-step-icon svg {
-  width: 14px;
-  height: 14px;
+  width: 13.5px;
+  height: 13.5px;
 }
 
 .rp-step-dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--rp-rule-strong);
 }
@@ -498,54 +534,54 @@
   font-weight: 500;
 }
 
-.rp-step-detail {
-  display: block;
-  font-size: 12px;
+.rp-step-meta {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 500;
   color: var(--rp-ink-3);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-/* Collapsed audit trace summary toggle */
+/* Collapsed audit trace summary pill */
 .rp-trace-summary {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .rp-trace-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 6px 10px;
+  gap: 5px;
+  padding: 3px 9px 3px 7px;
   border: 1px solid var(--rp-rule);
-  border-radius: 8px;
-  background: var(--rp-subtle);
-  color: var(--rp-ink-2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--rp-ink-3);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
-  text-align: left;
-  transition: background 0.14s ease, color 0.14s ease;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
 .rp-trace-toggle:hover {
-  background: var(--rp-hover);
+  background: var(--rp-subtle);
+  border-color: var(--rp-rule-strong);
   color: var(--rp-ink);
 }
 
 .rp-trace-toggle svg.rp-check {
-  width: 13px;
-  height: 13px;
+  width: 12px;
+  height: 12px;
   color: var(--rp-ok);
   flex-shrink: 0;
 }
 
 .rp-trace-toggle svg.rp-chev {
-  width: 13px;
-  height: 13px;
-  margin-left: auto;
+  width: 12px;
+  height: 12px;
   color: var(--rp-ink-3);
-  transition: transform 0.16s ease;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .rp-trace-toggle[aria-expanded="true"] svg.rp-chev {
@@ -553,10 +589,15 @@
 }
 
 .rp-trace-details {
-  padding: 8px 10px 2px;
+  margin-top: 7px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--rp-subtle);
+  border: 1px solid var(--rp-rule);
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
+  animation: rp-fade-up 0.18s ease-out both;
 }
 
 .rp-trace-details.rp-is-hidden {
@@ -588,9 +629,11 @@
 }
 
 .rp-total-label {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--rp-ink-2);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--rp-ink-3);
 }
 
 .rp-total-val-row {
@@ -603,11 +646,37 @@
 }
 
 .rp-total-val {
-  font-size: 31px;
+  font-size: 32px;
   font-weight: 800;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.04em;
   color: var(--rp-ink);
   line-height: 1.05;
+}
+
+.rp-meta-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.rp-meta-chip {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--rp-subtle);
+  border: 1px solid var(--rp-rule);
+  color: var(--rp-ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rp-meta-chip.is-ok {
+  background: var(--rp-ok-soft);
+  border-color: var(--rp-ok-border);
+  color: var(--rp-ok);
+  font-weight: 700;
 }
 
 .rp-junk {
@@ -675,12 +744,14 @@
 /* Ratio Bar */
 .rp-cost-bar {
   display: flex;
-  height: 5px;
+  height: 4px;
   border-radius: 999px;
   overflow: hidden;
   background: var(--rp-rule);
   margin: 12px 0 2px;
   gap: 2px;
+  transform-origin: left center;
+  animation: rp-bar-grow 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .rp-cost-base {
@@ -724,22 +795,21 @@
 
 /* Insight Headline & Quote */
 .rp-headline {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
   margin-top: 12px;
   color: var(--rp-ink);
   letter-spacing: -0.015em;
-  line-height: 1.35;
+  line-height: 1.32;
 }
 
 .rp-voice-quote {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--rp-ink-2);
-  margin: 8px 0 0;
-  padding: 10px 12px;
-  background: var(--rp-subtle);
-  border-radius: 10px;
-  line-height: 1.54;
+  margin: 7px 0 0;
+  padding: 2px 0 2px 11px;
+  border-left: 2px solid var(--rp-rule-strong);
+  line-height: 1.52;
 }
 
 /* Humanized Tags */
@@ -1898,6 +1968,109 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.rp-deal-load-head {
+  margin-bottom: 11px;
+}
+.rp-deal-load-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--rp-ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.rp-deal-load-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--rp-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.rp-radar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--rp-subtle);
+  border: 1px solid var(--rp-rule);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--rp-ink-2);
+  white-space: nowrap;
+}
+.rp-radar-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--rp-accent);
+  animation: rp-pulse-dot 1.25s ease-in-out infinite;
+}
+.rp-deal-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--rp-rule);
+  background: var(--rp-subtle);
+}
+.rp-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rp-skel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rp-skel {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--rp-rule) 20%, rgba(148, 163, 184, 0.22) 50%, var(--rp-rule) 80%);
+  background-size: 260% 100%;
+  animation: rp-shimmer 1.35s ease-in-out infinite;
+}
+#rukpay-overlay.rp-dark .rp-skel {
+  background: linear-gradient(90deg, #1d212b 20%, #2a303e 50%, #1d212b 80%);
+  background-size: 260% 100%;
+}
+.rp-skel-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  flex: none;
+}
+.rp-skel-store {
+  width: 84px;
+  height: 12px;
+}
+.rp-skel-price {
+  margin-left: auto;
+  width: 52px;
+  height: 14px;
+}
+.rp-skel-line {
+  width: 88%;
+  height: 10px;
+}
+.rp-skel-tag {
+  width: 64px;
+  height: 9px;
+}
+.rp-skel-btn {
+  width: 96px;
+  height: 24px;
+  border-radius: 8px;
 }
 .rp-deal-loading {
   display: flex;

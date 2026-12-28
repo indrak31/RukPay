@@ -483,7 +483,7 @@
   }
 
   function renderTraceStepsHtml(steps) {
-    return steps.map((s) => {
+    return steps.map((s, idx) => {
       const cls = s.status === "done" ? "is-done" : s.status === "active" ? "is-active" : s.status === "warn" ? "is-warn" : "is-pending";
       const icon = s.status === "active"
         ? ICONS.spinner
@@ -492,7 +492,8 @@
           : s.status === "warn"
             ? ICONS.alert
             : '<span class="rp-step-dot" aria-hidden="true"></span>';
-      return `<div class="rp-step ${cls}"><span class="rp-step-icon">${icon}</span><div><span class="rp-step-title">${escapeHtml(s.title)}</span>${s.detail ? `<span class="rp-step-detail">${escapeHtml(s.detail)}</span>` : ""}</div></div>`;
+      const rightMeta = s.detail ? `<span class="rp-step-meta">${escapeHtml(s.detail)}</span>` : "";
+      return `<div class="rp-step ${cls}" style="--i:${idx}"><span class="rp-step-icon">${icon}</span><span class="rp-step-title">${escapeHtml(s.title)}</span>${rightMeta}</div>`;
     }).join("");
   }
 
@@ -505,18 +506,18 @@
     const mascotUrl = getMascotUrl(currentTheme);
     const body = el.querySelector("#rp-body");
     body.innerHTML = `
-      <div class="rp-trace-box">
+      <div class="rp-trace-box rp-anim-in">
         <div class="rp-scan-hero">
           <div class="rp-scan-orbit" aria-hidden="true">
             <svg class="rp-scan-ring" viewBox="0 0 44 44" fill="none">
-              <circle class="rp-scan-ring-bg" cx="22" cy="22" r="19" stroke-width="2.5"></circle>
-              <path d="M22 3a19 19 0 0 1 16.45 9.5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"></path>
+              <circle class="rp-scan-ring-bg" cx="22" cy="22" r="19" stroke-width="2"></circle>
+              <path d="M22 3a19 19 0 0 1 16.45 9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
             </svg>
             <img class="rp-scan-mascot" src="${mascotUrl}" alt="" />
           </div>
           <div class="rp-scan-copy">
-            <span class="rp-scan-title">Analyzing ${escapeHtml(cart.merchant)} cart…</span>
-            <span class="rp-scan-sub">Checking ${escapeHtml(formatInrPaise(cart.total_paise))} with Sarvam AI</span>
+            <span class="rp-scan-kicker">${escapeHtml(cart.merchant)}</span>
+            <span class="rp-scan-title">Checking ${escapeHtml(formatInrPaise(cart.total_paise))}</span>
           </div>
         </div>
         <div class="rp-trace-progress" aria-hidden="true"></div>
@@ -1372,14 +1373,36 @@
   }
 
   function cleanDealQuery(name) {
-    return String(name || "")
-      .replace(/\s*\.\.\.\s*$/g, "")
+    const base = String(name || "")
+      .replace(/\.{2,}.*$/g, "")
+      .replace(/….*$/g, "")
       .replace(/\([^)]{1,32}\)/g, " ")
       .replace(/\b(?:free delivery|best seller|assured|new launch|latest|limited time)\b/gi, " ")
       .replace(/[|,]+/g, " ")
       .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 72);
+      .replace(/[\s,;:\-–]+$/g, "")
+      .trim();
+    if (base.length <= 72) return base;
+    const cut = base.slice(0, 72);
+    const sp = cut.lastIndexOf(" ");
+    return (sp > 24 ? cut.slice(0, sp) : cut).replace(/[\s,;:\-–]+$/g, "").trim();
+  }
+
+  function renderDealSkeletons(count = 2) {
+    return Array.from({ length: count }, () => `
+      <div class="rp-deal-skel" aria-hidden="true">
+        <div class="rp-skel-row">
+          <span class="rp-skel rp-skel-avatar"></span>
+          <span class="rp-skel rp-skel-store"></span>
+          <span class="rp-skel rp-skel-price"></span>
+        </div>
+        <span class="rp-skel rp-skel-line"></span>
+        <div class="rp-skel-foot">
+          <span class="rp-skel rp-skel-tag"></span>
+          <span class="rp-skel rp-skel-btn"></span>
+        </div>
+      </div>
+    `).join("");
   }
 
   const dealCache = new Map();
@@ -1468,14 +1491,15 @@
       el.querySelector("#rp-footer")?.classList.add("rp-is-hidden");
       const sourcePill = el.querySelector("#rp-source-pill");
       if (sourcePill) { sourcePill.textContent = "Deal Radar"; sourcePill.className = "rp-source-pill rp-source-live"; }
-      el.querySelector("#rp-body").innerHTML = `<div class="rp-main">
-        <div class="rp-headline" style="font-size:13px;">${escapeHtml(cleanQ)}</div>
-        <div class="rp-muted" style="margin:3px 0 12px;">${escapeHtml(prod.merchant)} · ${formatInrPaise(prod.price_paise)}</div>
-        <div class="rp-deal-loading">
-          <span class="rp-deal-spinner" aria-hidden="true"></span>
-          <span>Finding same product on cheaper Indian stores…</span>
+      el.querySelector("#rp-body").innerHTML = `<div class="rp-main rp-deal-shell rp-anim-in">
+        <div class="rp-deal-load-head">
+          <div class="rp-deal-load-title">${escapeHtml(cleanQ)}</div>
+          <div class="rp-deal-load-meta">
+            <span>${escapeHtml(prod.merchant)} · ${formatInrPaise(prod.price_paise)}</span>
+            <span class="rp-radar-pill"><span class="rp-radar-dot" aria-hidden="true"></span>Scanning</span>
+          </div>
         </div>
-        <div class="rp-muted" style="margin-top:8px;font-size:11px;">Only citation-verified direct product links — zero fake prices.</div>
+        <div class="rp-deals-list">${renderDealSkeletons(2)}</div>
       </div>`;
     }
 
@@ -1585,7 +1609,7 @@
           }
           if (findBtn) { findBtn.disabled = true; findBtn.textContent = "Searching other stores…"; }
           dealsOut.style.display = "flex";
-          dealsOut.innerHTML = `<div class="rp-deal-loading"><span class="rp-deal-spinner" aria-hidden="true"></span><span>Finding same product on cheaper stores…</span></div>`;
+          dealsOut.innerHTML = renderDealSkeletons(1);
           chrome.runtime.sendMessage(
             {
               type: "FIND_CHEAPER_DEALS",
@@ -1652,32 +1676,32 @@
     const grossPaise = Math.max(1, itemsPaise + Math.max(0, remainingPaise));
     const basePct = Math.max(0, Math.min(100, Math.round((itemsPaise / grossPaise) * 100)));
     const extraPct = remainingPaise > 0 ? Math.max(5, 100 - basePct) : 0;
-    const metaParts = [`Items ${formatInrPaise(itemsPaise)}`];
-    if (remainingPaise > 0) metaParts.push(`Charges ${formatInrPaise(remainingPaise)}`);
-    if (discountsPaise > 0) metaParts.push(`Discount −${formatInrPaise(discountsPaise)}`);
+    const chipParts = [`<span class="rp-meta-chip">Items ${formatInrPaise(itemsPaise)}</span>`];
+    if (remainingPaise > 0) chipParts.push(`<span class="rp-meta-chip">Fees ${formatInrPaise(remainingPaise)}</span>`);
+    if (discountsPaise > 0) chipParts.push(`<span class="rp-meta-chip is-ok">−${formatInrPaise(discountsPaise)}</span>`);
     const quoteText = String(a.voice_script || a.smart_move || "").trim();
-    const durationLabel = lastAuditDurationMs > 0 ? `Audited in ${(lastAuditDurationMs / 1000).toFixed(1)}s` : "Audit complete";
+    const durationLabel = lastAuditDurationMs > 0 ? `${(lastAuditDurationMs / 1000).toFixed(1)}s` : "Done";
 
     body.innerHTML = `
-      <div class="rp-main">
+      <div class="rp-main rp-anim-in">
         ${lastAuditSteps.length ? `
           <div class="rp-trace-summary">
             <button type="button" id="rp-trace-toggle" class="rp-trace-toggle" aria-expanded="${traceExpanded ? "true" : "false"}">
-              ${ICONS.check}<span>${escapeHtml(durationLabel)} · View steps</span>${ICONS.chev}
+              ${ICONS.check}<span>${escapeHtml(durationLabel)} · Steps</span>${ICONS.chev}
             </button>
             <div id="rp-trace-details" class="rp-trace-details ${traceExpanded ? "" : "rp-is-hidden"}">${renderTraceStepsHtml(lastAuditSteps)}</div>
           </div>` : ""}
         <div class="rp-score-row">
           <div class="rp-total-col">
-            <div class="rp-total-label">${escapeHtml(data.merchant)} bill</div>
+            <div class="rp-total-label">${escapeHtml(data.merchant)}</div>
             <div class="rp-total-val-row"><span class="rp-total-val">${formatInrPaise(beforePaise)}</span></div>
-            <div class="rp-sub">${metaParts.map(escapeHtml).join(" · ")}</div>
+            <div class="rp-meta-chips">${chipParts.join("")}</div>
           </div>
           <div class="rp-risk-badge ${badgeClass}"><span class="rp-risk-num">${risk}</span><span class="rp-risk-lvl">${escapeHtml(levelLabel)}</span></div>
         </div>
         <div class="rp-cost-bar" aria-hidden="true"><span class="rp-cost-base" style="width:${basePct}%"></span>${extraPct > 0 ? `<span class="rp-cost-extra" style="width:${extraPct}%"></span>` : ""}</div>
-        <div class="rp-headline">${escapeHtml(a.headline || "Checkout review ready")}</div>
-        ${quoteText ? `<p class="rp-voice-quote">“${escapeHtml(quoteText)}”</p>` : ""}
+        <div class="rp-headline">${escapeHtml(a.headline || "Review ready")}</div>
+        ${quoteText ? `<p class="rp-voice-quote">${escapeHtml(quoteText)}</p>` : ""}
         ${tacticsHtml ? `<div class="rp-tags">${tacticsHtml}</div>` : ""}
         <div id="rp-compare" class="rp-compare" style="display:none;"></div>
         <div id="rp-confirm-box" class="rp-translated" style="display:none;"></div>
@@ -1842,9 +1866,9 @@
     const chargeWord = feeCount === 1 ? "charge" : "charges";
     const startedAt = performance.now();
     renderAnalyzing(cart, [
-      { title: "Read visible bill", detail: `${cart.merchant} · ${feeCount} ${chargeWord} · ${formatInrPaise(cart.total_paise)}`, status: "done" },
-      { title: "Audit fees & risk", detail: "Waiting for Sarvam 105B…", status: "active" },
-      { title: "Prepare voice alert", detail: "Queued for Bulbul TTS", status: "pending" }
+      { title: "Bill read", detail: formatInrPaise(cart.total_paise), status: "done" },
+      { title: "Auditing fees", detail: "", status: "active" },
+      { title: "Voice alert", detail: "", status: "pending" }
     ]);
 
     chrome.runtime.sendMessage({
@@ -1869,9 +1893,9 @@
       const a = data.analysis || {};
       const audioOk = Boolean(data.audio?.audio_base64);
       lastAuditSteps = [
-        { title: "Read visible bill", detail: `${cart.merchant} · ${feeCount} ${chargeWord} · ${formatInrPaise(cart.total_paise)}`, status: "done" },
-        { title: "Audited fees & risk", detail: `${a.model || "sarvam-105b"} · Risk ${Number.isFinite(a.risk_score) ? a.risk_score : "—"}`, status: "done" },
-        { title: audioOk ? "Voice alert ready" : "Voice alert skipped", detail: audioOk ? `${data.audio.model || "bulbul"} · ${data.audio.speaker || currentLanguage}` : (data.audio_error || "No audio returned"), status: audioOk ? "done" : "warn" }
+        { title: "Bill read", detail: formatInrPaise(cart.total_paise), status: "done" },
+        { title: "Fees audited", detail: Number.isFinite(a.risk_score) ? `Risk ${a.risk_score}` : "Done", status: "done" },
+        { title: audioOk ? "Voice ready" : "Voice skipped", detail: audioOk ? (data.audio.speaker || currentLanguage) : "", status: audioOk ? "done" : "warn" }
       ];
       renderResult(data, cart);
     });

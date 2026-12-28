@@ -612,7 +612,7 @@ function receipt(cart) {
   const renderFeeRow = (f) =>
     `<div class="charge">${row(f.label, signed(f.amount_paise))}${
       f.target
-        ? `<button class="locate" data-show="${escapeHtml(f.target)}" aria-label="Show ${escapeHtml(f.label)} in store">Show in store</button>`
+        ? `<button class="locate" data-show="${escapeHtml(f.target)}" aria-label="Show ${escapeHtml(f.label)} in store">Show</button>`
         : ""
     }</div>`;
 
@@ -637,25 +637,24 @@ function receipt(cart) {
     </div>
     <div id="bill-status" class="fine" role="status"></div>
     <div class="due"><span>Order total</span><strong>${formatPaise(cart.total)}</strong></div>
-    ${changes.length ? `<section class="changes" role="status"><b>What changed?</b><p>${escapeHtml(changes.join(" · "))}</p></section>` : ""}
+    ${changes.length ? `<section class="changes" role="status"><b>What changed</b><p>${escapeHtml(changes.join(" · "))}</p></section>` : ""}
 
-    <h3>In your cart</h3>
-    ${rows || '<p class="fine">Product names aren’t visible in this layout. Review them in the store.</p>'}
+    ${rows ? `<h3>In your cart</h3>${rows}` : ""}
 
     <h3>Bill X-Ray</h3>
     ${cart.subtotal != null ? row("Item subtotal", formatPaise(cart.subtotal)) : ""}
-    ${cart.computed != null && cart.subtotal == null ? row("Calculated item total", signed(cart.computed)) : ""}
-    ${cart.computed != null && cart.subtotal != null && cart.computed !== cart.subtotal ? row("Item subtotal difference", signed(cart.subtotal - cart.computed)) : ""}
+    ${cart.computed != null && cart.subtotal == null ? row("Items total", signed(cart.computed)) : ""}
+    ${cart.computed != null && cart.subtotal != null && cart.computed !== cart.subtotal ? row("Subtotal diff", signed(cart.subtotal - cart.computed)) : ""}
 
-    ${mandatoryFees.length ? `<div class="xray-group"><div class="xray-group-label">Mandatory charges</div>${mandatoryFees.map(renderFeeRow).join("")}</div>` : ""}
+    ${mandatoryFees.length ? `<div class="xray-group"><div class="xray-group-label">Charges</div>${mandatoryFees.map(renderFeeRow).join("")}</div>` : ""}
     ${taxFees.length ? `<div class="xray-group"><div class="xray-group-label">Taxes</div>${taxFees.map(renderFeeRow).join("")}</div>` : ""}
-    ${optionalFees.length ? `<div class="xray-group"><div class="xray-group-label">Optional / user-selected extras</div>${optionalFees.map(renderFeeRow).join("")}</div>` : ""}
-    ${discountFees.length ? `<div class="xray-group"><div class="xray-group-label">Coupons &amp; discounts</div>${discountFees.map(renderFeeRow).join("")}</div>` : ""}
-    ${!cart.fees.length ? '<p class="fine">No individual charges identified.</p>' : ""}
-    ${gap ? row("Unexplained difference", signed(gap)) : ""}
-    ${summary?.confirmedRemovablePaise > 0 ? row("Possible revised total", formatPaise(summary.revisedPaise)) : ""}
+    ${optionalFees.length ? `<div class="xray-group"><div class="xray-group-label">Optional extras</div>${optionalFees.map(renderFeeRow).join("")}</div>` : ""}
+    ${discountFees.length ? `<div class="xray-group is-discount"><div class="xray-group-label">Discounts</div>${discountFees.map(renderFeeRow).join("")}</div>` : ""}
+    ${!cart.fees.length ? '<p class="fine">No extra charges detected.</p>' : ""}
+    ${gap ? row("Difference", signed(gap)) : ""}
+    ${summary?.confirmedRemovablePaise > 0 ? row("Revised total", formatPaise(summary.revisedPaise)) : ""}
 
-    <p class="fine">Read-only snapshot. Change quantities and add-ons in the store. Check the final total there.</p>
+    <p class="fine xray-foot">Read-only · Edit cart in store</p>
 
     <form id="limit-form">
       <label for="limit">Check my budget</label>
@@ -3832,14 +3831,19 @@ const spDealCache = new Map();
 const spAutoSearched = new Set();
 
 function cleanSpDealQuery(name) {
-  return String(name || "")
-    .replace(/\s*\.\.\.\s*$/g, "")
+  const base = String(name || "")
+    .replace(/\.{2,}.*$/g, "")
+    .replace(/….*$/g, "")
     .replace(/\([^)]{1,32}\)/g, " ")
     .replace(/\b(?:free delivery|best seller|assured|new launch|latest|limited time)\b/gi, " ")
     .replace(/[|,]+/g, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 72);
+    .replace(/[\s,;:\-–]+$/g, "")
+    .trim();
+  if (base.length <= 72) return base;
+  const cut = base.slice(0, 72);
+  const sp = cut.lastIndexOf(" ");
+  return (sp > 24 ? cut.slice(0, sp) : cut).replace(/[\s,;:\-–]+$/g, "").trim();
 }
 
 function runSidepanelDealRadar(btn, outBox, query, merchant, currentPaise) {
