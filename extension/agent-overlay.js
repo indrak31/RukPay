@@ -1278,59 +1278,135 @@
       .join("");
   }
 
-  function runProductDealSearch(prod) {
+  function cleanDealQuery(name) {
+    return String(name || "")
+      .replace(/\s*\.\.\.\s*$/g, "")
+      .replace(/\([^)]{1,32}\)/g, " ")
+      .replace(/\b(?:free delivery|best seller|assured|new launch|latest|limited time)\b/gi, " ")
+      .replace(/[|,]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 95);
+  }
+
+  const dealCache = new Map();
+  const autoDealChecked = new Set();
+
+  function runProductDealSearch(prod, { autoPopup = false } = {}) {
     if (!prod?.name) return;
+    const cleanQ = cleanDealQuery(prod.name) || prod.name;
+    const mySig = `prod:${prod.merchant}:${cleanQ}:${prod.price_paise}`;
+    const cached = dealCache.get(mySig);
+
+    const renderDealsIntoBody = (data) => {
+      const el = ensureOverlay();
+      el.classList.remove("rp-hidden");
+      el.querySelector("#rp-composer")?.classList.add("rp-is-hidden");
+      el.querySelector("#rp-footer")?.classList.add("rp-is-hidden");
+      const sourcePill = el.querySelector("#rp-source-pill");
+      if (sourcePill) { sourcePill.textContent = "Deal Radar"; sourcePill.className = "rp-source-pill rp-source-live"; }
+      const body = el.querySelector("#rp-body");
+      const deals = data.deals || [];
+      const saving = Number(data.cheapest_saving_paise) || 0;
+      const headText = saving > 0
+        ? `Same product ₹${Math.round(saving / 100)} cheaper found`
+        : deals.length > 0
+          ? `${deals.length} matching listing${deals.length === 1 ? "" : "s"} found`
+          : "Looks like the lowest verified price";
+      body.innerHTML = `<div class="rp-main">
+        <div class="rp-headline" style="font-size:13.5px;margin-bottom:2px;">${escapeHtml(headText)}</div>
+        <div class="rp-muted" style="margin-bottom:10px;">Here: ${escapeHtml(prod.merchant)} · ${formatInrPaise(prod.price_paise)} · tap a card to open &amp; add to cart</div>
+        <div class="rp-deals-list">${renderDealsMarkup(deals, prod.price_paise)}</div>
+        <div class="rp-muted" style="margin-top:8px;font-size:11px;">Live verified links only via Sarvam Cowork. Prices may change at checkout.</div>
+      </div>`;
+    };
+
+    if (cached) {
+      lastSig = mySig;
+      if (autoPopup) {
+        const meta = overlayEl?.querySelector("#rp-launcher-meta");
+        const btnSpan = overlayEl?.querySelector("#rp-check-cart-btn span");
+        if (cached.cheapest_saving_paise > 0) {
+          const top = cached.deals[0];
+          if (meta) meta.textContent = `${top.store} ${formatInrPaise(top.price_paise)} (−${formatInrPaise(cached.cheapest_saving_paise)})`;
+          if (btnSpan) btnSpan.textContent = "View deal";
+          setExpanded(true);
+          renderDealsIntoBody(cached);
+        } else {
+          if (meta) meta.textContent = `${prod.merchant} · Best price`;
+          if (btnSpan) btnSpan.textContent = "See matches";
+        }
+      } else {
+        setExpanded(true);
+        renderDealsIntoBody(cached);
+      }
+      return;
+    }
+
+    lastSig = mySig;
     const el = ensureOverlay();
     el.classList.remove("rp-hidden");
-    el.querySelector("#rp-composer")?.classList.add("rp-is-hidden");
-    el.querySelector("#rp-footer")?.classList.add("rp-is-hidden");
-    const sourcePill = el.querySelector("#rp-source-pill");
-    if (sourcePill) { sourcePill.textContent = "Deal Radar"; sourcePill.className = "rp-source-pill rp-source-live"; }
-    const body = el.querySelector("#rp-body");
-    const mySig = `prod:${prod.merchant}:${prod.name}:${prod.price_paise}`;
-    lastSig = mySig;
-    body.innerHTML = `<div class="rp-main">
-      <div class="rp-headline" style="font-size:13px;">${escapeHtml(prod.name)}</div>
-      <div class="rp-muted" style="margin:3px 0 12px;">${escapeHtml(prod.merchant)} · ${formatInrPaise(prod.price_paise)}</div>
-      <div class="rp-deal-loading">
-        <span class="rp-deal-spinner" aria-hidden="true"></span>
-        <span>Searching other Indian stores via Sarvam Cowork…</span>
-      </div>
-      <div class="rp-muted" style="margin-top:8px;font-size:11px;">Only citation-verified product links are shown — zero fake prices.</div>
-    </div>`;
+    const meta = el.querySelector("#rp-launcher-meta");
+    const btnSpan = el.querySelector("#rp-check-cart-btn span");
+    if (autoPopup) {
+      if (meta) meta.textContent = `Checking other stores…`;
+      if (btnSpan) btnSpan.textContent = "Searching…";
+    } else {
+      el.querySelector("#rp-composer")?.classList.add("rp-is-hidden");
+      el.querySelector("#rp-footer")?.classList.add("rp-is-hidden");
+      const sourcePill = el.querySelector("#rp-source-pill");
+      if (sourcePill) { sourcePill.textContent = "Deal Radar"; sourcePill.className = "rp-source-pill rp-source-live"; }
+      el.querySelector("#rp-body").innerHTML = `<div class="rp-main">
+        <div class="rp-headline" style="font-size:13px;">${escapeHtml(cleanQ)}</div>
+        <div class="rp-muted" style="margin:3px 0 12px;">${escapeHtml(prod.merchant)} · ${formatInrPaise(prod.price_paise)}</div>
+        <div class="rp-deal-loading">
+          <span class="rp-deal-spinner" aria-hidden="true"></span>
+          <span>Finding same product on cheaper Indian stores…</span>
+        </div>
+        <div class="rp-muted" style="margin-top:8px;font-size:11px;">Only citation-verified direct product links — zero fake prices.</div>
+      </div>`;
+    }
 
     chrome.runtime.sendMessage(
       {
         type: "FIND_CHEAPER_DEALS",
-        query: prod.name,
+        query: cleanQ,
         current_merchant: prod.merchant,
         current_price_paise: prod.price_paise,
       },
       (resp) => {
         if (lastSig !== mySig) return;
         if (chrome.runtime.lastError || !resp?.ok) {
+          if (autoPopup) {
+            if (meta) meta.textContent = `${prod.merchant} · ${formatInrPaise(prod.price_paise)}`;
+            if (btnSpan) btnSpan.textContent = "Find cheaper";
+            return;
+          }
+          const body = el.querySelector("#rp-body");
           body.innerHTML = `<div class="rp-main">
             <div class="rp-err-title">Price lookup unavailable</div>
             <div class="rp-err-msg">${escapeHtml(resp?.error || "Could not reach backend.")}</div>
             <button type="button" id="rp-deal-retry" class="rp-btn rp-btn-ghost" style="margin-top:10px;width:100%;">Retry search</button>
           </div>`;
-          body.querySelector("#rp-deal-retry")?.addEventListener("click", () => runProductDealSearch(prod));
+          body.querySelector("#rp-deal-retry")?.addEventListener("click", () => runProductDealSearch(prod, { autoPopup: false }));
           return;
         }
         const data = resp.data || {};
-        const deals = data.deals || [];
+        dealCache.set(mySig, data);
         const saving = Number(data.cheapest_saving_paise) || 0;
-        const headText = saving > 0
-          ? `Cheaper option found — save up to ${formatInrPaise(saving)}`
-          : deals.length > 0
-            ? `${deals.length} matching listing${deals.length === 1 ? "" : "s"} found`
-            : "No cheaper verified listing found";
-        body.innerHTML = `<div class="rp-main">
-          <div class="rp-headline" style="font-size:13.5px;margin-bottom:2px;">${escapeHtml(headText)}</div>
-          <div class="rp-muted" style="margin-bottom:10px;">Here: ${escapeHtml(prod.merchant)} · ${formatInrPaise(prod.price_paise)}${data.cached ? " · cached" : ""}</div>
-          <div class="rp-deals-list">${renderDealsMarkup(deals, prod.price_paise)}</div>
-          <div class="rp-muted" style="margin-top:8px;font-size:11px;">Prices from live web search may change at checkout. Tap a card to open that store.</div>
-        </div>`;
+        const deals = data.deals || [];
+        if (autoPopup && saving <= 0 && !isExpanded) {
+          if (meta) meta.textContent = deals.length ? `${deals.length} checked · Best here` : `${prod.merchant} · ${formatInrPaise(prod.price_paise)}`;
+          if (btnSpan) btnSpan.textContent = deals.length ? "See matches" : "Find cheaper";
+          return;
+        }
+        if (saving > 0) {
+          const top = deals[0];
+          if (meta) meta.textContent = `${top.store} ${formatInrPaise(top.price_paise)} (−${formatInrPaise(saving)})`;
+          if (btnSpan) btnSpan.textContent = "View deal";
+        }
+        setExpanded(true);
+        renderDealsIntoBody(data);
       },
     );
   }
@@ -1383,29 +1459,56 @@
         });
         const findBtn = box.querySelector("#rp-find-deals-btn");
         const dealsOut = box.querySelector("#rp-inline-deals");
-        findBtn?.addEventListener("click", () => {
-          findBtn.disabled = true;
-          findBtn.textContent = "Searching Indian stores…";
+        const runInlineCartSearch = () => {
+          const cleanQ = cleanDealQuery(firstItem) || firstItem;
+          const ck = `cart:${data.merchant}:${cleanQ}:${currentPaise}`;
+          if (dealCache.has(ck)) {
+            const cached = dealCache.get(ck);
+            dealsOut.style.display = "flex";
+            dealsOut.innerHTML = renderDealsMarkup(cached.deals || [], currentPaise);
+            if (findBtn) findBtn.textContent = cached.cheapest_saving_paise > 0 ? `Cheaper found — save ${formatInrPaise(cached.cheapest_saving_paise)}` : "Refresh deals";
+            return;
+          }
+          if (findBtn) { findBtn.disabled = true; findBtn.textContent = "Searching other stores…"; }
           dealsOut.style.display = "flex";
-          dealsOut.innerHTML = `<div class="rp-deal-loading"><span class="rp-deal-spinner" aria-hidden="true"></span><span>Finding verified links via Sarvam Cowork…</span></div>`;
+          dealsOut.innerHTML = `<div class="rp-deal-loading"><span class="rp-deal-spinner" aria-hidden="true"></span><span>Finding same product on cheaper stores…</span></div>`;
           chrome.runtime.sendMessage(
             {
               type: "FIND_CHEAPER_DEALS",
-              query: firstItem,
+              query: cleanQ,
               current_merchant: data.merchant,
               current_price_paise: currentPaise,
             },
             (dr) => {
-              findBtn.disabled = false;
-              findBtn.textContent = "Refresh deals";
+              if (findBtn) findBtn.disabled = false;
               if (chrome.runtime.lastError || !dr?.ok) {
+                if (findBtn) findBtn.textContent = "Retry cheaper search";
                 dealsOut.innerHTML = `<div class="rp-deal-empty">${escapeHtml(dr?.error || "Could not search deals right now.")}</div>`;
                 return;
               }
-              dealsOut.innerHTML = renderDealsMarkup(dr.data?.deals || [], currentPaise);
+              const dd = dr.data || {};
+              dealCache.set(ck, dd);
+              if (findBtn) {
+                findBtn.textContent = dd.cheapest_saving_paise > 0
+                  ? `Cheaper found — save ${formatInrPaise(dd.cheapest_saving_paise)}`
+                  : "Refresh deals";
+              }
+              dealsOut.innerHTML = renderDealsMarkup(dd.deals || [], currentPaise);
+              if (dd.deals?.length) {
+                // Hide noisy generic search chips once real direct product cards are visible
+                box.querySelector(".rp-compare-links")?.remove();
+              }
             },
           );
-        });
+        };
+        findBtn?.addEventListener("click", runInlineCartSearch);
+        if (firstItem && firstItem.length >= 3) {
+          const autoKey = `cart:${data.merchant}:${cleanDealQuery(firstItem)}:${currentPaise}`;
+          if (!autoDealChecked.has(autoKey)) {
+            autoDealChecked.add(autoKey);
+            runInlineCartSearch();
+          }
+        }
       },
     );
   }
@@ -1560,7 +1663,8 @@
       activeCart = null;
       const prod = readLiveProduct();
       if (prod && !isExpanded) {
-        const pSig = `prod:${prod.merchant}:${prod.name}:${prod.price_paise}`;
+        const cleanQ = cleanDealQuery(prod.name) || prod.name;
+        const pSig = `prod:${prod.merchant}:${cleanQ}:${prod.price_paise}`;
         if (dismissedForSig === pSig) {
           overlayEl?.classList.add("rp-hidden");
           return;
@@ -1571,6 +1675,10 @@
         if (meta) meta.textContent = `${prod.merchant} · ${formatInrPaise(prod.price_paise)}`;
         const btnSpan = el.querySelector("#rp-check-cart-btn span");
         if (btnSpan) btnSpan.textContent = "Find cheaper";
+        if (!autoDealChecked.has(pSig)) {
+          autoDealChecked.add(pSig);
+          runProductDealSearch(prod, { autoPopup: true });
+        }
         return;
       }
       if (!prod) {

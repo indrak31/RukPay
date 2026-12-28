@@ -74,7 +74,7 @@
         continue;
       }
       const title = [...row.querySelectorAll(nameSel)].find((el) => A.isVisible(el) && A.visibleText(el));
-      const name = A.safeText(A.visibleText(title), 120);
+      const name = (A.cleanProductTitle || A.safeText)(A.visibleText(title), 120);
       if (!name) continue;
       const qtyEl = row.querySelector(
         'select[name*="quantity" i],input[name*="quantity" i],[data-testid*="quantity" i],.a-dropdown-prompt,[class*="quantity" i]',
@@ -111,7 +111,7 @@
       const linkSeen = new Set();
       for (const link of area.querySelectorAll('a[href*="/p/"],a[href*="/dp/"]')) {
         if (!A.isVisible(link) || linkSeen.has(link)) continue;
-        const name = A.safeText(A.visibleText(link), 120);
+        const name = (A.cleanProductTitle || A.safeText)(A.visibleText(link), 120);
         if (!name || name.length < 4) continue;
         let card = link.parentElement;
         for (let depth = 0; card && depth < 8; depth += 1) {

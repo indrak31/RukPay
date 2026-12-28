@@ -76,6 +76,18 @@
     return registry.find((a) => a.name === "Generic") || null;
   }
 
+  function cleanProductTitle(str, maxLen = 140) {
+    const s = String(str || "").trim().replace(/\s+/g, " ");
+    if (!s || /@|\d{10}/.test(s)) return "";
+    // Remove leading/trailing currency tokens & ellipsis noise rather than dropping long Amazon/Flipkart titles
+    const stripped = s.replace(/\s*\.\.\.\s*$/, "").replace(/\s*₹\s*[\d,.]+/g, "").trim();
+    if (stripped.length < 3) return "";
+    if (stripped.length <= maxLen) return stripped;
+    const cut = stripped.slice(0, maxLen);
+    const sp = cut.lastIndexOf(" ");
+    return (sp > 40 ? cut.slice(0, sp) : cut).trim();
+  }
+
   function readProductFallback(adapter) {
     const titleSels = (adapter.productTitleSelectors || []).concat([
       'h1[itemprop="name"]',
@@ -95,9 +107,9 @@
     ]);
     let title = "";
     for (const sel of titleSels) {
-      const el = [...document.querySelectorAll(sel)].find((n) => isVisible(n) && safeText(visibleText(n), 140));
+      const el = [...document.querySelectorAll(sel)].find((n) => isVisible(n) && cleanProductTitle(visibleText(n), 140));
       if (el) {
-        title = safeText(visibleText(el), 140);
+        title = cleanProductTitle(visibleText(el), 140);
         break;
       }
     }
@@ -126,6 +138,7 @@
     visibleText,
     parseSingleMoney,
     safeText,
+    cleanProductTitle,
     registerAdapter,
     matchAdapter,
     getGenericAdapter,
