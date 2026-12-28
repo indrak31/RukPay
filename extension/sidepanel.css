@@ -3067,8 +3067,12 @@ html[data-theme="dark"] .lv-action-chip:hover:not(:disabled) {
   max-height: 360px;
   overflow-y: auto;
   padding-right: 3px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .sp-deals-box {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+  }
 }
 .sp-deals-box::-webkit-scrollbar {
   width: 5px;
@@ -3124,10 +3128,30 @@ html[data-theme="dark"] .lv-action-chip:hover:not(:disabled) {
   gap: 8px;
   min-width: 0;
 }
+.sp-store-logo-wrap {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  padding: 3px;
+  background: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.1), 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.sp-store-logo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  border-radius: 4px;
+}
 .sp-store-badge {
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 8px;
   display: inline-flex;
   align-items: center;

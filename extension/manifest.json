@@ -39,7 +39,9 @@
         "icons/rukpay-wordmark-light.png",
         "icons/rukpay-wordmark-dark.png",
         "icons/mascot-light.png",
-        "icons/mascot-dark.png"
+        "icons/mascot-dark.png",
+        "stores/*.png",
+        "stores/*.jpg"
       ],
       "matches": [
         "http://localhost/*",

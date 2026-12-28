@@ -3758,6 +3758,72 @@ function cleanSpDealNote(raw) {
   return (sp > 16 ? cut.slice(0, sp) : cut).replace(/[\s,;:\-–·]+$/, "");
 }
 
+const SP_STORE_LOGO_FILES = [
+  ["nykaa fashion", "stores/nykaafashion.jpg"],
+  ["nykaafashion", "stores/nykaafashion.jpg"],
+  ["nykaa", "stores/nykaa.png"],
+  ["bigbasket", "stores/bigbasket.png"],
+  ["amazon", "stores/amazon.png"],
+  ["flipkart", "stores/flipkart.png"],
+  ["zepto", "stores/zepto.png"],
+  ["blinkit", "stores/blinkit.png"],
+  ["swiggy", "stores/swiggy.png"],
+  ["zomato", "stores/zomato.png"],
+  ["myntra", "stores/myntra.png"],
+  ["reliance", "stores/reliancedigital.png"],
+  ["croma", "stores/croma.png"],
+  ["tata cliq", "stores/tatacliq.jpg"],
+  ["tatacliq", "stores/tatacliq.jpg"],
+  ["tata neu", "stores/tataneu.png"],
+  ["tataneu", "stores/tataneu.png"],
+  ["meesho", "stores/meesho.png"],
+  ["jiomart", "stores/jiomart.png"],
+  ["ajio", "stores/ajio.png"],
+  ["1mg", "stores/1mg.jpg"],
+  ["pharmeasy", "stores/pharmeasy.jpg"],
+  ["netmeds", "stores/netmeds.png"],
+  ["apollo", "stores/apollo247.png"],
+  ["vijay", "stores/vijaysales.jpg"],
+  ["snapdeal", "stores/snapdeal.png"],
+  ["firstcry", "stores/firstcry.png"],
+  ["lenskart", "stores/lenskart.png"],
+  ["purplle", "stores/purplle.jpg"],
+  ["bewakoof", "stores/bewakoof.png"],
+  ["dmart", "stores/dmart.jpg"],
+];
+
+function getSpStoreLogoUrl(storeName) {
+  const low = String(storeName || "").toLowerCase();
+  for (const [key, rel] of SP_STORE_LOGO_FILES) {
+    if (low.includes(key)) return rel;
+  }
+  return "";
+}
+
+function makeSpStoreAvatar(storeName) {
+  const badge = spStoreBadgeMeta(storeName);
+  const logoSrc = getSpStoreLogoUrl(storeName);
+  if (logoSrc) {
+    const wrap = makeEl("span", "sp-store-logo-wrap");
+    const img = document.createElement("img");
+    img.className = "sp-store-logo";
+    img.src = logoSrc;
+    img.alt = "";
+    img.decoding = "async";
+    img.addEventListener("error", () => {
+      wrap.className = "sp-store-badge";
+      wrap.style.background = badge.bg;
+      wrap.textContent = badge.code;
+    }, { once: true });
+    wrap.appendChild(img);
+    return wrap;
+  }
+  const badgeEl = makeEl("span", "sp-store-badge", badge.code);
+  badgeEl.style.background = badge.bg;
+  badgeEl.setAttribute("aria-hidden", "true");
+  return badgeEl;
+}
+
 function renderSidepanelDeals(outBox, deals, currentPaise) {
   if (!outBox) return;
   outBox.replaceChildren();
@@ -3772,7 +3838,6 @@ function renderSidepanelDeals(outBox, deals, currentPaise) {
     if (!href) return;
     const isBest = idx === bestIdx;
     const storeName = d.store || "Store";
-    const badge = spStoreBadgeMeta(storeName);
 
     const a = document.createElement("a");
     a.className = `sp-deal-card${d.cheaper ? " is-cheaper" : ""}${isBest ? " is-best" : ""}`;
@@ -3782,21 +3847,27 @@ function renderSidepanelDeals(outBox, deals, currentPaise) {
 
     const top = makeEl("div", "sp-deal-top");
     const brand = makeEl("div", "sp-deal-brand");
-    const badgeEl = makeEl("span", "sp-store-badge", badge.code);
-    badgeEl.style.background = badge.bg;
-    badgeEl.setAttribute("aria-hidden", "true");
+    const avatarEl = makeSpStoreAvatar(storeName);
     const brandText = makeEl("div", "sp-deal-brand-text");
     brandText.appendChild(makeEl("span", "sp-deal-store", storeName));
-    if (isBest) brandText.appendChild(makeEl("span", "sp-deal-best-tag", "Best deal"));
-    brand.append(badgeEl, brandText);
 
+    let isMeaningful = false;
     const priceCol = makeEl("div", "sp-deal-price-col");
     priceCol.appendChild(makeEl("strong", "sp-deal-price", Number.isFinite(d.price_paise) ? formatPaise(d.price_paise) : "Check price"));
     if (d.cheaper && Number.isFinite(d.diff_paise) && d.diff_paise > 0) {
       const pct = Number.isFinite(currentPaise) && currentPaise > 0
         ? Math.round((d.diff_paise / currentPaise) * 100)
         : 0;
-      priceCol.appendChild(makeEl("span", "sp-deal-save", `Save ${formatPaise(d.diff_paise)}${pct >= 1 ? ` · ${pct}%` : ""}`));
+      isMeaningful = d.diff_paise >= 1000 || pct >= 1;
+      priceCol.appendChild(
+        makeEl(
+          "span",
+          "sp-deal-save",
+          isMeaningful
+            ? `Save ${formatPaise(d.diff_paise)}${pct >= 1 ? ` · ${pct}%` : ""}`
+            : `${formatPaise(d.diff_paise)} less`,
+        ),
+      );
     } else if (Number.isFinite(d.price_paise) && Number.isFinite(currentPaise)) {
       if (d.price_paise === currentPaise) {
         priceCol.appendChild(makeEl("span", "sp-deal-same", "Same price"));
@@ -3804,6 +3875,8 @@ function renderSidepanelDeals(outBox, deals, currentPaise) {
         priceCol.appendChild(makeEl("span", "sp-deal-more", `+${formatPaise(d.price_paise - currentPaise)}`));
       }
     }
+    if (isBest) brandText.appendChild(makeEl("span", "sp-deal-best-tag", isMeaningful ? "Best deal" : "Lowest price"));
+    brand.append(avatarEl, brandText);
     top.append(brand, priceCol);
 
     a.appendChild(top);

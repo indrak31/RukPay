@@ -1315,6 +1315,79 @@
     return (sp > 16 ? cut.slice(0, sp) : cut).replace(/[\s,;:\-–·]+$/, "");
   }
 
+  const STORE_LOGO_FILES = [
+    ["nykaa fashion", "stores/nykaafashion.jpg"],
+    ["nykaafashion", "stores/nykaafashion.jpg"],
+    ["nykaa", "stores/nykaa.png"],
+    ["bigbasket", "stores/bigbasket.png"],
+    ["amazon", "stores/amazon.png"],
+    ["flipkart", "stores/flipkart.png"],
+    ["zepto", "stores/zepto.png"],
+    ["blinkit", "stores/blinkit.png"],
+    ["swiggy", "stores/swiggy.png"],
+    ["zomato", "stores/zomato.png"],
+    ["myntra", "stores/myntra.png"],
+    ["reliance", "stores/reliancedigital.png"],
+    ["croma", "stores/croma.png"],
+    ["tata cliq", "stores/tatacliq.jpg"],
+    ["tatacliq", "stores/tatacliq.jpg"],
+    ["tata neu", "stores/tataneu.png"],
+    ["tataneu", "stores/tataneu.png"],
+    ["meesho", "stores/meesho.png"],
+    ["jiomart", "stores/jiomart.png"],
+    ["ajio", "stores/ajio.png"],
+    ["1mg", "stores/1mg.jpg"],
+    ["pharmeasy", "stores/pharmeasy.jpg"],
+    ["netmeds", "stores/netmeds.png"],
+    ["apollo", "stores/apollo247.png"],
+    ["vijay", "stores/vijaysales.jpg"],
+    ["snapdeal", "stores/snapdeal.png"],
+    ["firstcry", "stores/firstcry.png"],
+    ["lenskart", "stores/lenskart.png"],
+    ["purplle", "stores/purplle.jpg"],
+    ["bewakoof", "stores/bewakoof.png"],
+    ["dmart", "stores/dmart.jpg"],
+  ];
+
+  function getStoreLogoUrl(storeName) {
+    const low = String(storeName || "").toLowerCase();
+    for (const [key, rel] of STORE_LOGO_FILES) {
+      if (low.includes(key)) {
+        try {
+          if (typeof chrome !== "undefined" && chrome.runtime?.getURL) {
+            return chrome.runtime.getURL(rel);
+          }
+        } catch {}
+      }
+    }
+    return "";
+  }
+
+  function renderStoreAvatarHtml(storeName, { mini = false } = {}) {
+    const badge = storeBadgeMeta(storeName);
+    const logoUrl = getStoreLogoUrl(storeName);
+    const cls = mini ? " is-mini" : "";
+    if (logoUrl) {
+      return `<span class="rp-store-logo-wrap${cls}" data-fallback-code="${escapeHtml(badge.code)}" data-fallback-bg="${badge.bg}"><img class="rp-store-logo" src="${escapeHtml(logoUrl)}" alt="" decoding="async" /></span>`;
+    }
+    return `<span class="rp-store-badge${cls}" style="background:${badge.bg}" aria-hidden="true">${escapeHtml(badge.code)}</span>`;
+  }
+
+  function wireStoreLogoFallbacks(container) {
+    if (!container) return;
+    container.querySelectorAll("img.rp-store-logo").forEach((img) => {
+      img.addEventListener("error", () => {
+        const wrap = img.closest(".rp-store-logo-wrap");
+        if (!wrap) return;
+        const code = wrap.dataset.fallbackCode || "ST";
+        const bg = wrap.dataset.fallbackBg || "#374151";
+        wrap.className = wrap.classList.contains("is-mini") ? "rp-store-badge is-mini" : "rp-store-badge";
+        wrap.style.background = bg;
+        wrap.textContent = code;
+      }, { once: true });
+    });
+  }
+
   function renderDealsMarkup(deals, currentPaise) {
     if (!Array.isArray(deals) || deals.length === 0) {
       return `<div class="rp-deal-empty">No verified matching listings found on other Indian stores right now.</div>`;
@@ -1326,14 +1399,17 @@
         if (!href) return "";
         const isBest = idx === bestIdx;
         const storeName = d.store || "Store";
-        const badge = storeBadgeMeta(storeName);
         const priceTxt = Number.isFinite(d.price_paise) ? formatInrPaise(d.price_paise) : "Check price";
         let deltaHtml = "";
+        let isMeaningful = false;
         if (d.cheaper && Number.isFinite(d.diff_paise) && d.diff_paise > 0) {
           const pct = Number.isFinite(currentPaise) && currentPaise > 0
             ? Math.round((d.diff_paise / currentPaise) * 100)
             : 0;
-          deltaHtml = `<span class="rp-deal-save">Save ${formatInrPaise(d.diff_paise)}${pct >= 1 ? ` · ${pct}%` : ""}</span>`;
+          isMeaningful = d.diff_paise >= 1000 || pct >= 1;
+          deltaHtml = isMeaningful
+            ? `<span class="rp-deal-save">Save ${formatInrPaise(d.diff_paise)}${pct >= 1 ? ` · ${pct}%` : ""}</span>`
+            : `<span class="rp-deal-save">${formatInrPaise(d.diff_paise)} less</span>`;
         } else if (Number.isFinite(d.price_paise) && Number.isFinite(currentPaise)) {
           if (d.price_paise === currentPaise) {
             deltaHtml = `<span class="rp-deal-same">Same price</span>`;
@@ -1343,14 +1419,14 @@
         }
         const cleanedNote = cleanDealNote(d.note);
         const noteHtml = cleanedNote ? `<div class="rp-deal-note">${escapeHtml(cleanedNote)}</div>` : "";
-        const bestTag = isBest ? `<span class="rp-deal-best-tag">Best deal</span>` : "";
+        const bestTag = isBest ? `<span class="rp-deal-best-tag">${isMeaningful ? "Best deal" : "Lowest price"}</span>` : "";
         const verifiedHtml = d.url_verified !== false
           ? `<span class="rp-deal-verified"><span class="rp-deal-vdot" aria-hidden="true"></span>Verified link</span>`
           : `<span></span>`;
         return `<a class="rp-deal-card ${d.cheaper ? "is-cheaper" : ""} ${isBest ? "is-best" : ""}" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">
           <div class="rp-deal-top">
             <div class="rp-deal-brand">
-              <span class="rp-store-badge" style="background:${badge.bg}" aria-hidden="true">${escapeHtml(badge.code)}</span>
+              ${renderStoreAvatarHtml(storeName)}
               <div class="rp-deal-brand-text">
                 <span class="rp-deal-store">${escapeHtml(storeName)}</span>
                 ${bestTag}
@@ -1426,26 +1502,27 @@
       const saving = Number(data.cheapest_saving_paise) || 0;
       const top = deals.find((d) => d.cheaper && Number.isFinite(d.diff_paise) && d.diff_paise > 0) || null;
       const pct = saving > 0 && prod.price_paise > 0 ? Math.round((saving / prod.price_paise) * 100) : 0;
+      const meaningful = saving >= 1000 || pct >= 1;
       const headText = saving > 0
-        ? "Better deal found"
+        ? (meaningful ? "Better deal found" : "Lowest price found")
         : deals.length > 0
           ? `${deals.length} verified match${deals.length === 1 ? "" : "es"}`
           : "Lowest verified price here";
       const stripHtml = top
         ? `<div class="rp-deal-summary">
             <div class="rp-deal-sum-side">
-              <span class="rp-deal-sum-lbl">${escapeHtml(prod.merchant)}</span>
+              <span class="rp-deal-sum-brand">${renderStoreAvatarHtml(prod.merchant, { mini: true })}<span class="rp-deal-sum-lbl">${escapeHtml(prod.merchant)}</span></span>
               <span class="rp-deal-sum-old">${formatInrPaise(prod.price_paise)}</span>
             </div>
             <span class="rp-deal-sum-arrow" aria-hidden="true">→</span>
             <div class="rp-deal-sum-side">
-              <span class="rp-deal-sum-lbl is-ok">${escapeHtml(top.store)}</span>
+              <span class="rp-deal-sum-brand">${renderStoreAvatarHtml(top.store, { mini: true })}<span class="rp-deal-sum-lbl is-ok">${escapeHtml(top.store)}</span></span>
               <strong class="rp-deal-sum-new">${formatInrPaise(top.price_paise)}</strong>
             </div>
             <span class="rp-deal-sum-pill">−${formatInrPaise(saving)}${pct >= 1 ? ` · ${pct}%` : ""}</span>
           </div>`
         : `<div class="rp-deal-sub">Here: ${escapeHtml(prod.merchant)} · ${formatInrPaise(prod.price_paise)}</div>`;
-      body.innerHTML = `<div class="rp-main rp-deal-shell">
+      body.innerHTML = `<div class="rp-main rp-deal-shell rp-anim-in">
         <div class="rp-deal-head">
           <div class="rp-headline" style="font-size:15px;letter-spacing:-0.02em;margin:0;">${escapeHtml(headText)}</div>
           <span class="rp-deal-count">${deals.length} store${deals.length === 1 ? "" : "s"}</span>
@@ -1454,6 +1531,7 @@
         <div class="rp-deals-list">${renderDealsMarkup(deals, prod.price_paise)}</div>
         <div class="rp-deal-disclaimer"><span class="rp-deal-vdot" aria-hidden="true"></span><span>Verified links via Sarvam Cowork · Live prices may vary</span></div>
       </div>`;
+      wireStoreLogoFallbacks(body);
     };
 
     if (cached) {
@@ -1604,6 +1682,7 @@
             const cached = dealCache.get(ck);
             dealsOut.style.display = "flex";
             dealsOut.innerHTML = renderDealsMarkup(cached.deals || [], currentPaise);
+            wireStoreLogoFallbacks(dealsOut);
             if (findBtn) findBtn.textContent = cached.cheapest_saving_paise > 0 ? `Cheaper found — save ${formatInrPaise(cached.cheapest_saving_paise)}` : "Refresh deals";
             return;
           }
@@ -1632,6 +1711,7 @@
                   : "Refresh deals";
               }
               dealsOut.innerHTML = renderDealsMarkup(dd.deals || [], currentPaise);
+              wireStoreLogoFallbacks(dealsOut);
               if (dd.deals?.length) {
                 // Hide noisy generic search chips once real direct product cards are visible
                 box.querySelector(".rp-compare-links")?.remove();
