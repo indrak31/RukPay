@@ -1263,29 +1263,109 @@
     return null;
   }
 
+  const STORE_BADGE_MAP = {
+    bigbasket: ["BB", "#4d7c0f"],
+    amazon: ["AZ", "#b45309"],
+    flipkart: ["FK", "#1d4ed8"],
+    zepto: ["ZP", "#6d28d9"],
+    blinkit: ["BK", "#a16207"],
+    swiggy: ["SW", "#c2410c"],
+    zomato: ["ZM", "#be123c"],
+    myntra: ["MY", "#be185d"],
+    reliance: ["RD", "#b91c1c"],
+    croma: ["CR", "#0f766e"],
+    tata: ["TC", "#9d174d"],
+    meesho: ["MS", "#7e22ce"],
+    jiomart: ["JM", "#1e40af"],
+    ajio: ["AJ", "#334155"],
+    nykaa: ["NY", "#be185d"],
+    "1mg": ["1M", "#b91c1c"],
+    pharmeasy: ["PE", "#0f766e"],
+    netmeds: ["NM", "#0e7490"],
+    vijay: ["VS", "#991b1b"],
+  };
+
+  function storeBadgeMeta(storeName) {
+    const raw = String(storeName || "Store").trim();
+    const low = raw.toLowerCase();
+    for (const [key, meta] of Object.entries(STORE_BADGE_MAP)) {
+      if (low.includes(key)) return { code: meta[0], bg: meta[1] };
+    }
+    const words = raw.replace(/[^a-z0-9\s]/gi, "").trim().split(/\s+/).filter(Boolean);
+    const code = words.length >= 2
+      ? (words[0][0] + words[1][0]).toUpperCase()
+      : raw.slice(0, 2).toUpperCase();
+    return { code: code || "ST", bg: "#374151" };
+  }
+
+  function cleanDealNote(raw) {
+    const text = String(raw || "").replace(/\s+/g, " ").trim();
+    if (!text) return "";
+    const bad = /\b(?:url|slug|product\s+id|tracker|trackers|fluctuat|recorded|recent\s+weeks|unrelated|resol\w*|citation|source|other\s+stores?)\b|^other$/i;
+    const parts = text
+      .split(/[.;|\n]+/)
+      .map((p) => p.replace(/^[\s,;:\-–]+|[\s,;:\-–]+$/g, ""))
+      .filter((p) => p && !bad.test(p));
+    if (!parts.length) return "";
+    const joined = parts.join(" · ");
+    if (joined.length <= 46) return joined;
+    const cut = joined.slice(0, 46);
+    const sp = cut.lastIndexOf(" ");
+    return (sp > 16 ? cut.slice(0, sp) : cut).replace(/[\s,;:\-–·]+$/, "");
+  }
+
   function renderDealsMarkup(deals, currentPaise) {
     if (!Array.isArray(deals) || deals.length === 0) {
       return `<div class="rp-deal-empty">No verified matching listings found on other Indian stores right now.</div>`;
     }
+    const bestIdx = deals.findIndex((d) => d.cheaper && Number.isFinite(d.diff_paise) && d.diff_paise > 0);
     return deals
-      .map((d) => {
+      .map((d, idx) => {
         const href = safeHttpsUrl(d.url);
         if (!href) return "";
+        const isBest = idx === bestIdx;
+        const storeName = d.store || "Store";
+        const badge = storeBadgeMeta(storeName);
         const priceTxt = Number.isFinite(d.price_paise) ? formatInrPaise(d.price_paise) : "Check price";
-        const deltaHtml = d.cheaper && Number.isFinite(d.diff_paise) && d.diff_paise > 0
-          ? `<span class="rp-deal-save">Save ${formatInrPaise(d.diff_paise)}</span>`
-          : (Number.isFinite(d.price_paise) && Number.isFinite(currentPaise) && d.price_paise > currentPaise
-              ? `<span class="rp-deal-more">+${formatInrPaise(d.price_paise - currentPaise)}</span>`
-              : "");
-        const noteHtml = d.note ? `<div class="rp-deal-note">${escapeHtml(d.note)}</div>` : "";
-        return `<a class="rp-deal-card ${d.cheaper ? "is-cheaper" : ""}" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">
+        let deltaHtml = "";
+        if (d.cheaper && Number.isFinite(d.diff_paise) && d.diff_paise > 0) {
+          const pct = Number.isFinite(currentPaise) && currentPaise > 0
+            ? Math.round((d.diff_paise / currentPaise) * 100)
+            : 0;
+          deltaHtml = `<span class="rp-deal-save">Save ${formatInrPaise(d.diff_paise)}${pct >= 1 ? ` · ${pct}%` : ""}</span>`;
+        } else if (Number.isFinite(d.price_paise) && Number.isFinite(currentPaise)) {
+          if (d.price_paise === currentPaise) {
+            deltaHtml = `<span class="rp-deal-same">Same price</span>`;
+          } else if (d.price_paise > currentPaise) {
+            deltaHtml = `<span class="rp-deal-more">+${formatInrPaise(d.price_paise - currentPaise)}</span>`;
+          }
+        }
+        const cleanedNote = cleanDealNote(d.note);
+        const noteHtml = cleanedNote ? `<div class="rp-deal-note">${escapeHtml(cleanedNote)}</div>` : "";
+        const bestTag = isBest ? `<span class="rp-deal-best-tag">Best deal</span>` : "";
+        const verifiedHtml = d.url_verified !== false
+          ? `<span class="rp-deal-verified"><span class="rp-deal-vdot" aria-hidden="true"></span>Verified link</span>`
+          : `<span></span>`;
+        return `<a class="rp-deal-card ${d.cheaper ? "is-cheaper" : ""} ${isBest ? "is-best" : ""}" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">
           <div class="rp-deal-top">
-            <span class="rp-deal-store">${escapeHtml(d.store || "Store")}</span>
-            <span class="rp-deal-price-row">${deltaHtml}<strong class="rp-deal-price">${priceTxt}</strong></span>
+            <div class="rp-deal-brand">
+              <span class="rp-store-badge" style="background:${badge.bg}" aria-hidden="true">${escapeHtml(badge.code)}</span>
+              <div class="rp-deal-brand-text">
+                <span class="rp-deal-store">${escapeHtml(storeName)}</span>
+                ${bestTag}
+              </div>
+            </div>
+            <div class="rp-deal-price-col">
+              <strong class="rp-deal-price">${priceTxt}</strong>
+              ${deltaHtml}
+            </div>
           </div>
           <div class="rp-deal-title">${escapeHtml(d.title || "")}</div>
           ${noteHtml}
-          <div class="rp-deal-cta">Open product ↗</div>
+          <div class="rp-deal-foot">
+            ${verifiedHtml}
+            <span class="rp-deal-cta">Open on ${escapeHtml(storeName)} <span aria-hidden="true">↗</span></span>
+          </div>
         </a>`;
       })
       .join("");
@@ -1321,16 +1401,35 @@
       const body = el.querySelector("#rp-body");
       const deals = data.deals || [];
       const saving = Number(data.cheapest_saving_paise) || 0;
+      const top = deals.find((d) => d.cheaper && Number.isFinite(d.diff_paise) && d.diff_paise > 0) || null;
+      const pct = saving > 0 && prod.price_paise > 0 ? Math.round((saving / prod.price_paise) * 100) : 0;
       const headText = saving > 0
-        ? `Same product ₹${Math.round(saving / 100)} cheaper found`
+        ? "Better deal found"
         : deals.length > 0
-          ? `${deals.length} matching listing${deals.length === 1 ? "" : "s"} found`
-          : "Looks like the lowest verified price";
-      body.innerHTML = `<div class="rp-main">
-        <div class="rp-headline" style="font-size:13.5px;margin-bottom:2px;">${escapeHtml(headText)}</div>
-        <div class="rp-muted" style="margin-bottom:10px;">Here: ${escapeHtml(prod.merchant)} · ${formatInrPaise(prod.price_paise)} · tap a card to open &amp; add to cart</div>
+          ? `${deals.length} verified match${deals.length === 1 ? "" : "es"}`
+          : "Lowest verified price here";
+      const stripHtml = top
+        ? `<div class="rp-deal-summary">
+            <div class="rp-deal-sum-side">
+              <span class="rp-deal-sum-lbl">${escapeHtml(prod.merchant)}</span>
+              <span class="rp-deal-sum-old">${formatInrPaise(prod.price_paise)}</span>
+            </div>
+            <span class="rp-deal-sum-arrow" aria-hidden="true">→</span>
+            <div class="rp-deal-sum-side">
+              <span class="rp-deal-sum-lbl is-ok">${escapeHtml(top.store)}</span>
+              <strong class="rp-deal-sum-new">${formatInrPaise(top.price_paise)}</strong>
+            </div>
+            <span class="rp-deal-sum-pill">−${formatInrPaise(saving)}${pct >= 1 ? ` · ${pct}%` : ""}</span>
+          </div>`
+        : `<div class="rp-deal-sub">Here: ${escapeHtml(prod.merchant)} · ${formatInrPaise(prod.price_paise)}</div>`;
+      body.innerHTML = `<div class="rp-main rp-deal-shell">
+        <div class="rp-deal-head">
+          <div class="rp-headline" style="font-size:15px;letter-spacing:-0.02em;margin:0;">${escapeHtml(headText)}</div>
+          <span class="rp-deal-count">${deals.length} store${deals.length === 1 ? "" : "s"}</span>
+        </div>
+        ${stripHtml}
         <div class="rp-deals-list">${renderDealsMarkup(deals, prod.price_paise)}</div>
-        <div class="rp-muted" style="margin-top:8px;font-size:11px;">Live verified links only via Sarvam Cowork. Prices may change at checkout.</div>
+        <div class="rp-deal-disclaimer"><span class="rp-deal-vdot" aria-hidden="true"></span><span>Verified links via Sarvam Cowork · Live prices may vary</span></div>
       </div>`;
     };
 

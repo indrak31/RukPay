@@ -469,6 +469,28 @@ def _extract_sse_text_and_citations(raw_sse: str) -> tuple[str, Set[str]]:
     return text, cited
 
 
+_META_NOTE_RE = re.compile(
+    r"\b(?:url|slug|product\s+id|tracker|trackers|fluctuat|recorded|recent\s+weeks|unrelated|resol\w*|citation|source|other\s+stores?)\b|^other$",
+    re.IGNORECASE,
+)
+
+
+def _clean_deal_note(raw: str, max_len: int = 44) -> str:
+    text = _strip_md(raw or "")
+    if not text:
+        return ""
+    parts = [p.strip(" ,;:-.") for p in re.split(r"[.;|\n]+", text) if p.strip()]
+    kept = [p for p in parts if not _META_NOTE_RE.search(p)]
+    if not kept:
+        return ""
+    joined = " · ".join(kept)
+    if len(joined) <= max_len:
+        return joined
+    cut = joined[:max_len]
+    sp = cut.rfind(" ")
+    return (cut[:sp] if sp > 16 else cut).rstrip(" ,;:-·.")
+
+
 def _clean_deal_results(
     raw_text: str,
     cited_urls: Set[str],
@@ -534,7 +556,7 @@ def _clean_deal_results(
             "cheaper": cheaper,
             "url": url,
             "url_verified": verified,
-            "note": _strip_md(entry.get("note") or "")[:100],
+            "note": _clean_deal_note(entry.get("note") or ""),
         }
         prev = best_by_store.get(store_norm)
         if not prev:
@@ -579,7 +601,7 @@ async def find_cheaper_deals_with_cowork(
         f"(Amazon India, Flipkart, Myntra, Ajio, Croma, Reliance Digital, Vijay Sales, Tata CLiQ, Meesho, Nykaa, BigBasket, JioMart, 1mg, PharmEasy, Netmeds)."
         f"{exclude_note} Prefer direct product pages (/dp/, /p/, /product/) with the current INR price visible. "
         "Do NOT invent any URL or price. Return ONLY valid JSON (no markdown, no explanation):\n"
-        '{"results":[{"store":"...","title":"...","price_inr":1299,"url":"https://...","note":"optional variant note"}]}'
+        '{"results":[{"store":"...","title":"...","price_inr":1299,"url":"https://...","note":"max 4 words e.g. Active Black, or empty — NO URL/slug/tracker notes"}]}'
     )
 
     timeout = httpx.Timeout(50.0, connect=8.0)

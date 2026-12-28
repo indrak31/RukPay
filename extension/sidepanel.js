@@ -3708,6 +3708,57 @@ function safeHttpsDealUrl(url) {
   }
 }
 
+const SP_STORE_BADGE_MAP = {
+  bigbasket: ["BB", "#4d7c0f"],
+  amazon: ["AZ", "#b45309"],
+  flipkart: ["FK", "#1d4ed8"],
+  zepto: ["ZP", "#6d28d9"],
+  blinkit: ["BK", "#a16207"],
+  swiggy: ["SW", "#c2410c"],
+  zomato: ["ZM", "#be123c"],
+  myntra: ["MY", "#be185d"],
+  reliance: ["RD", "#b91c1c"],
+  croma: ["CR", "#0f766e"],
+  tata: ["TC", "#9d174d"],
+  meesho: ["MS", "#7e22ce"],
+  jiomart: ["JM", "#1e40af"],
+  ajio: ["AJ", "#334155"],
+  nykaa: ["NY", "#be185d"],
+  "1mg": ["1M", "#b91c1c"],
+  pharmeasy: ["PE", "#0f766e"],
+  netmeds: ["NM", "#0e7490"],
+  vijay: ["VS", "#991b1b"],
+};
+
+function spStoreBadgeMeta(storeName) {
+  const raw = String(storeName || "Store").trim();
+  const low = raw.toLowerCase();
+  for (const [key, meta] of Object.entries(SP_STORE_BADGE_MAP)) {
+    if (low.includes(key)) return { code: meta[0], bg: meta[1] };
+  }
+  const words = raw.replace(/[^a-z0-9\s]/gi, "").trim().split(/\s+/).filter(Boolean);
+  const code = words.length >= 2
+    ? (words[0][0] + words[1][0]).toUpperCase()
+    : raw.slice(0, 2).toUpperCase();
+  return { code: code || "ST", bg: "#374151" };
+}
+
+function cleanSpDealNote(raw) {
+  const text = String(raw || "").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  const bad = /\b(?:url|slug|product\s+id|tracker|trackers|fluctuat|recorded|recent\s+weeks|unrelated|resol\w*|citation|source|other\s+stores?)\b|^other$/i;
+  const parts = text
+    .split(/[.;|\n]+/)
+    .map((p) => p.replace(/^[\s,;:\-–]+|[\s,;:\-–]+$/g, ""))
+    .filter((p) => p && !bad.test(p));
+  if (!parts.length) return "";
+  const joined = parts.join(" · ");
+  if (joined.length <= 46) return joined;
+  const cut = joined.slice(0, 46);
+  const sp = cut.lastIndexOf(" ");
+  return (sp > 16 ? cut.slice(0, sp) : cut).replace(/[\s,;:\-–·]+$/, "");
+}
+
 function renderSidepanelDeals(outBox, deals, currentPaise) {
   if (!outBox) return;
   outBox.replaceChildren();
@@ -3716,32 +3767,64 @@ function renderSidepanelDeals(outBox, deals, currentPaise) {
     outBox.classList.remove("hidden");
     return;
   }
-  for (const d of deals) {
+  const bestIdx = deals.findIndex((d) => d.cheaper && Number.isFinite(d.diff_paise) && d.diff_paise > 0);
+  deals.forEach((d, idx) => {
     const href = safeHttpsDealUrl(d.url);
-    if (!href) continue;
+    if (!href) return;
+    const isBest = idx === bestIdx;
+    const storeName = d.store || "Store";
+    const badge = spStoreBadgeMeta(storeName);
+
     const a = document.createElement("a");
-    a.className = `sp-deal-card${d.cheaper ? " is-cheaper" : ""}`;
+    a.className = `sp-deal-card${d.cheaper ? " is-cheaper" : ""}${isBest ? " is-best" : ""}`;
     a.href = href;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
 
     const top = makeEl("div", "sp-deal-top");
-    top.appendChild(makeEl("span", "sp-deal-store", d.store || "Store"));
-    const priceRow = makeEl("span", "sp-deal-price-row");
+    const brand = makeEl("div", "sp-deal-brand");
+    const badgeEl = makeEl("span", "sp-store-badge", badge.code);
+    badgeEl.style.background = badge.bg;
+    badgeEl.setAttribute("aria-hidden", "true");
+    const brandText = makeEl("div", "sp-deal-brand-text");
+    brandText.appendChild(makeEl("span", "sp-deal-store", storeName));
+    if (isBest) brandText.appendChild(makeEl("span", "sp-deal-best-tag", "Best deal"));
+    brand.append(badgeEl, brandText);
+
+    const priceCol = makeEl("div", "sp-deal-price-col");
+    priceCol.appendChild(makeEl("strong", "sp-deal-price", Number.isFinite(d.price_paise) ? formatPaise(d.price_paise) : "Check price"));
     if (d.cheaper && Number.isFinite(d.diff_paise) && d.diff_paise > 0) {
-      priceRow.appendChild(makeEl("span", "sp-deal-save", `Save ${formatPaise(d.diff_paise)}`));
-    } else if (Number.isFinite(d.price_paise) && Number.isFinite(currentPaise) && d.price_paise > currentPaise) {
-      priceRow.appendChild(makeEl("span", "sp-deal-more", `+${formatPaise(d.price_paise - currentPaise)}`));
+      const pct = Number.isFinite(currentPaise) && currentPaise > 0
+        ? Math.round((d.diff_paise / currentPaise) * 100)
+        : 0;
+      priceCol.appendChild(makeEl("span", "sp-deal-save", `Save ${formatPaise(d.diff_paise)}${pct >= 1 ? ` · ${pct}%` : ""}`));
+    } else if (Number.isFinite(d.price_paise) && Number.isFinite(currentPaise)) {
+      if (d.price_paise === currentPaise) {
+        priceCol.appendChild(makeEl("span", "sp-deal-same", "Same price"));
+      } else if (d.price_paise > currentPaise) {
+        priceCol.appendChild(makeEl("span", "sp-deal-more", `+${formatPaise(d.price_paise - currentPaise)}`));
+      }
     }
-    priceRow.appendChild(makeEl("strong", "sp-deal-price", Number.isFinite(d.price_paise) ? formatPaise(d.price_paise) : "Check price"));
-    top.appendChild(priceRow);
+    top.append(brand, priceCol);
 
     a.appendChild(top);
     if (d.title) a.appendChild(makeEl("div", "sp-deal-title", d.title));
-    if (d.note) a.appendChild(makeEl("div", "sp-deal-note", d.note));
-    a.appendChild(makeEl("div", "sp-deal-cta", "Open product ↗"));
+    const cleanedNote = cleanSpDealNote(d.note);
+    if (cleanedNote) a.appendChild(makeEl("div", "sp-deal-note", cleanedNote));
+
+    const foot = makeEl("div", "sp-deal-foot");
+    if (d.url_verified !== false) {
+      const ver = makeEl("span", "sp-deal-verified");
+      ver.appendChild(makeEl("span", "sp-deal-vdot"));
+      ver.appendChild(document.createTextNode("Verified link"));
+      foot.appendChild(ver);
+    } else {
+      foot.appendChild(document.createElement("span"));
+    }
+    foot.appendChild(makeEl("span", "sp-deal-cta", `Open on ${storeName} ↗`));
+    a.appendChild(foot);
     outBox.appendChild(a);
-  }
+  });
   outBox.classList.remove("hidden");
 }
 
