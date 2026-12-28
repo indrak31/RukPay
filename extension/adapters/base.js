@@ -88,6 +88,58 @@
     return (sp > 40 ? cut.slice(0, sp) : cut).trim();
   }
 
+  function readJsonLdProduct() {
+    let best = null;
+    const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+    const visit = (node) => {
+      if (!node || best) return;
+      if (Array.isArray(node)) {
+        for (const x of node) visit(x);
+        return;
+      }
+      if (typeof node !== "object") return;
+      const t = String(node["@type"] || "").toLowerCase();
+      if (t === "product" || (Array.isArray(node["@type"]) && node["@type"].some((v) => String(v).toLowerCase() === "product"))) {
+        const name = cleanProductTitle(node.name || "", 140);
+        const offersRaw = node.offers;
+        const offers = Array.isArray(offersRaw) ? offersRaw : (offersRaw ? [offersRaw] : []);
+        for (const off of offers) {
+          if (!off || typeof off !== "object") continue;
+          const cur = String(off.priceCurrency || "INR").toUpperCase();
+          if (cur !== "INR") continue;
+          const num = Number(String(off.price ?? off.lowPrice ?? "").replace(/[^\d.]/g, ""));
+          if (name && Number.isFinite(num) && num >= 1 && num <= 5000000) {
+            best = { name, price_paise: Math.round(num * 100) };
+            return;
+          }
+        }
+      }
+      if (node["@graph"]) visit(node["@graph"]);
+    };
+    for (const s of scripts) {
+      if (best) break;
+      try {
+        visit(JSON.parse(s.textContent || ""));
+      } catch {}
+    }
+    if (!best) {
+      const ogTitle = document.querySelector('meta[property="og:title"]')?.getAttribute("content") || "";
+      const metaPrice =
+        document.querySelector('meta[property="product:price:amount"]')?.getAttribute("content") ||
+        document.querySelector('meta[property="og:price:amount"]')?.getAttribute("content") ||
+        "";
+      const cleanName = cleanProductTitle(
+        ogTitle.replace(/\s*[:|-]\s*(?:amazon|flipkart|myntra|ajio|croma|nykaa|meesho|buy online).*$/i, ""),
+        140,
+      );
+      const num = Number(String(metaPrice).replace(/[^\d.]/g, ""));
+      if (cleanName && Number.isFinite(num) && num >= 1 && num <= 5000000) {
+        best = { name: cleanName, price_paise: Math.round(num * 100) };
+      }
+    }
+    return best;
+  }
+
   function readProductFallback(adapter) {
     const titleSels = (adapter.productTitleSelectors || []).concat([
       'h1[itemprop="name"]',
@@ -104,6 +156,8 @@
       ".a-price .a-offscreen",
       '[class*="final-price" i]',
       '[class*="selling-price" i]',
+      '[class*="offer-price" i]',
+      '[class*="pdp-price" i]',
     ]);
     let title = "";
     for (const sel of titleSels) {
@@ -113,7 +167,6 @@
         break;
       }
     }
-    if (!title) return null;
     let pricePaise = null;
     for (const sel of priceSels) {
       const el = [...document.querySelectorAll(sel)].find((n) => {
@@ -127,8 +180,11 @@
         break;
       }
     }
-    if (pricePaise == null) return null;
-    return { name: title, price_paise: pricePaise };
+    if (title && pricePaise != null) return { name: title, price_paise: pricePaise };
+    // Rock-solid fallback immune to obfuscated / renamed store CSS classes (Flipkart, Myntra, Ajio, Croma, etc.)
+    const ld = readJsonLdProduct();
+    if (ld) return { name: title || ld.name, price_paise: pricePaise ?? ld.price_paise };
+    return null;
   }
 
   const api = {
@@ -139,6 +195,7 @@
     parseSingleMoney,
     safeText,
     cleanProductTitle,
+    readJsonLdProduct,
     registerAdapter,
     matchAdapter,
     getGenericAdapter,

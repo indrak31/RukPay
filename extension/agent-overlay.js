@@ -1238,16 +1238,29 @@
     try {
       snap = Reader.readPageSnapshot(adapter);
     } catch {
-      return null;
+      snap = null;
     }
-    if (!snap || snap.state !== "product_browsing" || !snap.product?.name || !Number.isFinite(snap.product?.price_paise) || snap.product.price_paise <= 0) {
-      return null;
+    if (snap?.state === "product_browsing" && snap.product?.name && Number.isFinite(snap.product?.price_paise) && snap.product.price_paise > 0) {
+      return {
+        merchant: snap.merchant || adapter.name,
+        name: String(snap.product.name).trim().slice(0, 140),
+        price_paise: Math.round(snap.product.price_paise),
+      };
     }
-    return {
-      merchant: snap.merchant || adapter.name,
-      name: String(snap.product.name).trim().slice(0, 140),
-      price_paise: Math.round(snap.product.price_paise),
-    };
+    // Direct fallback on product paths when a side drawer exists (e.g. Amazon #ewc-content)
+    if (!adapter.cartPathRe?.test(location.pathname) && adapter.productPathRe?.test(location.pathname)) {
+      try {
+        const p = Adapters.readProductFallback(adapter);
+        if (p?.name && Number.isFinite(p.price_paise) && p.price_paise > 0) {
+          return {
+            merchant: adapter.name,
+            name: String(p.name).trim().slice(0, 140),
+            price_paise: Math.round(p.price_paise),
+          };
+        }
+      } catch {}
+    }
+    return null;
   }
 
   function renderDealsMarkup(deals, currentPaise) {
@@ -1377,9 +1390,11 @@
       (resp) => {
         if (lastSig !== mySig) return;
         if (chrome.runtime.lastError || !resp?.ok) {
+          const errMsg = chrome.runtime.lastError?.message || resp?.error || "Could not reach backend.";
+          console.warn("[RukPay Deal Radar]", errMsg);
           if (autoPopup) {
-            if (meta) meta.textContent = `${prod.merchant} · ${formatInrPaise(prod.price_paise)}`;
-            if (btnSpan) btnSpan.textContent = "Find cheaper";
+            if (meta) meta.textContent = "Deal check failed";
+            if (btnSpan) btnSpan.textContent = "Retry";
             return;
           }
           const body = el.querySelector("#rp-body");

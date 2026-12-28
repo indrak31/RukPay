@@ -25,12 +25,26 @@
     ].filter(A.isVisible);
 
     const cartPath = adapter.cartPathRe.test(location.pathname);
+    const productPath = Boolean(adapter.productPathRe && adapter.productPathRe.test(location.pathname));
     const drawer = rootCandidates.find(
       (n) =>
         (adapter.drawerSelectors || []).some((s) => n.matches(s) && s !== '[role="dialog"]') ||
         n.matches('[data-testid="cart-drawer"],[data-testid="instamart-cart-drawer"],#ewc-content') ||
         (n.matches("[role=dialog]") && /cart|basket|bag|order summary|bill details/i.test(A.visibleText(n).slice(0, 220))),
     );
+
+    // On product pages (e.g. Amazon /dp/ with persistent #ewc-content sidebar), prioritize product_browsing
+    if (!cartPath && productPath) {
+      const product = A.readProductFallback(adapter);
+      if (product) {
+        return {
+          state: "product_browsing",
+          merchant,
+          product,
+          hint: adapter.hints,
+        };
+      }
+    }
 
     if (!cartPath && !drawer) {
       const product = A.readProductFallback(adapter);
