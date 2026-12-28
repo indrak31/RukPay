@@ -12,18 +12,18 @@
 
 [![Sarvam AI Year-End Hackathon 2026](https://img.shields.io/badge/Hackathon-Sarvam%20AI%202026-FF4D2D)](https://www.sarvam.ai/year-end-hackathon)
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-rukpay.onrender.com-0EA5E9)](https://rukpay.onrender.com)
-[![Demo Video](https://img.shields.io/badge/Demo%20Video-1m%2028s%20Narrated-E35632)](assets/rukpay-demo.mp4)
+[![Demo Video](https://img.shields.io/badge/Demo%20Video-1m%2024s%201080p60-E35632)](assets/rukpay-demo.mp4)
 [![Sarvam Stack](https://img.shields.io/badge/Sarvam%20Products-11%2F11%20Configured-10B981)](https://rukpay.onrender.com/api/capabilities)
 [![Tests](https://img.shields.io/badge/Tests-48%20Python%20%2B%2011%20Node-16A34A)](#testing--verification)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest%20V3-0C0D12)](#quick-start)
 
-**[Try Live Web Demo →](https://rukpay.onrender.com)** &nbsp;·&nbsp; **[Watch 1m 28s Narrated Demo →](assets/rukpay-demo.mp4)** &nbsp;·&nbsp; **[API Health & 11/11 Capabilities →](https://rukpay.onrender.com/api/capabilities)** &nbsp;·&nbsp; **[Install Extension (Zero Setup) →](#quick-start)**
+**[Try Live Web Demo →](https://rukpay.onrender.com)** &nbsp;·&nbsp; **[Watch 1m 24s Demo Video →](assets/rukpay-demo.mp4)** &nbsp;·&nbsp; **[API Health & 11/11 Capabilities →](https://rukpay.onrender.com/api/capabilities)** &nbsp;·&nbsp; **[Install Extension (Zero Setup) →](#quick-start)**
 
 </div>
 
 ---
 
-## Live Demo (1m 28s · Real `swiggy.com` Checkout · Narrated with Sarvam Bulbul v4-flash)
+## Live Demo (1m 24s · 1080p60 · Real `swiggy.com` Checkout)
 
 <p align="center">
   <a href="assets/rukpay-demo.mp4">
@@ -32,20 +32,20 @@
 </p>
 
 <p align="center">
-  <a href="assets/rukpay-demo.mp4"><strong>▶ Watch / Download Full 1080p Narrated Video (6.15 MB)</strong></a><br/>
-  <sub>Auto-playing 16s preview above · Full video narrated with Sarvam <code>bulbul:v4-flash</code> · Home address privacy-blurred</sub>
+  <a href="assets/rukpay-demo.mp4"><strong>▶ Watch / Download Full 1080p60 Demo Video (21.12 MB)</strong></a><br/>
+  <sub>Auto-playing preview above · Click to watch full 1m 24s narrated walkthrough with captions</sub>
 </p>
 
 | Timestamp | What you see |
 | :---: | :--- |
-| **`0:00`** | Branded intro |
-| **`0:08`** | Live `swiggy.com` checkout detection (local DOM read, zero uploads) |
-| **`0:17`** | One-click floating AI audit (`Audited in 2.5s` via `sarvam-105b`) |
-| **`0:29`** | Two-way Hinglish voice loop (`Saaras 1.0s · 105B 0.9s · Bulbul 2.0s · Total 3.9s`) |
-| **`0:49`** | Chrome side panel: **Shield** (Bill X-Ray, Budget, Document AI, Translate) |
-| **`1:00`** | **Plan** tab (`Dictate` voice shopping list & budget proposal) |
-| **`1:06`** | **Voice** tab (hands-free Voice Studio & **Confess Mode**) |
-| **`1:16`** | **Insights** tab (local ledger, `Cowork` minimal plan card & `Content Studio` recap) → **`1:22`** outro |
+| **`0:00`** | Branded intro (`RukPay · Real-time checkout guardian`) |
+| **`0:04`** | `01` Live `swiggy.com` checkout (`₹2,454`) & **Check cart** |
+| **`0:16`** | `02` Floating AI audit (`2.5s` via `sarvam-105b` — `0 Low`, no extra charges) |
+| **`0:24`** | `03` Live two-way Hinglish voice (`Saaras 1.0s · 105B 0.9s · Bulbul 2.0s · Total 3.9s`) |
+| **`0:48`** | `04` Side panel **Shield** (Bill X-Ray, Budget, Document AI, Translate) |
+| **`0:56`** | `05` **Plan** tab (`Dictate` voice shopping list) |
+| **`1:00`** | `06` **Voice** tab (hands-free & `Calm` / `Direct` / `Confess Mode`) |
+| **`1:08`** | `07` **Insights** tab (`Cowork` configured + `Content Studio` recap · **`11/11` products**) → **`1:20`** outro |
 
 ---
 

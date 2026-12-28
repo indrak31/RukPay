@@ -11,4 +11,4 @@
 | Unit & API tests | **48 Python + 11 Node passing** | Full error/timeout/consent/isolation/SSE/Cowork/Doc AI coverage |
 | Real MV3 Chrome integration tests | **7/7 merchants live-verified** (see `docs/merchant-support.md`) | Swiggy, Zomato, Zepto, Blinkit, Amazon India, Flipkart, Myntra |
 | Live API verification | Partial live-verified | `105B`, `Saaras`, `Bulbul`, `Document AI`, `Cowork` live-tested; `Samvaad` auth `200 OK`; others opt-in via `verify_integrations.py --live` |
-| Public deployment & demo video | **Live URL + 1m 28s Demo Video** | Live at `https://rukpay.onrender.com` · Video at `assets/rukpay-demo.mp4` |
+| Public deployment & demo video | **Live URL + 1m 24s Demo Video** | Live at `https://rukpay.onrender.com` · Video at `assets/rukpay-demo.mp4` |
