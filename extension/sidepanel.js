@@ -3756,7 +3756,7 @@ function cleanSpDealQuery(name) {
     .replace(/[|,]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 95);
+    .slice(0, 72);
 }
 
 function runSidepanelDealRadar(btn, outBox, query, merchant, currentPaise) {

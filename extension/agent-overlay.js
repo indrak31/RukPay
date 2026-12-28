@@ -1299,7 +1299,7 @@
       .replace(/[|,]+/g, " ")
       .replace(/\s+/g, " ")
       .trim()
-      .slice(0, 95);
+      .slice(0, 72);
   }
 
   const dealCache = new Map();

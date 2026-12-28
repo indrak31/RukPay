@@ -8,6 +8,8 @@ const CartDiff = require("../extension/services/cart-diff.js");
 const Budget = require("../extension/services/budget-engine.js");
 const Storage = require("../extension/services/storage.js");
 const Ledger = require("../extension/ledger.js");
+const Adapters = require("../extension/adapters/base.js");
+const CartReader = require("../extension/services/cart-reader.js");
 
 test("fee classifier distinguishes mandatory, tax, optional, and discount", () => {
   assert.equal(FeeClassifier.classifyFee("Platform fee", 1200).category, "required_charge");
@@ -113,4 +115,30 @@ test("expanded Indian stores resolve and compare peer carts by item & category",
   assert.equal(peers[0].diffPaise, 5000);
   assert.equal(peers[0].itemMatched, true);
   assert.ok(Storage.getComparePeers("Swiggy", "Paneer", 3).length >= 2);
+});
+
+test("Flipkart multi-price card picker skips fees, MRP, and warranty add-ons; plural discounts match", () => {
+  // Exact screenshot card text when ₹3,990 IS excluded vs NOT excluded by line-through
+  assert.equal(
+    CartReader.pickPrimaryCardPrice(
+      "boAt Airdopes 141 Gen 2 Active Black ↓ 72% ₹1,099 + ₹19 Protect Promise Fee Qty: 1 Save for later Remove",
+      Adapters,
+    ),
+    109900,
+  );
+  assert.equal(
+    CartReader.pickPrimaryCardPrice(
+      "boAt Airdopes 141 Gen 2 Active Black ↓ 72% ₹3,990 ₹1,099 + ₹19 Protect Promise Fee Qty: 1 Save for later Remove",
+      Adapters,
+    ),
+    109900,
+  );
+  // Does not skip valid selling price when "Free delivery" or "+ ₹19 Protect Promise Fee" follows
+  assert.equal(CartReader.pickPrimaryCardPrice("boAt ₹1,099 Free delivery ₹40 delivery fee", Adapters), 109900);
+  // Skips EMI, Save ₹500, and Extended Warranty add-on prices
+  assert.equal(CartReader.pickPrimaryCardPrice("Headphones ₹1,099 ₹366/mo EMI Save ₹500 ₹139 Extended Warranty", Adapters), 109900);
+
+  for (const label of ["Discounts", "Total Discounts", "Seller Discount", "Price Discount", "Savings", "Total Savings"]) {
+    assert.equal(FeeClassifier.FEE_LINE_RE.test(label), true, `Expected FEE_LINE_RE to match '${label}'`);
+  }
 });

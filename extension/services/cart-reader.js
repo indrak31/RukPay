@@ -9,6 +9,28 @@
   const SUBTOTAL_LABEL_RE =
     /^(?:items?\s*(?:sub\s?)?total|sub\s?total|bag total|total mrp|selling price|seller price|product price|cart total|price)(?:\s*\(\d+\s*items?\))?$/i;
 
+  const CARD_PRICE_SKIP_BEFORE_RE = /(?:\+|mrp\s*:?|save\s*|off\s*|cashback\s*|extra\s*)\s*$/i;
+  const CARD_PRICE_SKIP_AFTER_RE =
+    /^\s*(?:\/\s*mo\b|(?:per\s+)?month\b|emi\b|off\b|save\b|cashback\b|discount\b|voucher\b|coupon\b|(?:protect|promise|warranty|extended|handling|platform|packaging|secured)\b|(?:delivery|shipping)\s+(?:fee|charge)s?\b|fees?\b)/i;
+
+  function pickPrimaryCardPrice(cardTxt, A) {
+    const single = A.parseSingleMoney(cardTxt);
+    if (single != null) return single;
+    const candidates = [];
+    const allMatches = [...String(cardTxt || "").matchAll(new RegExp(A.AMOUNT_RE.source, "gi"))];
+    for (const m of allMatches) {
+      const idx = m.index ?? 0;
+      const before = cardTxt.slice(Math.max(0, idx - 12), idx);
+      const after = cardTxt.slice(idx + m[0].length, idx + m[0].length + 28);
+      if (CARD_PRICE_SKIP_BEFORE_RE.test(before) || CARD_PRICE_SKIP_AFTER_RE.test(after)) {
+        continue;
+      }
+      const parsed = A.parseSingleMoney(m[0]);
+      if (parsed != null && parsed > 0) candidates.push(parsed);
+    }
+    return candidates.length ? Math.min(...candidates) : null;
+  }
+
   function readPageSnapshot(adapter, feeTargetsOut = null) {
     const A = root.RukPayAdapters;
     const F = root.RukPayFeeClassifier;
@@ -121,6 +143,7 @@
     }
 
     // Fallback for React/obfuscated cart rows (e.g. Flipkart viewcart) with product links + Remove/Save for later
+    // Handles cards with extra "+ ₹19 Protect Promise Fee" lines cleanly so item names are never dropped.
     if (items.length === 0) {
       const linkSeen = new Set();
       for (const link of area.querySelectorAll('a[href*="/p/"],a[href*="/dp/"]')) {
@@ -128,18 +151,18 @@
         const name = (A.cleanProductTitle || A.safeText)(A.visibleText(link), 120);
         if (!name || name.length < 4) continue;
         let card = link.parentElement;
-        for (let depth = 0; card && depth < 8; depth += 1) {
+        for (let depth = 0; card && depth < 10; depth += 1) {
           if (card === area || card === document.body) { card = null; break; }
           const cardTxt = A.visibleText(card);
-          if (cardTxt.length > 600) { card = null; break; }
-          if (/\b(?:remove|save for later|move to wishlist)\b/i.test(cardTxt) && A.parseSingleMoney(cardTxt) !== null) break;
+          if (cardTxt.length > 900) { card = null; break; }
+          if (/\b(?:remove|save for later|move to wishlist|buy this now)\b/i.test(cardTxt)) break;
           card = card.parentElement;
         }
         if (!card || seen.has(card)) continue;
         const cardTxt = A.visibleText(card);
         const qtyNum = Number(cardTxt.match(/(?:qty|quantity)\s*:?\s*(\d{1,2})\b/i)?.[1]) || 1;
-        const price = A.parseSingleMoney(cardTxt);
-        if (price == null) continue;
+        // Handle multi-price cards (MRP + net selling price + "+ ₹19 Protect Promise Fee") cleanly
+        const price = pickPrimaryCardPrice(cardTxt, A);
         linkSeen.add(link);
         seen.add(card);
         items.push({
@@ -147,7 +170,7 @@
           variant: "",
           qty: qtyNum,
           price,
-          kind: "each",
+          kind: price != null ? "each" : "shown",
         });
         if (items.length === 50) break;
       }
@@ -197,7 +220,7 @@
         ) {
           continue;
         }
-        const isDiscount = /coupon|discount|promo/i.test(label) || /[−–-]\s*(?:₹|Rs\.?|INR)/i.test(raw);
+        const isDiscount = /coupon|discount|promo|savings?/i.test(label) || /[−–-]\s*(?:₹|Rs\.?|INR)/i.test(raw);
         const key = label.toLowerCase() + "|" + value;
         if (feeTargets.has(key)) {
           feeTargets.set(key, null);
@@ -292,15 +315,41 @@
     // Avoid double-counting "Discount on MRP" when subtotal is already net selling price;
     // when subtotal is absent and Total MRP + Discount on MRP exist (e.g. Myntra), pair them cleanly.
     const useMrpBasis = subtotals.size === 0 && mrpSubtotals.size === 1 && hasMrpDiscount;
-    const finalFees = useMrpBasis
+    let finalFees = useMrpBasis
       ? finalFeesRaw
       : finalFeesRaw.filter((f) => !/discount\s+on\s+mrp/i.test(f.label));
-    const resolvedSubtotal =
+
+    // Drop umbrella "Fees" summary row when itemized fee rows sum to the exact same amount
+    // (e.g. Flipkart shows both "Fees ₹19" and child "Protect Promise Fee ₹19").
+    const umbrellaRows = finalFees.filter((f) => /^fees?$/i.test(f.label) && f.amount_paise > 0);
+    const specificPosSum = finalFees
+      .filter((f) => !/^fees?$/i.test(f.label) && f.category === "required_charge" && f.amount_paise > 0)
+      .reduce((n, f) => n + f.amount_paise, 0);
+    if (umbrellaRows.length && specificPosSum > 0 && umbrellaRows.some((u) => u.amount_paise === specificPosSum)) {
+      finalFees = finalFees.filter((f) => !/^fees?$/i.test(f.label));
+    }
+
+    const totalPaise = [...totals][0];
+    const sumFinalFees = finalFees.reduce((n, f) => n + f.amount_paise, 0);
+    let resolvedSubtotal =
       subtotals.size === 1
         ? [...subtotals][0]
         : useMrpBasis
           ? [...mrpSubtotals][0]
           : null;
+
+    // On Flipkart's layout where "Selling Price" actually prints MRP (₹3,990) while the item card
+    // shows the real net price (₹1,099) and discount wasn't matched, trust exact item sum when
+    // computed + fees === total (₹1,099 + ₹19 === ₹1,118 -> zero unexplained diff!).
+    if (
+      computed != null &&
+      resolvedSubtotal != null &&
+      resolvedSubtotal > computed &&
+      Math.abs(computed + sumFinalFees - totalPaise) < Math.abs(resolvedSubtotal + sumFinalFees - totalPaise)
+    ) {
+      resolvedSubtotal = computed;
+    }
+
     const hasFeeOrCheckoutPath =
       finalFees.length > 0 || /(?:checkout|payment|order)/i.test(location.pathname);
 
@@ -311,13 +360,13 @@
       items,
       computed,
       fees: finalFees,
-      total: [...totals][0],
+      total: totalPaise,
       subtotal: resolvedSubtotal,
       hint: adapter.hints,
     };
   }
 
-  const api = { readPageSnapshot };
+  const api = { readPageSnapshot, pickPrimaryCardPrice };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.RukPayCartReader = api;
 })(typeof globalThis !== "undefined" ? globalThis : self);
