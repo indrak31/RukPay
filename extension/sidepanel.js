@@ -3886,10 +3886,7 @@ function renderSidepanelDeals(outBox, deals, currentPaise) {
 
     const foot = makeEl("div", "sp-deal-foot");
     if (d.url_verified !== false) {
-      const ver = makeEl("span", "sp-deal-verified");
-      ver.appendChild(makeEl("span", "sp-deal-vdot"));
-      ver.appendChild(document.createTextNode("Verified link"));
-      foot.appendChild(ver);
+      foot.appendChild(makeEl("span", "sp-deal-verified", "Verified"));
     } else {
       foot.appendChild(document.createElement("span"));
     }

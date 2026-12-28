@@ -3259,18 +3259,10 @@ html[data-theme="dark"] .lv-action-chip:hover:not(:disabled) {
 .sp-deal-verified {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   font-size: 11px;
   font-weight: 500;
   color: var(--ink-3);
   white-space: nowrap;
-}
-.sp-deal-vdot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ok);
-  flex: none;
 }
 .sp-deal-cta {
   display: inline-flex;

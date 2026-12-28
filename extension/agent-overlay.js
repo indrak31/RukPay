@@ -1421,7 +1421,7 @@
         const noteHtml = cleanedNote ? `<div class="rp-deal-note">${escapeHtml(cleanedNote)}</div>` : "";
         const bestTag = isBest ? `<span class="rp-deal-best-tag">${isMeaningful ? "Best deal" : "Lowest price"}</span>` : "";
         const verifiedHtml = d.url_verified !== false
-          ? `<span class="rp-deal-verified"><span class="rp-deal-vdot" aria-hidden="true"></span>Verified link</span>`
+          ? `<span class="rp-deal-verified">Verified</span>`
           : `<span></span>`;
         return `<a class="rp-deal-card ${d.cheaper ? "is-cheaper" : ""} ${isBest ? "is-best" : ""}" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">
           <div class="rp-deal-top">
@@ -1529,7 +1529,7 @@
         </div>
         ${stripHtml}
         <div class="rp-deals-list">${renderDealsMarkup(deals, prod.price_paise)}</div>
-        <div class="rp-deal-disclaimer"><span class="rp-deal-vdot" aria-hidden="true"></span><span>Verified links via Sarvam Cowork · Live prices may vary</span></div>
+        <div class="rp-deal-disclaimer">Verified via Sarvam Cowork · Prices may vary</div>
       </div>`;
       wireStoreLogoFallbacks(body);
     };
@@ -1574,7 +1574,7 @@
           <div class="rp-deal-load-title">${escapeHtml(cleanQ)}</div>
           <div class="rp-deal-load-meta">
             <span>${escapeHtml(prod.merchant)} · ${formatInrPaise(prod.price_paise)}</span>
-            <span class="rp-radar-pill"><span class="rp-radar-dot" aria-hidden="true"></span>Scanning</span>
+            <span class="rp-radar-pill">Scanning…</span>
           </div>
         </div>
         <div class="rp-deals-list">${renderDealSkeletons(2)}</div>

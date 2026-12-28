@@ -242,39 +242,26 @@
 .rp-source-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   font-size: 11px;
-  font-weight: 700;
-  padding: 3px 9px;
-  border-radius: 999px;
+  font-weight: 600;
+  padding: 2px 10px 2px 0;
   letter-spacing: 0.01em;
   margin-right: 4px;
-}
-
-.rp-source-pill::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
+  border-right: 1px solid var(--rp-rule);
+  color: var(--rp-ink-3);
+  white-space: nowrap;
 }
 
 .rp-source-live {
-  color: var(--rp-ok);
-  background: var(--rp-ok-soft);
-  border: 1px solid var(--rp-ok-border);
+  color: var(--rp-ink-3);
 }
 
 .rp-source-demo {
   color: var(--rp-ink-3);
-  background: var(--rp-subtle);
-  border: 1px solid var(--rp-rule);
 }
 
 .rp-source-active {
   color: var(--rp-accent-text);
-  background: var(--rp-accent-soft);
-  border: 1px solid rgba(194, 56, 23, 0.34);
 }
 
 .rp-icon-btn {
@@ -1657,11 +1644,7 @@
 }
 .rp-deal-count {
   font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--rp-subtle);
-  border: 1px solid var(--rp-rule);
+  font-weight: 500;
   color: var(--rp-ink-3);
   white-space: nowrap;
 }
@@ -1957,18 +1940,10 @@
 .rp-deal-verified {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   font-size: 11px;
   font-weight: 500;
   color: var(--rp-ink-3);
   white-space: nowrap;
-}
-.rp-deal-vdot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--rp-ok);
-  flex: none;
 }
 .rp-deal-cta {
   display: inline-flex;
@@ -2004,13 +1979,10 @@
   color: #042117;
 }
 .rp-deal-disclaimer {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   margin-top: 9px;
   padding-top: 8px;
   border-top: 1px solid var(--rp-rule);
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--rp-ink-3);
   white-space: nowrap;
   overflow: hidden;
@@ -2040,25 +2012,16 @@
   color: var(--rp-ink-3);
   font-variant-numeric: tabular-nums;
 }
+@keyframes rp-soft-fade {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
 .rp-radar-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--rp-subtle);
-  border: 1px solid var(--rp-rule);
   font-size: 11px;
   font-weight: 600;
-  color: var(--rp-ink-2);
+  color: var(--rp-ink-3);
   white-space: nowrap;
-}
-.rp-radar-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--rp-accent);
-  animation: rp-pulse-dot 1.25s ease-in-out infinite;
+  animation: rp-soft-fade 1.5s ease-in-out infinite;
 }
 .rp-deal-skel {
   display: flex;
