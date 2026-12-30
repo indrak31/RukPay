@@ -1,0 +1,26 @@
+name: Feature request
+description: Suggest an improvement, new Indian store adapter, or language enhancement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the friction or gap you ran into while shopping or reviewing bills.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How should RukPay handle this cleanly while staying read-only and privacy-first?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or context (optional)
+      description: Links, store URLs, or examples.

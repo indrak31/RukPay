@@ -1,0 +1,39 @@
+name: Merchant layout issue
+description: Report a store cart or checkout page where RukPay misreads items, fees, discounts, or totals.
+title: "[Merchant]: "
+labels: ["merchant-adapter"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Store checkout layouts change often — thanks for flagging it! **Never include personal addresses, phone numbers, or payment details.**
+
+  - type: input
+    id: merchant
+    attributes:
+      label: Store name & page type
+      placeholder: "e.g., Flipkart viewcart / Amazon /gp/cart / Swiggy checkout"
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: Expected vs. shown by RukPay
+      placeholder: |
+        Expected: Item ₹1,099 + Protect Promise Fee ₹19 = ₹1,118
+        Shown: Item ₹3,990, Fees ₹38, diff −₹2,910
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Fee/discount labels visible in the cart (optional)
+      placeholder: "e.g., Selling Price, Protect Promise Fee, Discounts, Total Amount"
+
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Redacted screenshot (optional)
+      description: Please hide your name, address, phone number, and email.

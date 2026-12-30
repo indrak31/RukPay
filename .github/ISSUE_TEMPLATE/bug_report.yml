@@ -1,0 +1,56 @@
+name: Bug report
+description: Report broken behavior, wrong fee math, UI issues, or extension errors.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! **Do not paste API keys, card/UPI details, OTPs, addresses, or personal receipts.**
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Briefly describe the bug and what you expected instead.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Floating overlay
+        - Side panel (Shield / Plan / Voice / Insights)
+        - Deal Radar / Store comparison
+        - Bill X-Ray / Fee math
+        - Voice Studio (Saaras / Bulbul)
+        - Scan a bill (Document AI)
+        - Backend API / Render deployment
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Add item to cart ...
+        3. Click ...
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: "Chrome 131 · Windows 11 · Extension 0.5.0 · Backend: https://rukpay.onrender.com"
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Redacted screenshots / logs (optional)
+      description: Blur personal info, addresses, phone numbers, and order IDs before uploading.
