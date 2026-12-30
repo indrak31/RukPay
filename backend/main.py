@@ -62,6 +62,7 @@ from services.cowork import (
 )
 from services.dictate import dictate_audio, parse_shopping_list_text
 from services.sarvam_prism import assess_purchase_with_prism
+from services.stats import fetch_stats, track_event_bg, validate_client_hash
 from services.token_factory import (
     compare_extractions,
     verify_bill_image_with_token_factory,
@@ -78,6 +79,7 @@ SIMULATOR_DIR = BASE_DIR / "simulator"
 ASSETS_DIR = BASE_DIR / "assets"
 STORES_DIR = BASE_DIR / "extension" / "stores"
 FONTS_DIR = BASE_DIR / "extension" / "fonts"
+STATS_HTML = Path(__file__).resolve().parent / "static" / "stats.html"
 
 MAX_AUDIO_BYTES = int(os.getenv("RUKPAY_MAX_AUDIO_BYTES", str(8 * 1024 * 1024)))
 MAX_DOCUMENT_BYTES = int(os.getenv("RUKPAY_MAX_DOCUMENT_BYTES", str(10 * 1024 * 1024)))
@@ -134,7 +136,7 @@ app.add_middleware(
     allow_origin_regex=r"^chrome-extension://[a-z]{32}$",
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "X-RukPay-Client"],
 )
 
 BRANDING_DIR = BASE_DIR / "extension" / "branding"
@@ -174,6 +176,7 @@ async def download_extension_zip() -> Response:
                 continue
             zf.write(path, arcname=f"RukPay-Extension/{rel.as_posix()}")
 
+    track_event_bg("downloads")
     return Response(
         content=buf.getvalue(),
         media_type="application/zip",
@@ -293,7 +296,35 @@ async def serve_demo() -> FileResponse:
     index_path = SIMULATOR_DIR / "index.html"
     if not index_path.is_file():
         raise HTTPException(status_code=404, detail="Live web demo (simulator/index.html) not found.")
+    track_event_bg("web_visits")
     return FileResponse(str(index_path))
+
+
+@app.get("/stats", include_in_schema=False)
+async def serve_stats_dashboard() -> FileResponse:
+    if not STATS_HTML.is_file():
+        raise HTTPException(status_code=404, detail="Stats dashboard not found.")
+    return FileResponse(str(STATS_HTML))
+
+
+class StatsPingRequest(BaseModel):
+    client_hash: Optional[str] = Field(default=None, max_length=64)
+
+
+@app.get("/api/stats")
+async def get_public_stats(request: Request) -> Dict[str, Any]:
+    _check_rate_limit(request)
+    return await fetch_stats()
+
+
+@app.post("/api/stats/ping")
+async def post_stats_ping(req: StatsPingRequest, request: Request) -> Dict[str, Any]:
+    _check_rate_limit(request)
+    raw_hash = req.client_hash or request.headers.get("x-rukpay-client")
+    valid_hash = validate_client_hash(raw_hash)
+    if valid_hash:
+        track_event_bg("ping", valid_hash)
+    return {"ok": True}
 
 
 @app.get("/health")
@@ -454,6 +485,7 @@ async def intercept_checkout(req: InterceptRequest, request: Request) -> Dict[st
                 audio_error = str(exc)
 
     # Return both canonical paise breakdown AND backward-compatible rupee mirrors
+    track_event_bg("audits", request.headers.get("x-rukpay-client"))
     return {
         "merchant": breakdown["merchant"],
         "currency": "INR",
@@ -747,6 +779,7 @@ async def ask_rukpay_endpoint(req: AskRequest, request: Request) -> Dict[str, An
             except Exception as exc:
                 audio_error = str(exc)
 
+    track_event_bg("ask_queries", request.headers.get("x-rukpay-client"))
     return {
         **reply,
         "audio": audio_payload,
@@ -958,6 +991,7 @@ async def voice_chat_endpoint(
                 tts_ms = int(round((time.perf_counter() - t2) * 1000))
 
             total_ms = int(round((time.perf_counter() - t_start) * 1000))
+            track_event_bg("voice_turns", request.headers.get("x-rukpay-client"))
             return {
                 "status": "OK",
                 "transcript": transcript,
@@ -1083,6 +1117,7 @@ async def voice_chat_stream_endpoint(
                     tts_ms = int(round((time.perf_counter() - t2) * 1000))
 
                 total_ms = int(round((time.perf_counter() - t_start) * 1000))
+                track_event_bg("voice_turns", request.headers.get("x-rukpay-client"))
                 yield json.dumps({
                     "event": "audio",
                     "audio": audio_payload,
@@ -1210,6 +1245,7 @@ async def scan_bill_endpoint(
             raise _map_sarvam_error(exc) from exc
 
     draft = parse_bill_text_to_draft(doc_res.get("raw_text", ""))
+    track_event_bg("bill_scans", request.headers.get("x-rukpay-client"))
     return {
         "model": doc_res.get("model"),
         "status": doc_res.get("status"),
@@ -1684,12 +1720,14 @@ async def compare_find_cheaper(req: FindCheaperRequest, request: Request) -> Dic
     _check_rate_limit(request)
     async with _ai_semaphore:
         try:
-            return await find_cheaper_deals_with_cowork(
+            res = await find_cheaper_deals_with_cowork(
                 query=req.query,
                 current_merchant=req.current_merchant,
                 current_price_paise=req.current_price_paise,
                 max_results=req.max_results,
             )
+            track_event_bg("deal_checks", request.headers.get("x-rukpay-client"))
+            return res
         except Exception as exc:
             raise _map_sarvam_error(exc) from exc
 

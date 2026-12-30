@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>RukPay — Live Usage</title>
+  <style>
+    :root {
+      --bg: #0e1015;
+      --card: #151821;
+      --rule: #232732;
+      --rule-strong: #323846;
+      --ink: #f4f4f1;
+      --ink-2: #cbd0d9;
+      --ink-3: #8c93a3;
+      --accent: #e35632;
+      --ok: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 36px 20px 56px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--rule);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand img {
+      height: 28px;
+      width: auto;
+      display: block;
+    }
+    .brand-sub {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-3);
+      padding-left: 12px;
+      border-left: 1px solid var(--rule);
+    }
+    .head-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .meta {
+      font-size: 12px;
+      color: var(--ink-3);
+      font-variant-numeric: tabular-nums;
+    }
+    .btn {
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--rule-strong);
+      background: var(--card);
+      color: var(--ink);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .btn:hover { border-color: var(--ink-3); }
+    .notice {
+      margin-top: 16px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      background: rgba(251, 191, 36, 0.08);
+      color: #fbbf24;
+      font-size: 12.5px;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 22px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+    .card {
+      padding: 18px;
+      border-radius: 12px;
+      border: 1px solid var(--rule);
+      background: var(--card);
+    }
+    .card.is-hero {
+      padding: 22px;
+      background: linear-gradient(180deg, #191d28, #151821);
+    }
+    .label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-3);
+      letter-spacing: 0.01em;
+    }
+    .num {
+      margin-top: 8px;
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1.05;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+    }
+    .card.is-hero .num { font-size: 40px; }
+    .card.is-ok .num { color: var(--ok); }
+    .sub {
+      margin-top: 5px;
+      font-size: 11.5px;
+      color: var(--ink-3);
+    }
+    .chart-card {
+      margin-top: 14px;
+      padding: 20px;
+      border-radius: 12px;
+      border: 1px solid var(--rule);
+      background: var(--card);
+    }
+    .chart-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .chart-title {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .tabs {
+      display: inline-flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 9px;
+      background: var(--bg);
+      border: 1px solid var(--rule);
+    }
+    .tab {
+      padding: 5px 10px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--ink-3);
+      font: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--card);
+      color: var(--ink);
+      box-shadow: inset 0 0 0 1px var(--rule-strong);
+    }
+    .bars {
+      display: grid;
+      grid-template-columns: repeat(14, minmax(0, 1fr));
+      align-items: end;
+      gap: 6px;
+      height: 150px;
+      padding-top: 14px;
+      border-bottom: 1px solid var(--rule);
+    }
+    .bar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      height: 100%;
+      gap: 5px;
+    }
+    .bar-val {
+      font-size: 11px;
+      color: var(--ink-3);
+      font-variant-numeric: tabular-nums;
+      min-height: 13px;
+    }
+    .bar {
+      width: 100%;
+      min-height: 3px;
+      border-radius: 5px 5px 0 0;
+      background: var(--rule-strong);
+      transition: height 0.25s ease, background 0.14s ease;
+    }
+    .bar.has-val { background: var(--accent); }
+    .bar.is-ok.has-val { background: var(--ok); }
+    .bar-labels {
+      display: grid;
+      grid-template-columns: repeat(14, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .bar-day {
+      font-size: 11px;
+      color: var(--ink-3);
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    footer {
+      margin-top: 20px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 11.5px;
+      color: var(--ink-3);
+    }
+    footer a {
+      color: var(--ink-2);
+      text-decoration: none;
+    }
+    footer a:hover { text-decoration: underline; }
+    @media (max-width: 720px) {
+      .hero-grid { grid-template-columns: 1fr; }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .bar-labels .bar-day:nth-child(odd) { visibility: hidden; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <img src="/assets/rukpay-wordmark-dark.png" alt="RukPay" />
+        <span class="brand-sub">Live usage</span>
+      </div>
+      <div class="head-actions">
+        <span id="updated" class="meta">Loading…</span>
+        <button id="refresh" class="btn" type="button">Refresh</button>
+        <a class="btn" href="/">Back to app</a>
+      </div>
+    </header>
+
+    <div id="env-notice" class="notice" hidden>
+      Persistent storage isn't connected on this server yet. Set <code>SUPABASE_URL</code> and <code>SUPABASE_PUBLISHABLE_KEY</code> in Render environment variables to track permanent counts.
+    </div>
+
+    <section class="hero-grid" aria-label="Users">
+      <div class="card is-hero is-ok">
+        <div class="label">Unique extension installs</div>
+        <div id="u-total" class="num">—</div>
+        <div class="sub">Anonymous hashed install IDs</div>
+      </div>
+      <div class="card is-hero">
+        <div class="label">Active today (IST)</div>
+        <div id="u-today" class="num">—</div>
+        <div class="sub">Opened or audited today</div>
+      </div>
+      <div class="card is-hero">
+        <div class="label">Active last 7 days</div>
+        <div id="u-7d" class="num">—</div>
+        <div class="sub">Distinct installs in 7d window</div>
+      </div>
+    </section>
+
+    <section class="grid" aria-label="Activity totals">
+      <div class="card">
+        <div class="label">Extension downloads</div>
+        <div id="c-downloads" class="num">—</div>
+        <div class="sub">/download/extension</div>
+      </div>
+      <div class="card">
+        <div class="label">Bills audited</div>
+        <div id="c-audits" class="num">—</div>
+        <div class="sub">Cart &amp; checkout reviews</div>
+      </div>
+      <div class="card">
+        <div class="label">Deal Radar checks</div>
+        <div id="c-deals" class="num">—</div>
+        <div class="sub">Cross-store price lookups</div>
+      </div>
+      <div class="card">
+        <div class="label">Voice turns</div>
+        <div id="c-voice" class="num">—</div>
+        <div class="sub">Saaras → 105B → Bulbul</div>
+      </div>
+      <div class="card">
+        <div class="label">Receipts scanned</div>
+        <div id="c-scans" class="num">—</div>
+        <div class="sub">Document AI uploads</div>
+      </div>
+      <div class="card">
+        <div class="label">Ask RukPay queries</div>
+        <div id="c-ask" class="num">—</div>
+        <div class="sub">Text Q&amp;A turns</div>
+      </div>
+      <div class="card">
+        <div class="label">Web demo visits</div>
+        <div id="c-web" class="num">—</div>
+        <div class="sub">rukpay.onrender.com/</div>
+      </div>
+      <div class="card">
+        <div class="label">Storage status</div>
+        <div id="c-store" class="num" style="font-size:20px;margin-top:14px;">—</div>
+        <div class="sub">Supabase Postgres RPC</div>
+      </div>
+    </section>
+
+    <section class="chart-card" aria-label="14-day activity">
+      <div class="chart-head">
+        <div class="chart-title">Last 14 days (IST)</div>
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-metric="audits" type="button">Audits</button>
+          <button class="tab" data-metric="deal_checks" type="button">Deals</button>
+          <button class="tab" data-metric="new_users" type="button">Installs</button>
+          <button class="tab" data-metric="downloads" type="button">Downloads</button>
+          <button class="tab" data-metric="voice_turns" type="button">Voice</button>
+        </div>
+      </div>
+      <div id="bars" class="bars"></div>
+      <div id="bar-labels" class="bar-labels"></div>
+    </section>
+
+    <footer>
+      <span>Privacy-first counts only — zero URLs, names, product titles, or payment details.</span>
+      <a href="/api/stats" target="_blank" rel="noopener">Raw JSON →</a>
+    </footer>
+  </div>
+
+  <script>
+    let currentMetric = "audits";
+    let lastData = null;
+    const fmt = (n) => Number(n || 0).toLocaleString("en-IN");
+
+    function renderChart(data) {
+      const rows = Array.isArray(data?.daily_14d) ? data.daily_14d : [];
+      const barsEl = document.getElementById("bars");
+      const labelsEl = document.getElementById("bar-labels");
+      const maxVal = Math.max(1, ...rows.map((r) => Number(r[currentMetric] || 0)));
+      const isOk = currentMetric === "new_users" || currentMetric === "downloads";
+      barsEl.innerHTML = rows.map((r) => {
+        const val = Number(r[currentMetric] || 0);
+        const h = val > 0 ? Math.max(8, Math.round((val / maxVal) * 112)) : 3;
+        return `<div class="bar-col" title="${r.day}: ${fmt(val)}">
+          <span class="bar-val">${val > 0 ? fmt(val) : ""}</span>
+          <div class="bar ${val > 0 ? "has-val" : ""} ${isOk ? "is-ok" : ""}" style="height:${h}px"></div>
+        </div>`;
+      }).join("");
+      labelsEl.innerHTML = rows.map((r) => `<span class="bar-day">${String(r.day || "").slice(8)}</span>`).join("");
+    }
+
+    function render(data) {
+      lastData = data;
+      const c = data.counters || {};
+      document.getElementById("env-notice").hidden = Boolean(data.persistent);
+      document.getElementById("u-total").textContent = fmt(data.unique_users_total);
+      document.getElementById("u-today").textContent = fmt(data.active_today);
+      document.getElementById("u-7d").textContent = fmt(data.active_7d);
+      document.getElementById("c-downloads").textContent = fmt(c.downloads);
+      document.getElementById("c-audits").textContent = fmt(c.audits);
+      document.getElementById("c-deals").textContent = fmt(c.deal_checks);
+      document.getElementById("c-voice").textContent = fmt(c.voice_turns);
+      document.getElementById("c-scans").textContent = fmt(c.bill_scans);
+      document.getElementById("c-ask").textContent = fmt(c.ask_queries);
+      document.getElementById("c-web").textContent = fmt(c.web_visits);
+      const storeEl = document.getElementById("c-store");
+      storeEl.textContent = data.persistent ? "Connected" : "Unset";
+      storeEl.style.color = data.persistent ? "var(--ok)" : "var(--ink-3)";
+      renderChart(data);
+      const ts = new Date();
+      document.getElementById("updated").textContent = `Updated ${ts.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+    }
+
+    async function loadStats() {
+      try {
+        const resp = await fetch("/api/stats", { cache: "no-store" });
+        if (!resp.ok) throw new Error("Failed");
+        render(await resp.json());
+      } catch {
+        document.getElementById("updated").textContent = "Offline";
+      }
+    }
+
+    document.querySelectorAll(".tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentMetric = btn.dataset.metric;
+        if (lastData) renderChart(lastData);
+      });
+    });
+    document.getElementById("refresh").addEventListener("click", loadStats);
+    loadStats();
+    setInterval(loadStats, 30000);
+  </script>
+</body>
+</html>

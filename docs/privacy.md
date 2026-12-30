@@ -30,3 +30,6 @@ RukPay is designed for **minimum data access, maximum local processing, and expl
 - Zero API keys in the extension bundle — all Sarvam credentials remain strictly server-side.
 - Safe DOM rendering via `escapeHtml()` / `textContent` on all untrusted merchant strings.
 - RukPay **never** clicks merchant checkout, order, or payment buttons.
+
+## Optional Anonymous Aggregate Usage Counts
+To understand overall adoption (served at `/stats` and `/api/stats`), RukPay may send an anonymous daily ping containing **only** a SHA-256 hash of a random locally generated install UUID (`crypto.randomUUID()`). No names, emails, IP addresses, checkout URLs, product titles, or cart contents are ever stored in usage analytics.

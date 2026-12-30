@@ -133,6 +133,48 @@ function stripHeavyAudioForStorage(data) {
   return copy;
 }
 
+// Privacy-first anonymous install hash (random UUID -> SHA-256 hex, zero personal/cart/URL data)
+let cachedClientHash = null;
+async function getAnonClientHash() {
+  if (cachedClientHash) return cachedClientHash;
+  try {
+    const { anonInstallId } = await chrome.storage.local.get("anonInstallId");
+    let rawId = anonInstallId;
+    if (!rawId) {
+      rawId = crypto.randomUUID();
+      await chrome.storage.local.set({ anonInstallId: rawId });
+    }
+    const buf = new TextEncoder().encode(`rukpay-v1:${rawId}`);
+    const digest = await crypto.subtle.digest("SHA-256", buf);
+    cachedClientHash = [...new Uint8Array(digest)]
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    return cachedClientHash;
+  } catch {
+    return null;
+  }
+}
+
+async function pingAnonActive() {
+  try {
+    const hash = await getAnonClientHash();
+    if (!hash) return;
+    const todayIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const { lastPingDay, apiBase } = await chrome.storage.local.get(["lastPingDay", "apiBase"]);
+    if (lastPingDay === todayIst) return;
+    const base = String(apiBase || DEFAULT_STATE.apiBase).replace(/\/+$/, "");
+    const resp = await fetch(`${base}/api/stats/ping`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-RukPay-Client": hash },
+      body: JSON.stringify({ client_hash: hash }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (resp.ok) {
+      await chrome.storage.local.set({ lastPingDay: todayIst });
+    }
+  } catch {}
+}
+
 // Register immediately, even when installation and the first toolbar click race.
 chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
 chrome.runtime.onInstalled.addListener(async () => {
@@ -145,11 +187,13 @@ chrome.runtime.onInstalled.addListener(async () => {
     });
     applyToolbarIcon(existing.theme === "dark" ? "dark" : "light");
   });
+  pingAnonActive();
 });
 
 chrome.runtime.onStartup.addListener(async () => {
   const { theme } = await chrome.storage.local.get("theme");
   applyToolbarIcon(theme === "dark" ? "dark" : "light");
+  pingAnonActive();
 });
 
 const latest = new Map();
@@ -480,9 +524,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
       if (message.type === "FIND_CHEAPER_DEALS") {
         const apiBase = (state.apiBase || DEFAULT_STATE.apiBase).replace(/\/+$/, "");
+        const clientHash = await getAnonClientHash();
+        const reqHeaders = { "Content-Type": "application/json" };
+        if (clientHash) reqHeaders["X-RukPay-Client"] = clientHash;
         const resp = await fetch(`${apiBase}/api/compare/find-cheaper`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: reqHeaders,
           body: JSON.stringify({
             query: String(message.query || "").slice(0, 140),
             current_merchant: String(message.current_merchant || "").slice(0, 60),
@@ -597,10 +644,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           include_audio: true,
         };
 
+        const clientHash = await getAnonClientHash();
+        const interceptHeaders = { "Content-Type": "application/json" };
+        if (clientHash) interceptHeaders["X-RukPay-Client"] = clientHash;
         const resp = await fetch(`${state.apiBase}/api/intercept`, {
           method: "POST",
           signal: AbortSignal.timeout(25000),
-          headers: { "Content-Type": "application/json" },
+          headers: interceptHeaders,
           body: JSON.stringify(body),
         });
 

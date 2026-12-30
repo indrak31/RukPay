@@ -37,3 +37,7 @@ services:
         sync: false
       - key: RUKPAY_ALLOWED_ORIGINS
         sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
